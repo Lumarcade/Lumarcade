@@ -68,7 +68,9 @@ class ThumbnailNamingTest(TestCase):
         # One call renders every missing size, named after image_hash, not UUID
         mock_create.assert_called_once()
         targets = mock_create.call_args.args[1]
-        self.assertEqual(list(targets), ["thumbnails_big", "square_thumbnails"])
+        self.assertEqual(
+            list(targets), ["thumbnails_big", "square_thumbnails", "square_thumbnails_250"]
+        )
         for path in targets.values():
             self.assertTrue(os.path.basename(path).startswith(photo.image_hash))
             self.assertNotIn(str(photo.id), path)

@@ -23,6 +23,7 @@ from api.lazy_import import LazyModule
 from api.mime import EXIF_ORIENTED_EXTENSIONS, extension
 from api.models.photo import Photo
 from api.models.thumbnail import (
+    GRID_SQUARE_DIR,
     STAGED_THUMBNAIL_DIR,
     Thumbnail,
     staged_thumbnail_path,
@@ -397,7 +398,7 @@ def create_thumbnail(
 
 # Output directory -> height of the square (WebP) thumbnails. They are resized
 # from the big one, which is BIG_THUMBNAIL_HEIGHT high.
-SQUARE_THUMBNAIL_HEIGHTS = {"square_thumbnails": 500}
+SQUARE_THUMBNAIL_HEIGHTS = {"square_thumbnails": 500, GRID_SQUARE_DIR: 250}
 
 
 def _write_static_thumbnails(
@@ -425,6 +426,18 @@ def _write_static_thumbnails(
             size=pyvips.enums.Size.DOWN,
         )
         _write_webp(small, targets[output_path], **_square_webp())
+
+
+def create_static_thumbnails(
+    input_path: str, hash: str, output_paths: list[str], local_orientation: int = 1
+) -> None:
+    targets = {path: _media_path(path, hash, ".webp") for path in output_paths}
+    for target in targets.values():
+        os.makedirs(os.path.dirname(target), exist_ok=True)
+    big_source = targets.get("thumbnails_big") or _media_path(
+        "thumbnails_big", hash, ".webp"
+    )
+    _write_static_thumbnails(input_path, targets, big_source, local_orientation)
 
 
 # A five-second clip of a 4K HEVC video takes a slow ARM box well under a
@@ -649,12 +662,15 @@ type Output = tuple[str, str]
 BIG: Final[Output] = ("thumbnails_big", ".webp")
 STILL: Final[Output] = ("square_thumbnails", ".webp")
 CLIP: Final[Output] = ("square_thumbnails", ".mp4")
+GRID: Final[Output] = (GRID_SQUARE_DIR, ".webp")
 
 
 def _outputs(photo: Photo) -> tuple[Output, ...]:
     if photo.video and feature_enabled("VIDEO_PREVIEWS"):
         return BIG, STILL, CLIP
-    return BIG, STILL
+    if photo.video:
+        return BIG, STILL
+    return BIG, STILL, GRID
 
 
 def _output_path(photo_hash: str, output: Output) -> str:
@@ -684,6 +700,7 @@ def create_video_posters(thumbnail: Thumbnail) -> None:
     missing = () if _on_disk(thumbnail.photo.image_hash, STILL) else (STILL,)
     staged = stage_thumbnails(thumbnail, ticket, missing, still_required=True)
     publish_thumbnails(thumbnail, replace(staged, square=None), first_build=True)
+    ensure_grid_square(thumbnail)
 
 
 def _render_still(thumbnail: Thumbnail, targets: Mapping[Output, str]) -> None:
@@ -794,6 +811,25 @@ def _is_complete(thumbnail: Thumbnail) -> bool:
     return square == CLIP or not _on_disk(photo.image_hash, CLIP)
 
 
+def ensure_grid_square(thumbnail: Thumbnail) -> None:
+    photo = thumbnail.photo
+    if not _on_disk(photo.image_hash, GRID):
+        big = _output_path(photo.image_hash, BIG)
+        if not os.path.exists(big):
+            return
+        try:
+            create_static_thumbnails(big, photo.image_hash, [GRID_SQUARE_DIR])
+        except (pyvips.Error, OSError) as error:
+            logger.warning(
+                "could not make the 250px square of %s: %s", photo.image_hash, error
+            )
+            return
+    name = _output_name(photo.image_hash, GRID)
+    if thumbnail.square_thumbnail_250.name != name:
+        Thumbnail.objects.filter(pk=thumbnail.pk).update(square_thumbnail_250=name)
+        thumbnail.square_thumbnail_250 = name
+
+
 def generate_thumbnail(thumbnail: Thumbnail) -> None:
     try:
         if thumbnail._state.adding:
@@ -803,6 +839,8 @@ def generate_thumbnail(thumbnail: Thumbnail) -> None:
         ticket = want_thumbnails(thumbnail, request=False)
         staged = stage_thumbnails(thumbnail, ticket, _missing_outputs(thumbnail.photo))
         publish_thumbnails(thumbnail, staged, first_build=True)
+        if thumbnail.photo.video:
+            ensure_grid_square(thumbnail)
     except Exception as e:
         log_media_failure(
             logger,
@@ -1012,6 +1050,7 @@ def _has_big(staged: StagedThumbnails, photo_hash: str) -> bool:
 PUBLISHED_FIELDS: Final = (
     "thumbnail_big",
     "square_thumbnail",
+    "square_thumbnail_250",
     "video_poster",
     "render_version",
     "rendered_version",
@@ -1040,6 +1079,8 @@ def _record_published(
     if staged.square is not None:
         fields["thumbnail_big"] = _output_name(photo.image_hash, BIG)
         fields["square_thumbnail"] = _output_name(photo.image_hash, staged.square)
+    if _on_disk(photo.image_hash, GRID):
+        fields["square_thumbnail_250"] = _output_name(photo.image_hash, GRID)
     if staged.whole:
         fields["rendered_version"] = staged.revision
         if not shows_edit(photo):
