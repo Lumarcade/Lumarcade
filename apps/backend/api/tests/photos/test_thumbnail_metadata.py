@@ -209,7 +209,7 @@ class VideoThumbnailMetadataTest(MediaRootTestCase):
 
     def test_video_still_drops_the_source_metadata(self):
         self._assert_drops_metadata(
-            self._command(create_thumbnail_for_video, "thumbnails_big", "h")
+            self._command(create_thumbnail_for_video, "thumbnails_big", "h", "webp")
         )
 
 
