@@ -21,7 +21,7 @@ from rest_framework.exceptions import (
     PermissionDenied,
     ValidationError,
 )
-from rest_framework.permissions import BasePermission, IsAuthenticated
+from rest_framework.permissions import BasePermission, IsAuthenticated, IsAdminUser
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -905,6 +905,15 @@ class PhotoViewSet(
         return super().list(*args, **kwargs)
 
 
+from api.photos import maintenance
+from api.drf.pagination import PaginatedViewMixin
+from api.serializers.photos import (
+    MaintenanceReportSerializer,
+    MaintenanceVacuumSerializer,
+    OutOfLibraryPhotoSerializer,
+    SetPhotosOutOfLibraryRequest,
+)
+
 class PhotoEditViewSet(
     # Every verb ModelViewSet gave it; trimming them to what the clients call
     # is a change of its own (#2328 only made them explicit).
@@ -1526,3 +1535,94 @@ class RotatePhotoView(APIView):
                 "write_error": write_error,
             }
         )
+
+
+class SetPhotosOutOfLibrary(BulkPhotoMutationView):
+    """Move photos out of the library, or back in, keeping the files on disk.
+
+    Out of the library means: hidden from every list (``out_of_library`` joins
+    ``shown_photo_q`` and ``hidden`` is set with it), out of the trash when it was there, and
+    skipped by the scan, which would otherwise import the file again on its next pass. The file,
+    its hash and its rows stay, so putting it back is one UPDATE.
+    """
+
+    serializer_class = SetPhotosOutOfLibraryRequest
+    value_field = "out"
+    flag_name = "out_of_library"
+    past_tense = {True: "moved out of the library", False: "put back in the library"}
+    refreshes_tag_counts = True
+
+    def differs(self, user: User, value: object) -> Q:
+        return ~Q(out_of_library=value)
+
+    def write(self, user: User, photos: QuerySet[Photo], value: object) -> int:
+        now = timezone.now()
+        fields: dict[str, object] = {
+            "out_of_library": value,
+            "out_of_library_at": now if value else None,
+            "hidden": value,
+        }
+        if value:
+            # Out of the library is a place of its own: a photo cannot be in the trash and out of
+            # the library at once (2026-12-04).
+            fields["in_trashcan"] = False
+            fields["trashed_at"] = None
+        return photos.update(**fields)
+
+
+class MaintenanceView(APIView):
+    """How much of the database file is wasted space, and giving it back (2026-12-03).
+
+    SQLite never shrinks its file, so a library that has had photos, trash and ended tasks
+    removed holds pages nothing uses. This reports them and runs the rewrite on request; the
+    rewrite needs the database to itself, so it is refused while anything is queued.
+    """
+
+    permission_classes = (IsAdminUser,)
+
+    @extend_schema(responses=MaintenanceReportSerializer)
+    def get(self, request: Request, format: str | None = None) -> Response:
+        report = maintenance.space_report()
+        report["queue_idle"] = maintenance.queue_is_idle()
+        return Response(report)
+
+    @extend_schema(request=None, responses=MaintenanceVacuumSerializer)
+    def post(self, request: Request, format: str | None = None) -> Response:
+        if not maintenance.queue_is_idle():
+            raise Conflict(
+                "The database cannot be compacted while tasks are queued.",
+                code="maintenance_busy",
+            )
+        return Response(maintenance.vacuum())
+
+
+class OutOfLibraryListView(PaginatedViewMixin, APIView):
+    """The photos this user moved out of the library, newest first.
+
+    They are gone from every other list, so this is the one place that can put
+    them back; the scan skips their files while they are here.
+    """
+
+    permission_classes = (IsAuthenticated,)
+
+    @extend_schema(responses=OutOfLibraryPhotoSerializer(many=True))
+    def get(self, request: Request, format: str | None = None) -> Response:
+        user = request_user(request)
+        photos = (
+            Photo.objects.owned_by(user)
+            .filter(out_of_library=True)
+            .select_related("main_file", "thumbnail")
+            .annotate(size_bytes=F("main_file__size"))
+            .order_by("-out_of_library_at", "-added_on")
+        )
+        page = self.paginate_queryset(photos)
+        rows = [
+            {
+                "image_hash": photo.image_hash,
+                "out_of_library_at": photo.out_of_library_at,
+                "size_bytes": int(getattr(photo, "size_bytes", 0) or 0),
+                "video": photo.video,
+            }
+            for photo in page
+        ]
+        return self.get_paginated_response(rows)

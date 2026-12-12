@@ -707,7 +707,7 @@ class _Handler(BaseHTTPRequestHandler):
     timeout = _REQUEST_TIMEOUT_SECONDS
 
     def version_string(self) -> str:
-        return "LibrePhotos"
+        return "Lumarcade"
 
     def log_message(self, format: str, *args: object) -> None:
         # The healthchecks ask every few seconds; their lines would bury the

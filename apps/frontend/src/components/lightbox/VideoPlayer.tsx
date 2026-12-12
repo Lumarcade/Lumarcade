@@ -9,7 +9,7 @@ import { copyText } from "../../util/util";
 import type { FaceSpot } from "./lightbox.types";
 import { useAutoplay } from "./useAutoplay";
 import { useSeekShortcut } from "./useSeekShortcut";
-import { useVideoPlayback } from "./useVideoPlayback";
+import { useVideoPlaybackState } from "./useVideoPlayback";
 import { useVideoStart } from "./useVideoStart";
 import { VideoFaceSpot } from "./VideoFaceSpot";
 import type { DiagnosticFact, VideoErrorKind } from "./videoFailure";
@@ -37,6 +37,8 @@ type VideoPlayerProps = {
   controls: boolean;
   playing: boolean;
   mediaHash?: string;
+  muted?: boolean;
+  onMutedChange?: (muted: boolean) => void;
   onPlaying?: () => void;
   onEnded?: () => void;
   onUnplayable?: () => void;
@@ -104,6 +106,8 @@ export const VideoPlayer = memo(function VideoPlayer({
   controls,
   playing,
   mediaHash,
+  muted,
+  onMutedChange,
   onPlaying,
   onEnded,
   onUnplayable,
@@ -115,7 +119,7 @@ export const VideoPlayer = memo(function VideoPlayer({
   const { data: auth } = useAccessToken();
   const isAdmin = !!auth?.access?.is_admin;
   const videoRef = useRef<HTMLVideoElement | null>(null);
-  const [playback, dispatch] = useVideoPlayback(url);
+  const [playback, dispatch] = useVideoPlaybackState(url);
   const [copied, setCopied] = useState(false);
   const usingFallback = playback.source === "conversion";
   const src = usingFallback && fallbackUrl ? fallbackUrl : url;

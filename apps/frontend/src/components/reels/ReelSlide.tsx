@@ -66,7 +66,6 @@ export const ReelSlide = memo(function ReelSlide({
         fallbackUrl={convertedUrl(videoUrl)}
         posterUrl={posterUrl}
         mediaHash={hash}
-        photoId={photo.id}
         height="100%"
         controls
         playing

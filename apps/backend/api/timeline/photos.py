@@ -18,6 +18,7 @@ from django.db.models import Exists, OuterRef, Q, QuerySet
 
 from api.albums.timeline_filter import timeline_filter_q
 from api.models import Face, Photo, PhotoStack, User
+from api.models.scopes import private_door_open
 from api.models.user import public_sharing_settings
 from api.photos.paths import folder_path_q
 from api.sharing.grants import GrantLookup, LibraryViewLookup
@@ -57,7 +58,10 @@ def listed_q() -> Q:
 def _view_filters(user: User | AnonymousUser, params: Mapping[str, Any]) -> Q:
     """The conditions of ``params`` on the requester's own (or the public
     view's) photos."""
-    q = listed_q() & Q(hidden=params["hidden"])
+    if private_door_open():
+        q = listed_q() & Q(out_of_library=True)
+    else:
+        q = listed_q() & Q(hidden=params["hidden"], out_of_library=False)
     for condition in timeline_filter_q(user, params):
         q &= condition
     if params["in_trashcan"]:
@@ -82,6 +86,8 @@ def _view_filters(user: User | AnonymousUser, params: Mapping[str, Any]) -> Q:
 def public_view(owner: User, params: Mapping[str, Any]) -> TimelineView:
     """The public photos of ``owner`` (``params`` already as the public view
     reads them: ``public_view_filters``), as their public page shows them."""
+    if private_door_open():
+        return TimelineView(Photo.objects.none(), params["order"])
     switches = public_sharing_settings(owner)
     photos = Photo.objects.filter(
         Photo.objects.owner_q(owner),
@@ -100,6 +106,8 @@ def public_view(owner: User, params: Mapping[str, Any]) -> TimelineView:
 
 def library_view(user: User, params: Mapping[str, Any]) -> TimelineView:
     """The library another user shares with ``user`` (``params["library"]``)."""
+    if private_door_open():
+        return TimelineView(Photo.objects.none(), params["order"])
     share = library_share(user, params["library"])
     q = library_photos_q(user, params, [share.owner_id])
     photos = (
@@ -120,6 +128,12 @@ def own_view(user: User, params: Mapping[str, Any]) -> TimelineView:
     """``user``'s own photos, with the libraries they show in their timeline
     when ``params["libraries"]`` asks for them."""
     match = Photo.objects.owner_q(user) & _view_filters(user, params)
+    if private_door_open():
+        return TimelineView(
+            Photo.objects.filter(match),
+            params["order"],
+            place_owners=frozenset({user.pk}),
+        )
     places = {user.pk}
     shares = list(timeline_shares(user)) if params["libraries"] else []
     if shares:

@@ -16,7 +16,7 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-APP_TITLE = "LibrePhotos"
+APP_TITLE = "Lumarcade"
 AUTOSAVE_NAME = "LibrePhotosWindow"
 DELEGATE_CLASS = "LibrePhotosWindowDelegate"
 WINDOW_SIZE = (1280.0, 820.0)

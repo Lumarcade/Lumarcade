@@ -411,6 +411,33 @@ def tasks_are_waiting() -> bool:
     return store.tasks_are_waiting()
 
 
+class QueueDepth(NamedTuple):
+    waiting: int
+    by_type: dict[str, int]
+
+
+def queue_depth() -> QueueDepth:
+    waiting = 0
+    job_ids: list[str] = []
+    for queued in QueuedTask.objects.filter(status__in=(WAITING, QUEUED)):
+        waiting += 1
+        if queued.job_id:
+            job_ids.append(str(queued.job_id))
+    by_type: dict[str, int] = {}
+    if job_ids:
+        types_by_id = {
+            str(job_id): str(job_type)
+            for job_id, job_type in LongRunningJob.objects.filter(
+                job_id__in=job_ids
+            ).values_list("job_id", "job_type")
+        }
+        for job_id in job_ids:
+            job_type = types_by_id.get(job_id)
+            if job_type is not None:
+                by_type[job_type] = by_type.get(job_type, 0) + 1
+    return QueueDepth(waiting=waiting, by_type=by_type)
+
+
 def remove_queued_tasks(job_id: str) -> int:
     return store.cancel_job_tasks(job_id)
 

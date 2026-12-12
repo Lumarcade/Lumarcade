@@ -36,3 +36,11 @@ htmlcov/
 # Cygwin/MSYS crash dumps
 *.stackdump
 verification/**/private/
+
+# Local build and test scratch, not part of the source
+.testenv/
+apps/frontend_build/
+apps/backend/frontend_build/
+apps/frontend/dist/
+apps/backend/static/
+

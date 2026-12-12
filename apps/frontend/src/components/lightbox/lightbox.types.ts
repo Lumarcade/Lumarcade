@@ -95,6 +95,8 @@ type ImageDimensions = {
 };
 
 export type LightboxControlsProps = {
+  playing?: boolean;
+  setPlaying?: (playing: boolean) => void;
   /** null when the details query had no hash to fetch. */
   photoDetail: Photo | null | undefined;
   isPhotoDetailsLoading: boolean;

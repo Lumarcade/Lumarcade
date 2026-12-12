@@ -17,7 +17,7 @@ if TYPE_CHECKING:
     from librephotos.autostart import Autostart
     from librephotos.macos_app import MainThread, Termination
 
-APP_NAME = "LibrePhotos"
+APP_NAME = "Lumarcade"
 MENU_OPEN = Text("menu.open")
 MENU_OPEN_IN_BROWSER = Text("menu.open_in_browser")
 MENU_AUTOSTART = Text("menu.start_with_computer")

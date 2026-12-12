@@ -19,6 +19,7 @@ afterEach(() => {
 // The strings the components built by hand before mediaUrl existed, per kind.
 const handBuilt: Record<Kind, (server: string, key: string) => string> = {
   squareThumbnail: (s: string, h: string) => `${s}/media/square_thumbnails/${h}`,
+  gridSquare: (s: string, h: string) => `${s}/media/thumb/${h}/250x250/` ,
   // New with #2026: no component built these by hand.
   squarePoster: (s: string, h: string) => `${s}/media/square_thumbnails/${h}.webp`,
   bigThumbnail: (s: string, h: string) => `${s}/media/thumbnails_big/${h}`,

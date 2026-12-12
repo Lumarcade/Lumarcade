@@ -19,6 +19,7 @@ export const SETTINGS_SECTIONS = {
   recognition: "settings-recognition",
   duplicates: "settings-duplicates",
   video: "settings-video",
+  experimental: "settings-experimental",
 } as const;
 
 export const ADMIN_SECTIONS = {

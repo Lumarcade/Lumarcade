@@ -7,6 +7,6 @@ import { createFileRoute, redirect } from "@tanstack/react-router";
  */
 export const Route = createFileRoute("/_protected/large-files")({
   beforeLoad: () => {
-    throw redirect({ to: "/", search: { sort: "size", desc: true } });
+    throw redirect({ to: "/" });
   },
 });

@@ -221,6 +221,10 @@ class User(AbstractUser):
     # "media" ("all"/"photos"/"videos"), "hide_screenshots", "hide_documents"
     # and "favorites". Empty shows everything. See api.albums.timeline_filter.
     default_timeline_filter = models.JSONField(default=dict, blank=True)
+    grid_layout = models.TextField(
+        choices=[("standard", "Standard"), ("compact", "Compact"), ("square", "Square")],
+        default="square",
+    )
     # The "What's new" card (#2305): the release whose card this user last
     # closed or opened ("" before the first one), and whether the card shows
     # after an update at all. The account menu opens it either way.

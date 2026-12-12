@@ -1,4 +1,4 @@
-import { duplicateKeys, endpoints, photoGridKeys } from "@librephotos/api-client";
+﻿import { duplicateKeys, endpoints } from "@librephotos/api-client";
 import type { DetectDuplicatesRequest, DuplicateType, ReviewStatus } from "@librephotos/api-client";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiClient } from "../api";
@@ -40,7 +40,22 @@ export const useDetectDuplicatesMutation = () => {
       startJob(() => endpoints.detectDuplicates(apiClient, options)),
     onSuccess: () => {
       // Invalidate stats to show updated detection status
-      queryClient.invalidateQueries({ queryKey: duplicateKeys.stats() });
+      void queryClient.invalidateQueries({ queryKey: duplicateKeys.stats() });
+    },
+  });
+};
+
+export * from "./hooks/usePreviewDuplicatesMutation";
+
+// Resolve many groups at once: each keeps the server's suggested photo (1.6.0.37)
+export const useAutoResolveDuplicatesMutation = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ ids, trashOthers = true }: { ids: string[]; trashOthers?: boolean }) =>
+      endpoints.autoResolveDuplicates(apiClient, ids, trashOthers),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: duplicateKeys.all });
+      void queryClient.invalidateQueries({ queryKey: duplicateKeys.stats() });
     },
   });
 };
@@ -51,13 +66,11 @@ export const useResolveDuplicateMutation = () => {
   return useMutation({
     mutationFn: ({ id, keep_photo_id, trash_others }: { id: string; keep_photo_id: string; trash_others: boolean }) =>
       endpoints.resolveDuplicate(apiClient, id, keep_photo_id, trash_others),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: duplicateKeys.all });
-      queryClient.invalidateQueries({ queryKey: duplicateKeys.stats() });
-      void queryClient.invalidateQueries({ queryKey: photoGridKeys.trashCount() });
-    },
-    onSettled: (_data, _error, { id }) => {
-      queryClient.invalidateQueries({ queryKey: duplicateKeys.detail(id) });
+    onSuccess: (_, { id }) => {
+      // Invalidate the specific duplicate and the list
+      void queryClient.invalidateQueries({ queryKey: duplicateKeys.detail(id) });
+      void queryClient.invalidateQueries({ queryKey: duplicateKeys.all });
+      void queryClient.invalidateQueries({ queryKey: duplicateKeys.stats() });
     },
   });
 };
@@ -69,9 +82,9 @@ export const useDismissDuplicateMutation = () => {
     mutationFn: (duplicateId: number | string) => endpoints.dismissDuplicate(apiClient, String(duplicateId)),
     onSuccess: (_, duplicateId) => {
       const id = String(duplicateId);
-      queryClient.invalidateQueries({ queryKey: duplicateKeys.detail(id) });
-      queryClient.invalidateQueries({ queryKey: duplicateKeys.all });
-      queryClient.invalidateQueries({ queryKey: duplicateKeys.stats() });
+      void queryClient.invalidateQueries({ queryKey: duplicateKeys.detail(id) });
+      void queryClient.invalidateQueries({ queryKey: duplicateKeys.all });
+      void queryClient.invalidateQueries({ queryKey: duplicateKeys.stats() });
     },
   });
 };
@@ -83,10 +96,9 @@ export const useRevertDuplicateMutation = () => {
     mutationFn: (duplicateId: number | string) => endpoints.revertDuplicate(apiClient, String(duplicateId)),
     onSuccess: (_, duplicateId) => {
       const id = String(duplicateId);
-      queryClient.invalidateQueries({ queryKey: duplicateKeys.detail(id) });
-      queryClient.invalidateQueries({ queryKey: duplicateKeys.all });
-      queryClient.invalidateQueries({ queryKey: duplicateKeys.stats() });
-      void queryClient.invalidateQueries({ queryKey: photoGridKeys.trashCount() });
+      void queryClient.invalidateQueries({ queryKey: duplicateKeys.detail(id) });
+      void queryClient.invalidateQueries({ queryKey: duplicateKeys.all });
+      void queryClient.invalidateQueries({ queryKey: duplicateKeys.stats() });
     },
   });
 };
@@ -98,9 +110,9 @@ export const useDeleteDuplicateMutation = () => {
     mutationFn: (duplicateId: number | string) => endpoints.deleteDuplicate(apiClient, String(duplicateId)),
     onSuccess: (_, duplicateId) => {
       const id = String(duplicateId);
-      queryClient.invalidateQueries({ queryKey: duplicateKeys.detail(id) });
-      queryClient.invalidateQueries({ queryKey: duplicateKeys.all });
-      queryClient.invalidateQueries({ queryKey: duplicateKeys.stats() });
+      void queryClient.invalidateQueries({ queryKey: duplicateKeys.detail(id) });
+      void queryClient.invalidateQueries({ queryKey: duplicateKeys.all });
+      void queryClient.invalidateQueries({ queryKey: duplicateKeys.stats() });
     },
   });
 };

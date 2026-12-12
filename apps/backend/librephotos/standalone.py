@@ -68,7 +68,8 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-APP_DIR_NAME = "LibrePhotos"
+APP_DIR_NAME = "Lumarcade"
+LEGACY_APP_DIR_NAME = "Lumarcade"
 PASSWORD_FRAGMENT = "password"
 # The port the message about a taken one suggests instead (#2323).
 ALTERNATIVE_PORT = 8080
@@ -79,6 +80,7 @@ CONSOLE_LOG_NAME = "console.log"
 # The previous start's console.log, kept so a failed start can still be
 # explained after the next attempt (#2316).
 PREVIOUS_CONSOLE_LOG_NAME = "console.previous.log"
+DEFAULT_PRIVATE_PORT = 8001
 SUBCOMMANDS = (
     "run",
     "manage",
@@ -314,7 +316,19 @@ def default_data_dir() -> str:
         base = os.path.join(home, "Library", "Application Support")
     else:
         base = os.environ.get("XDG_DATA_HOME") or os.path.join(home, ".local", "share")
-    return os.path.join(base, APP_DIR_NAME)
+    return adopt_legacy_data_dir(
+        os.path.join(base, LEGACY_APP_DIR_NAME), os.path.join(base, APP_DIR_NAME)
+    )
+
+
+def adopt_legacy_data_dir(legacy: str, wanted: str) -> str:
+    if os.path.exists(wanted) or not os.path.isdir(legacy):
+        return wanted
+    try:
+        os.rename(legacy, wanted)
+    except OSError:
+        return legacy
+    return wanted
 
 
 def apply_build_info(root: str) -> None:
@@ -1055,7 +1069,7 @@ def _report_failure(message: Text) -> None:
             previous=os.path.join(logs, PREVIOUS_CONSOLE_LOG_NAME),
         )
         ctypes.windll.user32.MessageBoxW(
-            None, detailed.shown, "LibrePhotos", 0x10 | 0x40000
+            None, detailed.shown, "Lumarcade", 0x10 | 0x40000
         )
 
 
@@ -1088,7 +1102,7 @@ def _tell(message: Text) -> None:
     if sys.platform == "win32" and not _has_console_window():
         import ctypes
 
-        ctypes.windll.user32.MessageBoxW(None, message.shown, "LibrePhotos", 0x10)
+        ctypes.windll.user32.MessageBoxW(None, message.shown, "Lumarcade", 0x10)
 
 
 def _alert_without_terminal(message: Text) -> None:
@@ -1295,6 +1309,7 @@ def run_server(
     open_browser: bool,
     tray: bool = True,
     startup: Startup | None = None,
+    private_port: int = 0,
 ) -> None:
     startup = startup or Startup()
     data_dir = os.environ["BASE_DATA"]
@@ -1310,6 +1325,12 @@ def run_server(
             app_window.open_tab(usual_url)
         return
     url = _take_address(host, port, data_dir, startup)
+    if startup.claim is not None:
+        os.environ["LIBRARY_PORT"] = str(startup.claim.port)
+        if private_port and private_port != startup.claim.port:
+            os.environ["PRIVATE_DOOR_PORT"] = str(private_port)
+        else:
+            os.environ.pop("PRIVATE_DOOR_PORT", None)
     if tray:
         startup.show_tray()
     startup.show_page()
@@ -1319,7 +1340,7 @@ def run_server(
     _take_children_down_with_us()
     prepare_database(startup)
     _start_services(startup)
-    _start_server(url, startup)
+    _start_server(url, startup, host)
 
 
 def _take_address(host: str, port: int | None, data_dir: str, startup: Startup) -> str:
@@ -1414,7 +1435,7 @@ def _start_services(startup: Startup) -> None:
         raise
 
 
-def _start_server(url: str, startup: Startup) -> None:
+def _start_server(url: str, startup: Startup, host: str = "127.0.0.1") -> None:
     import uvicorn
 
     server = uvicorn.Server(
@@ -1434,8 +1455,32 @@ def _start_server(url: str, startup: Startup) -> None:
             "manage", "run_workers", "--stop-file", workers_stop_file(), role="jobs"
         )
     )
+    private_server = _start_private_door(host, startup)
     enable_updater(startup, url)
-    _serve(server, cluster, url, startup)
+    _serve(server, cluster, url, startup, private_server)
+
+
+def _start_private_door(host: str, startup: Startup) -> "uvicorn.Server | None":
+    port_text = os.environ.get("PRIVATE_DOOR_PORT")
+    if not port_text:
+        return None
+    port = int(port_text)
+    if startup.claim is not None and startup.claim.port == port:
+        return None
+    import uvicorn
+
+    server = uvicorn.Server(
+        uvicorn.Config(
+            "librephotos.asgi:application",
+            host=host,
+            port=port,
+            log_level="info",
+            workers=1,
+            timeout_graceful_shutdown=CLOSING_PATIENCE_SECONDS,
+        )
+    )
+    threading.Thread(target=server.run, name="private-door", daemon=True).start()
+    return server
 
 
 def _wait_for_other_instance(
@@ -1538,10 +1583,11 @@ def _serve(
     cluster: subprocess.Popen[bytes],
     url: str,
     startup: Startup,
+    private_server: "uvicorn.Server | None" = None,
 ) -> None:
     stopped = threading.Event()
     try:
-        _set_console_title(f"LibrePhotos - {url} - close this window to stop")
+        _set_console_title(f"Lumarcade - {url} - close this window to stop")
         print(f"LibrePhotos is starting at {url}", flush=True)
         threading.Thread(
             target=_say_when_running,
@@ -1564,6 +1610,8 @@ def _serve(
         raise
     finally:
         stopped.set()
+        if private_server is not None:
+            private_server.should_exit = True
         startup.show_closing()
         if startup.home_network is not None:
             startup.home_network.stop()
@@ -1719,6 +1767,12 @@ def build_parser() -> argparse.ArgumentParser:
         help=f"always use this port (default: {web_port.DEFAULT_PORT}, or a free "
         "one when another program uses it)",
     )
+    run.add_argument(
+        "--private-port",
+        type=int,
+        default=DEFAULT_PRIVATE_PORT,
+        help=f"port of the private album site (default: {DEFAULT_PRIVATE_PORT}; 0 turns it off)",
+    )
     run.add_argument("--no-browser", action="store_true")
     run.add_argument(
         "--browser-tab",
@@ -1821,7 +1875,7 @@ def main(argv: list[str] | None = None) -> None:
 
 def run_app(args: argparse.Namespace, startup: Startup) -> None:
     try:
-        run_server(args.host, args.port, not args.no_browser, not args.no_tray, startup)
+        run_server(args.host, args.port, not args.no_browser, not args.no_tray, startup, args.private_port)
         startup.stopped()
     except StartupCancelledError:
         print("LibrePhotos was quit while it was starting", flush=True)

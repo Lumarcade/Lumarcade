@@ -487,6 +487,14 @@ def _become_new_picture(photo: Photo, hash_value: str) -> None:
     photo.save(update_fields=["image_hash", "added_on", "last_modified"])
 
 
+def _moved_out_of_library(user: User, path: str) -> bool:
+    return (
+        Photo.objects.owned_by(user)
+        .filter(out_of_library=True, main_file__path=path)
+        .exists()
+    )
+
+
 def create_file_record(user: User, path: str) -> File | None:
     """
     Phase 1: Create a File record for a path without creating/grouping Photos.
@@ -513,6 +521,10 @@ def create_file_record(user: User, path: str) -> File | None:
     # Skip if this is embedded media (already attached to another file)
     if File.embedded_media.through.objects.filter(Q(to_file_id=hash_value)).exists():
         logger.warning("embedded content file found %s", path)
+        return None
+
+    if _moved_out_of_library(user, path):
+        logger.info("Skipping a file moved out of the library: %s", path)
         return None
 
     reindex_replaced_file(user, path, hash_value)

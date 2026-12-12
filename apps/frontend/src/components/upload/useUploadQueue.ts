@@ -1,5 +1,5 @@
-import { ApiError, type UploadCompleteResponse } from "@librephotos/api-client";
-import { useRef } from "react";
+﻿import type { UploadCompleteResponse } from "@librephotos/api-client";
+import { useRef, useState, useSyncExternalStore } from "react";
 import {
   invalidateUploadQueries,
   isUploadAlbumRefusal,
@@ -14,22 +14,27 @@ import i18n from "../../i18n";
 import { fileExistingIntoAlbums, type ExistingInAlbum } from "./albumFiling";
 import { calculateChunks, calculateMD5, UploadCancelledError } from "./chunkedUpload";
 import {
+  EMPTY_QUEUE,
   nextPending,
+  reduceQueue,
   type AlbumOutcome,
   type Finished,
+  type QueueEvent,
   type QueueRun,
+  type QueueState,
   type UploadAlbumTarget,
   type UploadItem,
 } from "./uploadQueueState";
-import { fenceFor, uploadQueueStore, useQueueState, type Fence, type QueueStore } from "./uploadQueueStore";
+
+export type { UploadAlbumTarget };
 
 export type UploadQueue = {
   items: UploadItem[];
   run: QueueRun;
   /** The worker is running (`run` is not idle). */
   isUploading: boolean;
-  /** Append files to the queue, filed into `album` when given, and start uploading if idle. */
-  start: (files: File[], album?: UploadAlbumTarget) => void;
+  /** Append files to the queue, filed into `album`, `folder`, and `targetFolder` when given, and start uploading if idle. */
+  start: (files: File[], album?: UploadAlbumTarget, folder?: string, targetFolder?: string) => void;
   /** Re-queue these items; one not failed or cancelled by now (a second click) is ignored. */
   retry: (ids: readonly string[]) => void;
   /**
@@ -59,6 +64,34 @@ type Run = { uploadedAny: boolean; filled: Set<number>; jobIds: Set<string>; exi
 
 type User = { id: number };
 
+type QueueStore = {
+  get: () => QueueState;
+  dispatch: (event: QueueEvent) => void;
+  subscribe: (listener: () => void) => () => void;
+};
+
+/**
+ * The queue's state in one place that the worker reads synchronously and React renders from, so
+ * the worker's "am I running" and the card's never disagree, not even for a render.
+ */
+function createQueueStore(): QueueStore {
+  let state = EMPTY_QUEUE;
+  const listeners = new Set<() => void>();
+  return {
+    get: () => state,
+    dispatch: event => {
+      const next = reduceQueue(state, event);
+      if (next === state) return;
+      state = next;
+      listeners.forEach(listener => listener());
+    },
+    subscribe: listener => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+  };
+}
+
 const sequentially = <T>(list: T[], fn: (item: T) => Promise<void>): Promise<void> =>
   list.reduce((chain, item) => chain.then(() => fn(item)), Promise.resolve());
 
@@ -69,7 +102,6 @@ const newId = () => {
 };
 
 const errorMessage = (err: unknown): string => {
-  if (err instanceof ApiError && err.serverMessage) return err.serverMessage;
   if (err instanceof Error && err.message) return err.message;
   if (typeof err === "string" && err) return err;
   return "";
@@ -95,21 +127,30 @@ const note = (current: Run, { uploaded, filedInto, jobId, existing }: Processed)
  * (`useUploadProcessing`), or at once by a server that names no import job.
  * Every change goes through `reduceQueue` (`uploadQueueState.ts`).
  */
-export function useUploadQueue(store: QueueStore = uploadQueueStore): UploadQueue {
+export function useUploadQueue(): UploadQueue {
   const { data: userSelfDetails } = useCurrentUserSelfDetailsQuery();
   const uploadMutation = useUploadMutation();
   // The card reports a failed file, and an album refusal is retried without the album.
   const uploadFinishedMutation = useUploadFinishedMutation({ reportsErrors: true });
   const refreshAlbums = useRefreshUploadAlbums();
-  const { items, run } = useQueueState(store);
+  const [store] = useState(createQueueStore);
+  const { items, run } = useSyncExternalStore(store.subscribe, store.get);
   const { dispatch } = store;
 
   const userRef = useRef(userSelfDetails);
   userRef.current = userSelfDetails;
+  // The subfolder and optional library folder an upload goes into, by item: the queue's rows carry the album only,
+  // and entries live until reset() so a retried file goes into the same folder.
+  const folders = useRef(new Map<string, string>());
+  const targetFolders = useRef(new Map<string, string>());
 
-  const uploadFile = async (item: UploadItem, user: User, md5: string, fence: Fence): Promise<Completed> => {
+  /** The file in flight is cancelled from cancel() until it ends. */
+  const isCancelled = () => store.get().run === "cancelling";
+
+  /** Sends the file in chunks and completes it; resolves to how filing into its album came out. */
+  const uploadFile = async (item: UploadItem, user: User, md5: string): Promise<Completed> => {
     const throwIfCancelled = () => {
-      if (fence.cancelled()) throw new UploadCancelledError();
+      if (isCancelled()) throw new UploadCancelledError();
     };
     const { file } = item;
     let offset = 0;
@@ -123,44 +164,46 @@ export function useUploadQueue(store: QueueStore = uploadQueueStore): UploadQueu
       formData.append("md5", "");
       formData.append("offset", offset.toString());
       formData.append("user", user.id.toString());
-      const response = await uploadMutation.mutateAsync({
-        form_data: formData,
-        offset,
-        chunk_size: chunk.size,
-        owner: fence.ownerUser(),
-      });
+      const response = await uploadMutation.mutateAsync({ form_data: formData, offset, chunk_size: chunk.size, owner: user.id });
       offset = response.offset;
       uploadId = response.upload_id;
       sent += chunk.size;
-      fence.send({ type: "progress", id: item.id, progress: file.size ? Math.round((sent / file.size) * 100) : 100 });
+      dispatch({ type: "progress", id: item.id, progress: file.size ? Math.round((sent / file.size) * 100) : 100 });
     });
 
     throwIfCancelled();
-    return completeUpload(item, { upload_id: uploadId, md5, user: user.id.toString(), filename: file.name }, fence);
+    return completeUpload(item, { upload_id: uploadId, md5, user: user.id.toString(), filename: file.name });
   };
 
-  const complete = (fence: Fence, fields: Record<string, string>, albumId?: number) => {
+  const complete = (fields: Record<string, string>, albumId?: number) => {
     const formData = new FormData();
     Object.entries(fields).forEach(([key, value]) => formData.append(key, value));
     if (albumId !== undefined) formData.append("album_id", albumId.toString());
-    return uploadFinishedMutation.mutateAsync({ formData, shouldInvalidate: false, owner: fence.ownerUser() });
+    return uploadFinishedMutation.mutateAsync({ formData, shouldInvalidate: false, owner: userRef.current?.id ?? null });
   };
 
   /**
    * Completes the upload into its album. An album the server refuses (locked or deleted since)
    * leaves the staged file in place, so it is completed again into the library alone.
    */
-  const completeUpload = async (item: UploadItem, fields: Record<string, string>, fence: Fence): Promise<Completed> => {
-    if (!item.album) return { answer: await complete(fence, fields) };
+  const completeUpload = async (item: UploadItem, fields: Record<string, string>): Promise<Completed> => {
+    const folder = folders.current.get(item.id);
+    const targetFolder = targetFolders.current.get(item.id);
+    const form = {
+      ...fields,
+      ...(folder ? { folder } : {}),
+      ...(targetFolder ? { target_folder: targetFolder } : {}),
+    };
+    if (!item.album) return { answer: await complete(form) };
     try {
-      return { answer: await complete(fence, fields, item.album.id) };
+      return { answer: await complete(form, item.album.id) };
     } catch (err) {
-      if (!isUploadAlbumRefusal(err) || fence.cancelled()) throw err;
-      return { answer: await complete(fence, fields), albumOutcome: "library_only" };
+      if (!isUploadAlbumRefusal(err)) throw err;
+      return { answer: await complete(form), albumOutcome: "library_only" };
     }
   };
 
-  const processOne = async (item: UploadItem, fence: Fence): Promise<Processed> => {
+  const processOne = async (item: UploadItem): Promise<Processed> => {
     try {
       const user = userRef.current;
       if (!user) throw new Error(i18n.t("upload.not_signed_in"));
@@ -169,71 +212,72 @@ export function useUploadQueue(store: QueueStore = uploadQueueStore): UploadQueu
       // waiting on one used to stall every file queued after it.
       if (item.file.size === 0) throw new Error(i18n.t("upload.empty_file"));
 
-      fence.send({ type: "hashing", id: item.id });
-      const md5 = await calculateMD5(item.file, fence.cancelled);
-      if (fence.cancelled()) throw new UploadCancelledError();
-      const known = await uploadExists(md5, user.id, { owner: fence.ownerUser() });
+      dispatch({ type: "hashing", id: item.id });
+      const md5 = await calculateMD5(item.file, isCancelled);
+      const known = await uploadExists(md5, user.id, { owner: user.id });
       if (known.exists) {
-        fence.send({ type: "finished", id: item.id, result: { status: "duplicate" } });
+        dispatch({ type: "finished", id: item.id, result: { status: "duplicate" } });
         return { uploaded: false, existing: existingIn(item, known.photo_id) };
       }
 
-      fence.send({ type: "uploading", id: item.id });
-      const completed = await uploadFile(item, user, md5, fence);
+      dispatch({ type: "uploading", id: item.id });
+      const completed = await uploadFile(item, user, md5);
       const row = finishedRow(completed);
-      fence.send({ type: "finished", id: item.id, result: row });
+      dispatch({ type: "finished", id: item.id, result: row });
       if (row.status === "duplicate") return { uploaded: false };
       return { uploaded: true, filedInto: completed.albumOutcome ? undefined : item.album?.id, jobId: row.jobId };
     } catch (err) {
-      fence.send({
+      // A request that fails after cancel() is part of the cancel, not an error.
+      dispatch({
         type: "stopped",
         id: item.id,
-        result: fence.cancelled() ? { status: "cancelled" } : { status: "error", error: errorMessage(err) },
+        result: isCancelled() ? { status: "cancelled" } : { status: "error", error: errorMessage(err) },
       });
       return { uploaded: false };
     }
   };
 
-  const fileExisting = async (existing: ExistingInAlbum[], fence: Fence): Promise<number[]> => {
-    if (!fence.live()) return [];
+  /** Adds the files the library already had to their albums; resolves to the albums filled. */
+  const fileExisting = async (existing: ExistingInAlbum[]): Promise<number[]> => {
     const outcomes = await fileExistingIntoAlbums(existing);
-    fence.send({ type: "filed", outcomes });
+    dispatch({ type: "filed", outcomes });
     return outcomes.filter(o => o.outcome === "added_existing").map(o => o.albumId);
-  };
-
-  const finishRun = (current: Run) => {
-    void sealUploadImports([...current.jobIds]);
-    if (current.uploadedAny && current.jobIds.size === 0) invalidateUploadQueries();
-    refreshAlbums([...current.filled]);
-    void drain();
   };
 
   const drain = async (): Promise<void> => {
     if (store.get().run !== "idle" || !nextPending(store.get())) return;
-    const fence = fenceFor(store);
-    fence.send({ type: "runStarted" });
+    dispatch({ type: "runStarted" });
     const current: Run = { uploadedAny: false, filled: new Set(), jobIds: new Set(), existing: [] };
     const next = async (): Promise<void> => {
-      const queued = fence.live() ? nextPending(store.get()) : undefined;
+      const queued = nextPending(store.get());
       if (!queued) return;
-      note(current, await processOne(queued, fence));
-      fence.send({ type: "fileEnded" });
+      note(current, await processOne(queued));
+      dispatch({ type: "fileEnded" });
       await next();
     };
     try {
       await next();
-      (await fileExisting(current.existing, fence)).forEach(id => current.filled.add(id));
+      (await fileExisting(current.existing)).forEach(id => current.filled.add(id));
     } finally {
-      fence.send({ type: "runEnded" });
-      if (fence.live()) finishRun(current);
+      dispatch({ type: "runEnded" });
+      // The run's import jobs can finish now; the card follows them and refreshes the timeline as
+      // photos become ready. A server that names no job gets the refresh now, as before #2739.
+      void sealUploadImports([...current.jobIds]);
+      if (current.uploadedAny && current.jobIds.size === 0) invalidateUploadQueries();
+      refreshAlbums([...current.filled]);
+      // Files added while the run filed known files into their albums found the worker running.
+      void drain();
     }
   };
 
-  const start = (files: File[], album?: UploadAlbumTarget) => {
-    dispatch({
-      type: "added",
-      items: files.map(file => ({ id: newId(), file, status: "pending", progress: 0, album })),
+  const start = (files: File[], album?: UploadAlbumTarget, folder?: string, targetFolder?: string) => {
+    const added = files.map(file => {
+      const id = newId();
+      if (folder) folders.current.set(id, folder);
+      if (targetFolder) targetFolders.current.set(id, targetFolder);
+      return { id, file, status: "pending" as const, progress: 0, album };
     });
+    dispatch({ type: "added", items: added });
     void drain();
   };
 
@@ -244,7 +288,11 @@ export function useUploadQueue(store: QueueStore = uploadQueueStore): UploadQueu
 
   const cancel = () => dispatch({ type: "cancel" });
 
-  const reset = () => dispatch({ type: "reset" });
+  const reset = () => {
+    folders.current.clear();
+    targetFolders.current.clear();
+    dispatch({ type: "reset" });
+  };
 
   return { items, run, isUploading: run !== "idle", start, retry, cancel, reset };
 }

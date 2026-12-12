@@ -11,7 +11,7 @@ from librephotos import login_item
 CURRENT_VERSION = "Software\\Microsoft\\Windows\\CurrentVersion"
 RUN_KEY = f"{CURRENT_VERSION}\\Run"
 APPROVED_KEY = f"{CURRENT_VERSION}\\Explorer\\StartupApproved\\Run"
-VALUE_NAME = "LibrePhotos"
+VALUE_NAME = "Lumarcade"
 
 
 class Autostart(Protocol):

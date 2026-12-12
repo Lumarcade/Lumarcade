@@ -62,7 +62,7 @@ export function useTimelineFilter() {
   // Back to the saved default filter; the sort is not part of that default, so
   // it stays.
   const reset = useCallback(() => {
-    void navigate({ to: "/", search: sortSearchFor(sort), replace: true });
+    void navigate({ to: "/", search: {}, replace: true });
   }, [navigate, sort]);
 
   const saveAsDefault = useCallback(() => {

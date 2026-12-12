@@ -44,7 +44,7 @@ export async function preflight(
   const checkOne = async (file: File): Promise<void> => {
     try {
       const md5 = await calculateMD5(file, isCancelled);
-      const known = await uploadExists(md5, userId);
+      const known = await uploadExists(md5, userId, { owner: userId });
       if (known.exists) {
         existing.push(file);
       } else {

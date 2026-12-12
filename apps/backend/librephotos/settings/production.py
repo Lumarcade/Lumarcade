@@ -170,6 +170,8 @@ ALLOWED_HOSTS = ["localhost", BACKEND_HOST]
 # The build this process runs, as the images report it (deploy/docker sets both
 # at build time; librephotos/standalone.py from the release's build info). Blank
 # from a source checkout, where api/views/server_info.py asks git instead.
+PRIVATE_DOOR_PORT = env_int("PRIVATE_DOOR_PORT", None)
+LIBRARY_PORT = env_int("LIBRARY_PORT", None)
 IMAGE_TAG = env_str("IMAGE_TAG")
 GIT_HASH = env_str("GIT_HASH")
 # How this server was installed, for the "How to update" link of the update
@@ -826,6 +828,7 @@ MIDDLEWARE = [
     "api.accounts.demo_site.DemoSiteReadOnlyMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
+    "api.vault.middleware.PrivateDoorMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     "api.sharing.middleware.OneReadOfLibrarySharesMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",

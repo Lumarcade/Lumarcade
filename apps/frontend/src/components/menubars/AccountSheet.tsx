@@ -1,4 +1,4 @@
-import type { ImportJob, User } from "@librephotos/api-client";
+﻿import type { ImportJob, User } from "@librephotos/api-client";
 import type { MantineColorScheme } from "@mantine/core";
 import { Divider, Group, SegmentedControl, Stack, Text, UnstyledButton, useMantineColorScheme } from "@mantine/core";
 import type { Icon } from "@tabler/icons-react";
@@ -11,7 +11,6 @@ import {
   IconListDetails,
   IconLock,
   IconLogout,
-  IconPower,
   IconSettings,
   IconTrash,
   IconUser,
@@ -24,7 +23,6 @@ import { useFetchImageTagQuery } from "../../api_client/server";
 import { isPrivateDoor, libraryUrl, privateAlbumUrl } from "../../util/privateDoor";
 import { BottomSheet } from "../common/BottomSheet";
 import { UserAvatar, userDisplayName } from "../common/UserAvatar";
-import { DemoLegalLinks } from "../demo/DemoLegalLinks";
 import classes from "./AccountSheet.module.css";
 import { ImportJobMenuSection } from "./ImportJobMenuSection";
 import { TRASH_LINK } from "./navigation";
@@ -35,19 +33,19 @@ const isScheme = (value: string): value is MantineColorScheme => SCHEMES.some(sc
 type Row = Readonly<{ icon: Icon; label: string; onClick: () => void }>;
 
 type Props = Readonly<{
+  onQuit?: () => void;
   opened: boolean;
   onClose: () => void;
   user: User | undefined;
   imports: ImportJob[];
   onLogout: () => void;
-  onQuit: (() => void) | undefined;
 }>;
 
 /**
  * The phone's account menu as a bottom sheet over a dimmed page, as Google Photos opens it: who is
  * signed in, the colour scheme as Light / Dark / Auto, then the account pages in finger-sized rows.
  */
-export function AccountSheet({ opened, onClose, user, imports, onLogout, onQuit }: Props) {
+export function AccountSheet({ opened, onClose, user, imports, onLogout }: Props) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const { colorScheme, setColorScheme } = useMantineColorScheme();
@@ -150,26 +148,12 @@ export function AccountSheet({ opened, onClose, user, imports, onLogout, onQuit 
           <IconLogout size={20} stroke={1.75} aria-hidden />
           {t("topmenu.logout")}
         </UnstyledButton>
-        {onQuit && (
-          <UnstyledButton
-            role="menuitem"
-            className={classes.row}
-            onClick={() => {
-              onClose();
-              onQuit();
-            }}
-          >
-            <IconPower size={20} stroke={1.75} aria-hidden />
-            {t("desktopapp.quit")}
-          </UnstyledButton>
-        )}
       </div>
       {version && (
         <Text size="xs" c="dimmed" ta="center" py="sm">
           {t("version", { version })}
         </Text>
       )}
-      <DemoLegalLinks />
     </BottomSheet>
   );
 }

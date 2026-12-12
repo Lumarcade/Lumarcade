@@ -20,7 +20,7 @@ assert sys.platform == "win32"
 FIRST_BUILD_WITH_A_WINDOW = 22000
 ANSWER_SECONDS = 120.0
 POLL_SECONDS = 0.1
-CAPTION = "LibrePhotos"
+CAPTION = "Lumarcade"
 
 VERIFIER_CLASS = "Windows.Security.Credentials.UI.UserConsentVerifier"
 IID_VERIFIER = "af4f3f91-564c-4ddc-b8b5-973447627c65"

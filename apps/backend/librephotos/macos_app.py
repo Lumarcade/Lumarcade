@@ -20,7 +20,7 @@ logger = logging.getLogger(__name__)
 
 OSASCRIPT = "/usr/bin/osascript"
 OPEN = "/usr/bin/open"
-APP_TITLE = "LibrePhotos"
+APP_TITLE = "Lumarcade"
 CONFIRM_BUTTON = Text("button.restart")
 CANCEL_BUTTON = Text("button.cancel")
 SERVE_POLL_SECONDS = 0.2

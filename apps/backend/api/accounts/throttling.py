@@ -230,3 +230,13 @@ class BrowserErrorReportRateThrottle(UserRateThrottle):
 class ShowInFolderRateThrottle(UserRateThrottle):
     scope = "show_in_folder"
     rate = "12/minute"
+
+
+class VaultUnlockThrottle(AuthRateThrottle):
+    def get_cache_key(self, request: Request, view: object) -> str | None:
+        user = getattr(request, "user", None)
+        username = str(getattr(user, "username", "") or "")
+        return self.cache_format % {
+            "scope": self.scope,
+            "ident": account_ident(self, request, username),
+        }

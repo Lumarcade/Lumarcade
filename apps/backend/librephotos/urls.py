@@ -50,6 +50,8 @@ from api.accounts.tokens import (
 from api.models import User
 from api.sharing.gallery import gallery_indexable
 from api.views import (
+    access,
+    ai_restore,
     album_auto,
     album_collections,
     album_comments,
@@ -59,7 +61,9 @@ from api.views import (
     dataviz,
     date_rules,
     days,
+    db_backup,
     desktop_app,
+    disk_usage,
     duplicates,
     email_config,
     error_reports,
@@ -67,9 +71,12 @@ from api.views import (
     gallery,
     geocode,
     health,
+    idle_schedule,
+    integrity,
     jobs,
     legacy_date_albums,
     library_folders,
+    library_order,
     library_shares,
     media,
     memories,
@@ -81,6 +88,7 @@ from api.views import (
     photo_dates,
     photo_drive,
     photo_edits,
+    photo_files,
     photo_locations,
     photo_metadata,
     photo_moves,
@@ -92,6 +100,7 @@ from api.views import (
     public_albums,
     public_photos,
     rewind,
+    roam,
     scan_triggers,
     search,
     server_info,
@@ -109,6 +118,7 @@ from api.views import (
     upload,
     user,
     user_places,
+    vault,
     zip_downloads,
 )
 from librephotos.converters import (
@@ -210,6 +220,20 @@ class LogoutView(TokenBlacklistView):
 GALLERY_PAGES = frozenset({"/", "/public", "/public/"})
 
 
+def _door_meta(html: str, request: HttpRequest) -> str:
+    port = getattr(settings, "PRIVATE_DOOR_PORT", None)
+    if not port:
+        return html
+    if str(port) == request.META.get("SERVER_PORT"):
+        tags = '<meta name="lumarcade-private-door" content="1">'
+        library_port = getattr(settings, "LIBRARY_PORT", None)
+        if library_port:
+            tags += f'<meta name="lumarcade-library-port" content="{library_port}">'
+    else:
+        tags = f'<meta name="lumarcade-private-port" content="{port}">'
+    return html.replace("</head>", tags + "</head>", 1)
+
+
 class FrontendView(TemplateView):
     """
     Serves the frontend index.html for all non-API routes (no-proxy compatibility)
@@ -223,7 +247,7 @@ class FrontendView(TemplateView):
                 os.path.dirname(settings.BASE_DIR), "frontend_build", "index.html"
             )
             with open(frontend_path) as f:
-                response = HttpResponse(f.read(), content_type="text/html")
+                response = HttpResponse(_door_meta(f.read(), request), content_type="text/html")
         except FileNotFoundError:
             return HttpResponse(
                 "Frontend build not found. Please build the frontend first.", status=500
@@ -933,6 +957,37 @@ urlpatterns = [
     re_path(r"^api/sync/albums/tag/?$", sync.SyncTagAlbumsView.as_view()),
     re_path(r"^api/sync/sharing/?$", sync.SyncSharingView.as_view()),
     re_path(r"^api/sync/counts/?$", sync.SyncCountsView.as_view()),
+    path("api/photos/roam/", roam.PhotoRoamView.as_view(), name="photo_roam"),
+    path("api/access/", access.AccessView.as_view(), name="access"),
+    path("api/db-backup/", db_backup.DatabaseBackupView.as_view(), name="db_backup"),
+    path("api/library/out-of-library/", photos.SetPhotosOutOfLibrary.as_view()),
+    path("api/library/out-of-library/list/", photos.OutOfLibraryListView.as_view()),
+    path("api/library/maintenance/", photos.MaintenanceView.as_view()),
+    path("api/library/disk-usage/", disk_usage.LibraryDiskUsageView.as_view()),
+    path("api/library/ordered/", library_order.LibraryOrderView.as_view()),
+    path("api/photos/<uuid:photo_id>/reveal/", photo_files.PhotoRevealView.as_view()),
+    path("api/integrity/", integrity.IntegrityReportView.as_view()),
+    path("api/admin/idle-schedule/", idle_schedule.IdleScheduleView.as_view()),
+    path("api/ai-restore/config/", ai_restore.AIRestoreConfigView.as_view()),
+    path("api/ai-restore/test/", ai_restore.AIRestoreTestView.as_view()),
+    path("api/ai-restore/start/", ai_restore.AIRestoreStartView.as_view()),
+    path("api/vault/status/", vault.VaultStatusView.as_view()),
+    path("api/vault/passphrase/", vault.VaultPassphraseView.as_view()),
+    path("api/vault/unlock/", vault.VaultUnlockView.as_view()),
+    path("api/vault/lock/", vault.VaultLockView.as_view()),
+    path("api/vault/albums/", vault.VaultAlbumView.as_view()),
+    path("api/vault/roam/", vault.VaultRoamView.as_view()),
+    path("api/vault/import/", vault.VaultImportView.as_view()),
+    path("api/vault/albums/<int:album_id>/", vault.VaultAlbumDeleteView.as_view()),
+    path("api/vault/albums/<int:album_id>/items/", vault.VaultAlbumItemsView.as_view()),
+    path("api/vault/items/", vault.VaultItemsView.as_view()),
+    path("api/vault/items/trash/", vault.VaultItemsTrashView.as_view()),
+    path("api/vault/items/move-out/", vault.VaultItemsMoveOutView.as_view()),
+    path("api/vault/items/purge/", vault.VaultItemsPurgeView.as_view()),
+    path("api/vault/items/<int:item_id>/", vault.VaultItemDeleteView.as_view()),
+    path("api/vault/items/<int:item_id>/file/", vault.VaultItemFileView.as_view()),
+    path("api/vault/items/<int:item_id>/thumb/", vault.VaultItemThumbView.as_view()),
+    path("api/duplicates/preview/", duplicates.DuplicatePreviewView.as_view()),
 ]
 urlpatterns += static(settings.STATIC_URL, document_root=settings.STATIC_ROOT)
 

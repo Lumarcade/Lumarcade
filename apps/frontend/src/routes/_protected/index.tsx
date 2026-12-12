@@ -55,6 +55,8 @@ function TimestampPhotos() {
     reset: resetFilter,
     saveAsDefault,
     saving: savingDefault,
+    sort,
+    setSort,
     libraryEmpty,
     failure: filterFailure,
   } = useTimelineFilter();
@@ -168,6 +170,10 @@ function TimestampPhotos() {
         onSaveDefault={saveAsDefault}
         saving={savingDefault}
         ready={filterReady}
+        sort={sort}
+        onSortChange={setSort}
+        order={sort.descending ? "newest" : "oldest"}
+        onOrderChange={next => setSort({ ...sort, descending: next === "newest" })}
       />
     ),
     [filter, savedFilter, setFilter, resetFilter, saveAsDefault, savingDefault, filterReady]
