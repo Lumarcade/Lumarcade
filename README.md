@@ -32,9 +32,13 @@ Lumarcade 以 LibrePhotos 1.8.0 为基线，保留上游的照片编辑器、RAW
 
 ## 实机截图
 
-| 漫游：每批 5 张，看过的不重复 | 私密空间：独立端口 + 口令锁屏 |
-| --- | --- |
-| ![漫游](assets/readme/roam.webp) | ![私密空间](assets/readme/vault-lock.webp) |
+**漫游**：每批随机 5 张，最近看过的 50 张不重复，也可以只看视频。
+
+![漫游](assets/readme/roam.webp)
+
+**私密空间**：主站之外的独立端口，口令解锁，三分钟无操作自动锁定。
+
+![私密空间](assets/readme/vault-lock.webp)
 
 > 截图使用程序生成的演示库，不含任何真实照片或个人数据。
 
