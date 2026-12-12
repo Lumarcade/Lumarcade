@@ -31,6 +31,7 @@ export const ADMIN_SECTIONS = {
   gallery: "admin-gallery",
   errors: "admin-errors",
   features: "admin-features",
+  ai: "admin-ai",
   email: "admin-email",
   tools: "admin-tools",
   logs: "admin-logs",

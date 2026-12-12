@@ -21,6 +21,8 @@ import { PageHeader } from "../PageHeader";
 import { useLibraryWatch } from "../preparation/useLibraryWatch";
 import { SettingsPageFrame } from "../SettingsPageFrame";
 import { PhotoFolderModal } from "../setup/PhotoFolderModal";
+import { AccessCard } from "./AccessCard";
+import { AccessLimitSetting } from "./AccessLimitSetting";
 import { JobQueueBusyNotice } from "./JobQueueBusyNotice";
 import classes from "./Library.module.css";
 import { LibraryActions } from "./LibraryActions";
@@ -105,6 +107,8 @@ export function Library() {
         <CountStats />
         <LibraryFoldersCard user={userSelfDetails} isAdmin={isAdmin} />
         <ProcessingStatusCard busyReason={busyReason} uploadOnly={!hasScanDirectory} />
+        {isAdmin && <AccessCard />}
+        {isAdmin && <AccessLimitSetting />}
         <SettingsCard>
           <Stack>
             <Title order={4}>

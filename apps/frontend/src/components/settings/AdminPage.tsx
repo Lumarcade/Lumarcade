@@ -15,6 +15,7 @@ import { JobList } from "../job/JobList";
 import { PageHeader } from "../PageHeader";
 import { SettingsPageFrame } from "../SettingsPageFrame";
 import { AdminUserTable } from "./AdminUserTable";
+import { AIRestoreCard } from "./AIRestoreCard";
 import { CheckFileContentsTool } from "./CheckFileContentsTool";
 import { DeduplicateFacesTool } from "./DeduplicateFacesTool";
 import { EmailSettings } from "./EmailSettings";
@@ -163,6 +164,7 @@ export function AdminPage() {
     { id: ADMIN_SECTIONS.gallery, label: t("sitesettings.publicGallery") },
     { id: ADMIN_SECTIONS.errors, label: t("errorreports.setting") },
     { id: ADMIN_SECTIONS.features, label: t("sitesettings.features_header") },
+    { id: ADMIN_SECTIONS.ai, label: t("airestore.title") },
     { id: ADMIN_SECTIONS.email, label: t("emailsettings.header") },
     { id: ADMIN_SECTIONS.tools, label: t("adminarea.admintools") },
     { id: ADMIN_SECTIONS.logs, label: t("adminarea.serverlogs") },
@@ -204,6 +206,9 @@ export function AdminPage() {
           </SettingsSection>
           <SettingsSection id={ADMIN_SECTIONS.features}>
             <FeaturesCard />
+          </SettingsSection>
+          <SettingsSection id={ADMIN_SECTIONS.ai}>
+            <AIRestoreCard />
           </SettingsSection>
           {/* Anchors itself (admin-email). */}
           <EmailSettings />
