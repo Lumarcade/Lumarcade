@@ -21,6 +21,7 @@ import {
   useTestAIRestoreMutation,
   useUpdateAIRestoreConfigMutation,
 } from "../../api_client/server/useAIRestore";
+import { GuideLink } from "../common/GuideLink";
 import { SettingsCard } from "./SettingsCard";
 
 function formatVramGb(bytes: number): string {
@@ -85,7 +86,10 @@ export function AIRestoreCard() {
             <IconSparkles size={18} />
             <Title order={4}>{t("airestore.title")}</Title>
           </Group>
-          <Badge variant="light">{data.enabled ? t("airestore.statusEnabled") : t("airestore.statusOff")}</Badge>
+          <Group gap="sm">
+            <GuideLink anchor="ai" />
+            <Badge variant="light">{data.enabled ? t("airestore.statusEnabled") : t("airestore.statusOff")}</Badge>
+          </Group>
         </Group>
 
         <Text size="sm" c="dimmed">

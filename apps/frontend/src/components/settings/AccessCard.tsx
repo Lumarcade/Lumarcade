@@ -9,6 +9,7 @@ import { IconCheck, IconCopy, IconWorldWww } from "@tabler/icons-react";
 import React from "react";
 import { useTranslation } from "react-i18next";
 import { useAccessInfoQuery } from "../../api_client/admin/hooks";
+import { GuideLink } from "../common/GuideLink";
 import { SettingsCard } from "./SettingsCard";
 
 /** One address with a copy button: the thing a phone needs. */
@@ -49,6 +50,7 @@ export function AccessCard() {
           <Badge variant="light" color={data.is_secure ? "green" : "orange"}>
             {data.is_secure ? t("settings.accesshttps") : t("settings.accesshttp")}
           </Badge>
+          <GuideLink anchor="phone" />
         </Group>
         <Text size="sm" c="dimmed">
           {data.is_secure ? t("settings.accesshttpsnote") : t("settings.accesshttpnote")}
