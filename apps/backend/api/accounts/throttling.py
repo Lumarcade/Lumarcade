@@ -236,7 +236,4 @@ class VaultUnlockThrottle(AuthRateThrottle):
     def get_cache_key(self, request: Request, view: object) -> str | None:
         user = getattr(request, "user", None)
         username = str(getattr(user, "username", "") or "")
-        return self.cache_format % {
-            "scope": self.scope,
-            "ident": account_ident(self, request, username),
-        }
+        return f"throttle_vault_unlock_{account_ident(self, request, username)}"

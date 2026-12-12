@@ -384,6 +384,21 @@ CONSTANCE_ADDITIONAL_FIELDS = {
 }
 CONSTANCE_CONFIG = {
     "ALLOW_REGISTRATION": (False, "Publicly allow user registration", bool),
+    "TRANSCODE_CACHE_MAX_GB": (
+        env_float("TRANSCODE_CACHE_MAX_GB", 10.0),
+        "How large the video transcode cache may grow, in GB (0 turns it off)",
+        float,
+    ),
+    "TRANSCODE_CACHE_MIN_FREE_GB": (
+        env_float("TRANSCODE_CACHE_MIN_FREE_GB", 2.0),
+        "Free space the cache always leaves on its volume, in GB",
+        float,
+    ),
+    "ACCESS_LOCAL_ONLY": (
+        env_flag("ACCESS_LOCAL_ONLY", False),
+        "Answer only this machine, the home network and the tunnel (100.64.0.0/10)",
+        bool,
+    ),
     "ALLOW_UPLOAD": (
         # A blank ALLOW_UPLOAD has always meant "on", like leaving it unset.
         env_flag("ALLOW_UPLOAD", default=True, empty=True),
@@ -835,6 +850,7 @@ MIDDLEWARE = [
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
     # Required by allauth (>=0.56): rebuilds request state for the account flow.
     "allauth.account.middleware.AccountMiddleware",
+    "api.accounts.local_only.LocalOnlyGate",
 ]
 
 AUTHENTICATION_BACKENDS = [
