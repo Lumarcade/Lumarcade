@@ -5,6 +5,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import { defined } from "../../util/defined.test-utils";
 import { errorOf, jobOf, photoOf } from "./uploadItem.test-utils";
 import { albumOutcomeOf } from "./uploadQueueState";
+import { createQueueStore, type QueueStore } from "./uploadQueueStore";
 import { useUploadQueue, type UploadQueue } from "./useUploadQueue";
 
 const stubs = vi.hoisted(() => ({
@@ -39,8 +40,9 @@ vi.mock("./chunkedUpload", async importOriginal => ({
 }));
 
 let latest: UploadQueue;
+let store: QueueStore;
 function Harness() {
-  latest = useUploadQueue();
+  latest = useUploadQueue(store);
   return null;
 }
 
@@ -68,6 +70,7 @@ beforeEach(async () => {
   stubs.uploadChunk.mockImplementation(async opts => ({ upload_id: "u1", offset: opts.offset + opts.chunk_size }));
   stubs.uploadFinished.mockResolvedValue({});
   stubs.patch.mockResolvedValue({ id: 12 });
+  store = createQueueStore();
   container = document.createElement("div");
   document.body.appendChild(container);
   root = createRoot(container);
@@ -151,6 +154,21 @@ describe("useUploadQueue", () => {
     expect(latest.items).toHaveLength(1);
     expect(latest.items[0]?.status).toBe("done");
     expect(stubs.invalidate).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows the server's message when the library folder cannot be written", async () => {
+    const message = "LibrePhotos may not write to the folder with your photos. Ask your administrator to look at it.";
+    stubs.uploadFinished.mockRejectedValueOnce(
+      new ApiError(503, "/upload/complete/", "API error: 503 Service Unavailable", undefined, message)
+    );
+
+    await act(async () => {
+      latest.start([file("blocked.jpg", 10)]);
+    });
+    await settle();
+
+    expect(latest.items[0]?.status).toBe("error");
+    expect(errorOf(latest.items[0])).toBe(message);
   });
 
   it("ignores retry for items that did not fail", async () => {
@@ -541,6 +559,35 @@ describe("useUploadQueue", () => {
       expect(stubs.uploadFinished).toHaveBeenCalledTimes(3);
     });
 
+    it("sends no second completion when cancelled while the album refuses the first", async () => {
+      let refuse = () => {};
+      stubs.uploadFinished.mockImplementationOnce(
+        () =>
+          new Promise((_resolve, reject) => {
+            refuse = () =>
+              reject(
+                new ApiError(400, "/upload/complete/", "refused", {
+                  errors: [{ field: "album_id", message: "no", code: "album_locked" }],
+                })
+              );
+          })
+      );
+      await act(async () => {
+        latest.start([file("a.jpg", 10)], { id: 12, title: "Porto 2025" });
+      });
+      for (let i = 0; i < 10 && stubs.uploadFinished.mock.calls.length === 0; i += 1) await tick();
+      expect(stubs.uploadFinished).toHaveBeenCalledTimes(1);
+
+      await act(async () => {
+        latest.cancel();
+        refuse();
+      });
+      await settle();
+
+      expect(stubs.uploadFinished).toHaveBeenCalledTimes(1);
+      expect(latest.items[0]?.status).toBe("cancelled");
+    });
+
     it("does nothing while the queue is idle", async () => {
       await act(async () => {
         latest.start([file("ok.jpg", 10)]);
@@ -552,6 +599,54 @@ describe("useUploadQueue", () => {
 
       expect(latest.items[0]?.status).toBe("done");
       expect(latest.run).not.toBe("cancelling");
+    });
+  });
+});
+
+describe("the tab's one upload queue", () => {
+  let shown: UploadQueue | undefined;
+  function TabQueue() {
+    shown = useUploadQueue();
+    return null;
+  }
+  const mount = async () => {
+    const shell = document.createElement("div");
+    document.body.appendChild(shell);
+    const shellRoot = createRoot(shell);
+    await act(async () => {
+      shellRoot.render(<TabQueue />);
+    });
+    return shellRoot;
+  };
+
+  it("keeps uploading, and shows the run, after the protected shell unmounts and mounts again", async () => {
+    let release = () => {};
+    stubs.uploadChunk.mockImplementationOnce(
+      opts =>
+        new Promise(resolve => {
+          release = () => resolve({ upload_id: "u1", offset: opts.offset + opts.chunk_size });
+        })
+    );
+    const first = await mount();
+    await act(async () => {
+      defined(shown).start([file("big.jpg", 10)]);
+    });
+    await tick();
+    await act(async () => {
+      first.unmount();
+    });
+
+    const second = await mount();
+    expect(defined(shown).isUploading).toBe(true);
+    expect(defined(shown).items.map(i => [i.file.name, i.status])).toEqual([["big.jpg", "uploading"]]);
+
+    await act(async () => {
+      release();
+    });
+    for (let i = 0; i < 50 && defined(shown).isUploading; i += 1) await tick();
+    expect(defined(shown).items.map(i => i.status)).toEqual(["done"]);
+    await act(async () => {
+      second.unmount();
     });
   });
 });

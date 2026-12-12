@@ -1,4 +1,4 @@
-﻿"""Video thumbnails fail loudly when ffmpeg does.
+"""Video thumbnails fail loudly when ffmpeg does.
 
 ``Popen(...).wait()`` had no timeout and ignored the exit code: a video ffmpeg
 could not decode left no thumbnail and no error, and one it hung on parked the
@@ -42,7 +42,7 @@ class VideoThumbnailFfmpegTest(SimpleTestCase):
 
     def test_ffmpeg_runs_with_a_timeout_and_its_status_checked(self):
         with mock.patch.object(render.binaries, "run_tool") as run:
-            render.create_thumbnail_for_video("/v.mov", "out", "h")
+            render.create_thumbnail_for_video("/v.mov", "out", "h", ".webp")
 
         name, command = run.call_args.args
         self.assertEqual(name, "ffmpeg")
@@ -52,21 +52,12 @@ class VideoThumbnailFfmpegTest(SimpleTestCase):
         # run_tool checks the exit status unless told not to.
         self.assertNotIn("check", run.call_args.kwargs)
 
-    def test_the_seek_comes_before_the_input(self):
-        """ffmpeg seeks by index only then; after ``-i`` it decodes the file up to the timestamp.
-
-        Measured on a 783 MB clip: 0.1 s instead of 3.5 s, and the frame is the same one. On a
-        16 GB 4K clip the old order took minutes per video (2026-12-03).
-        """
+    def test_the_seek_precedes_the_input(self):
         with mock.patch.object(render.binaries, "run_tool") as run:
-            render.create_thumbnail_for_video("/v.mov", "out", "h")
+            render.create_thumbnail_for_video("/v.mov", "out", "h", ".webp")
 
         _, command = run.call_args.args
-        self.assertLess(
-            command.index("-ss"),
-            command.index("-i"),
-            "-ss must come before -i, or ffmpeg decodes the file from its start",
-        )
+        self.assertLess(command.index("-ss"), command.index("-i"))
 
     def test_a_failed_run_raises_with_the_end_of_stderr(self):
         with (
@@ -75,7 +66,7 @@ class VideoThumbnailFfmpegTest(SimpleTestCase):
             self.assertNoLogs("api.thumbnails.render", "ERROR"),
         ):
             with self.assertRaises(render.VideoThumbnailError) as raised:
-                render.create_thumbnail_for_video("/v.mov", "out", "h")
+                render.create_thumbnail_for_video("/v.mov", "out", "h", ".webp")
 
         self.assertIn("status 1", str(raised.exception))
         self.assertIn("Invalid data found", str(raised.exception))
@@ -93,7 +84,7 @@ class VideoThumbnailFfmpegTest(SimpleTestCase):
             self.assertNoLogs("api.thumbnails.render", "ERROR"),
         ):
             with self.assertRaisesRegex(render.VideoThumbnailError, "300 s"):
-                render.create_thumbnail_for_video("/v.mov", "out", "h")
+                render.create_thumbnail_for_video("/v.mov", "out", "h", ".webp")
 
         self.assertFalse(os.path.exists(self.output))
 

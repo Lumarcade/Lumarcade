@@ -1,13 +1,11 @@
 import { Modal } from "@mantine/core";
-import { useDisclosure, useFullscreenDocument, useHotkeys } from "@mantine/hooks";
-import React, { useCallback, useRef, useState } from "react";
+import { useFullscreenDocument, useHotkeys } from "@mantine/hooks";
+import React, { useCallback, useContext, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useFetchPhotoDetailsQuery } from "../../api_client/photos/hooks";
-import { useAIRestoreConfigQuery } from "../../api_client/server/useAIRestore";
 import { useCopyPhotoToClipboard } from "../../hooks/useCopyPhotoToClipboard";
 import { ModalPersonEdit } from "../modals/ModalPersonEdit";
 import { isPhotoSphere } from "../panorama/photoSphere";
-import { AIRestoreModal } from "./AIRestoreModal";
 import classes from "./ContentViewer.module.css";
 import { escapeTargetsDialog } from "./escapeTarget";
 import { ImagePreloader } from "./ImagePreloader";
@@ -28,15 +26,17 @@ import { LightboxControls } from "./LightboxControls";
 import { liveTextBlocks, mainSlide } from "./lightboxSlide";
 import { LightboxStage } from "./LightboxStage";
 import { MediaDisplay } from "./MediaDisplay";
+import { NeighbourMedia } from "./NeighbourMedia";
 import { photoActionHotkeys } from "./photoActionHotkeys";
 import { useEditorJustClosed } from "./photoEditorLauncher";
-import { playPause } from "./playPause";
 import { Sidebar } from "./Sidebar";
+import { SlideshowQrOverlay } from "./SlideshowQrOverlay";
 import { ThumbnailNavigation } from "./ThumbnailNavigation";
 import { useAfterTrashToggle } from "./useAfterTrashToggle";
 import { useViewerMode } from "./useViewerMode";
 import { useWallDisplay } from "./useWallDisplay";
 import { SEEK_LONG_STEP_SECONDS, SEEK_STEP_SECONDS } from "./videoFailure";
+import { VideoStartContext } from "./videoStart";
 import { ViewerDarkScope } from "./ViewerDarkScope";
 import { WallDisplayModal } from "./WallDisplayModal";
 import { WallDisplaySleep } from "./WallDisplaySleep";
@@ -45,41 +45,31 @@ const handleDragStart = (event: React.DragEvent) => {
   event.preventDefault();
 };
 
-function thumbnailNavProps(props: ContentViewerProps) {
-  return {
-    mainSrc: props.mainSrc,
-    prevSrc: props.prevSrc,
-    prevSrcHash: props.prevSrcHash,
-    mainSrcHash: props.mainSrcHash,
-    nextSrc: props.nextSrc,
-    nextSrcHash: props.nextSrcHash,
-    stripItems: props.stripItems,
-    onSelectItem: props.onPhotoSelect,
-    onMovePrevRequest: props.onMovePrevRequest,
-    onMoveNextRequest: props.onMoveNextRequest,
-    isPublic: props.isPublic,
-  };
-}
-
-export function ContentViewer(props: ContentViewerProps) {
-  const {
-    mainSrc,
-    mainSrcHash,
-    nextSrc,
-    nextSrcHash,
-    prevSrc,
-    prevSrcHash,
-    type,
-    onCloseRequest,
-    onMovePrevRequest,
-    onMoveNextRequest,
-    enableZoom,
-    isPublic,
-    onPhotoSelect,
-    startSlideshow,
-    gridItem,
-    onTrashToggled,
-  } = props;
+export function ContentViewer({
+  mainSrc,
+  mainSrcHash,
+  nextSrc,
+  nextSrcHash,
+  nextLoading,
+  prevSrc,
+  prevSrcHash,
+  type,
+  onCloseRequest,
+  onMovePrevRequest,
+  onMoveNextRequest,
+  enableZoom,
+  isPublic,
+  publicAlbumSlug,
+  onPhotoSelect,
+  startSlideshow,
+  gridItem,
+  onTrashToggled,
+  beforeTrash,
+  toolbarTitle,
+  region,
+  regionSeconds,
+  footer,
+}: ContentViewerProps) {
   const [lightboxSidebarShow, setLightBoxSidebarShow] = useState(false);
   const [faceLocation, setFaceLocation] = useState<FaceLocationType>(null);
 
@@ -92,32 +82,38 @@ export function ContentViewer(props: ContentViewerProps) {
   // Use image_hash for API calls since backend still uses image_hash for lookup
   // Skip this query on public pages since we don't have authenticated access to photo details
   const { data: photoDetails, isLoading: isPhotoDetailsLoading } = useFetchPhotoDetailsQuery(mainSrcHash, isPublic);
-  const { data: aiRestoreConfig } = useAIRestoreConfigQuery(!isPublic);
-  const [aiRestoreOpened, { open: openAIRestore, close: closeAIRestore }] = useDisclosure(false);
   const { mainType } = mainSlide(type, isPublic, isPhotoDetailsLoading);
   const { t } = useTranslation();
   // Marking a face the detector missed; the hover box of a listed face would cover the drawing.
   const clearFaceLocation = useCallback(() => setFaceLocation(null), []);
   // A photo sphere opens flat; "360° view" (V) shows it in the panorama viewer (#483). A public
   // page has no details, so the grid's entry says whether it is one.
+  const heldAtFace = useContext(VideoStartContext)?.hold;
   const modes = useViewerMode({
     mainSrc,
     mainSrcHash,
     still: type === "photo",
     sphere: type === "photo" && isPhotoSphere(photoDetails ?? gridItem),
+    thumbnailRevision: photoDetails?.thumbnail_revision,
     onStartFace: clearFaceLocation,
+    startsPaused: heldAtFace,
   });
-  const { zoom, panorama, faceDrawing, rotation, showOcrText, toggleOcrText, held } = modes;
+  const { zoom, panorama, faceDrawing, rotation, playing, setPlaying, showOcrText, toggleOcrText, held } = modes;
   const { isZoomed, scale, toggleZoom } = zoom;
   // The rotate buttons only show once the details are in.
-  const { rotationAngle, imageCacheKey, suppressRotationTransition, rotate, onImageLoad } = rotation;
-  const wallDisplay = useWallDisplay({ startSlideshow, isPublic, type, mainSrc, nextSrc, onMoveNextRequest, held });
+  const { rotationAngle, imageCacheKey, turnedSinceDetails, suppressRotationTransition, rotate, onImageLoad } =
+    rotation;
+  const next = { nextSrc, nextLoading, onMoveNextRequest };
+  const wallDisplay = useWallDisplay({ startSlideshow, isPublic, type, mainSrc, held, ...next });
   const { slideshow } = wallDisplay;
+  const qrPhoto = { isPublic, id: mainSrc, hash: mainSrcHash, slug: publicAlbumSlug };
   // A drawn box is read against the layer's on-screen rect, which stays right
   // through zoom and pan but not through rotation: the rect of a rotated
   // rectangle is its bounding box, so the fractions would not line up.
   const addFaceBlockedReason = rotationAngle % 360 !== 0 ? t("lightbox.addface.rotated") : undefined;
   const editorClosed = useEditorJustClosed();
+  const neighbour = { type, faceLocation, handleDragStart, playing: false };
+  const reviewedFace = mainType === "photo" && !turnedSinceDetails ? (region ?? null) : null;
 
   // Copy to clipboard: the toolbar menu and Ctrl/Cmd+C, for still photos on
   // pages that have an image clipboard at all (secure contexts only).
@@ -132,9 +128,7 @@ export function ContentViewer(props: ContentViewerProps) {
 
   // Handle close - exit fullscreen first if active
   const handleClose = () => {
-    if (isFullscreen) {
-      document.exitFullscreen?.();
-    }
+    if (isFullscreen) document.exitFullscreen?.();
     onCloseRequest();
   };
 
@@ -182,7 +176,7 @@ export function ContentViewer(props: ContentViewerProps) {
     // input, the face-drawing layer or a nested dialog closed the lightbox too.
     // This hotkey skips inputs and contenteditable, and the face layer stops it.
     ["Escape", handleEscape],
-    [PLAY_PAUSE_KEY, event => playPause(event, mainType, contentRef.current, commands), { preventDefault: false }],
+    [PLAY_PAUSE_KEY, () => type === "video" && setPlaying(prev => !prev)],
     ["z", () => type === "photo" && !panorama.active && toggleZoom()],
     [PANORAMA_KEY, panorama.toggle],
     ["i", () => setLightBoxSidebarShow(prev => !prev)], // Toggle info panel
@@ -219,104 +213,104 @@ export function ContentViewer(props: ContentViewerProps) {
             className={classes.body}
           >
             <ViewerDarkScope className={classes.viewer}>
-              <div className={classes.stage} data-info={lightboxSidebarShow || undefined} {...wallDisplay.stageProps}>
-                {/* Preload images */}
-                <ImagePreloader prevSrc={prevSrcHash} mainSrc={mainSrcHash} nextSrc={nextSrcHash} />
+              <div className={classes.column}>
+                <div className={classes.stage} data-info={lightboxSidebarShow || undefined} {...wallDisplay.stageProps}>
+                  <ImagePreloader prevSrc={prevSrcHash} mainSrc={mainSrcHash} nextSrc={nextSrcHash} />
 
-                {/* Top toolbar */}
-                <LightboxControls
-                  isPhotoDetailsLoading={isPhotoDetailsLoading}
-                  photoDetail={photoDetails}
-                  lightboxSidebarShow={lightboxSidebarShow}
-                  setLightBoxSidebarShow={setLightBoxSidebarShow}
-                  isPublic={isPublic}
-                  enableZoom={enableZoom}
-                  type={type}
-                  isZoomed={isZoomed}
-                  toggleZoom={toggleZoom}
-                  onCloseRequest={handleClose}
-                  onRotate={rotate}
-                  isFullscreen={isFullscreen}
-                  toggleFullscreen={toggleFullscreen}
-                  isSlideshowActive={slideshow.isSlideshowActive}
-                  toggleSlideshow={slideshow.toggleSlideshow}
-                  slideshowInterval={slideshow.slideshowInterval}
-                  setSlideshowInterval={slideshow.setSlideshowInterval}
-                  slideshowProgress={slideshow.slideshowProgress}
-                  panorama={panorama}
-                  hasOcrText={hasOcrText}
-                  showOcrText={showOcrText}
-                  toggleOcrText={toggleOcrText}
-                  onCopyToClipboard={canCopyPhoto ? handleCopyPhoto : undefined}
-                  onOpenWallDisplay={wallDisplay.openSettings}
-                  onAfterTrashToggle={handleAfterTrashToggle}
-                  beforeTrash={props.beforeTrash}
-                  title={props.toolbarTitle}
-                  onOpenAIRestore={aiRestoreConfig?.enabled ? openAIRestore : undefined}
-                />
+                  <LightboxControls
+                    isPhotoDetailsLoading={isPhotoDetailsLoading}
+                    photoDetail={photoDetails}
+                    lightboxSidebarShow={lightboxSidebarShow}
+                    setLightBoxSidebarShow={setLightBoxSidebarShow}
+                    isPublic={isPublic}
+                    enableZoom={enableZoom}
+                    type={type}
+                    isZoomed={isZoomed}
+                    toggleZoom={toggleZoom}
+                    onCloseRequest={handleClose}
+                    onRotate={rotate}
+                    playing={playing}
+                    setPlaying={setPlaying}
+                    isFullscreen={isFullscreen}
+                    toggleFullscreen={toggleFullscreen}
+                    isSlideshowActive={slideshow.isSlideshowActive}
+                    toggleSlideshow={slideshow.toggleSlideshow}
+                    slideshowInterval={slideshow.slideshowInterval}
+                    setSlideshowInterval={slideshow.setSlideshowInterval}
+                    slideshowProgress={slideshow.slideshowProgress}
+                    panorama={panorama}
+                    hasOcrText={hasOcrText}
+                    showOcrText={showOcrText}
+                    toggleOcrText={toggleOcrText}
+                    onCopyToClipboard={canCopyPhoto ? handleCopyPhoto : undefined}
+                    onOpenWallDisplay={wallDisplay.openSettings}
+                    onAfterTrashToggle={handleAfterTrashToggle}
+                    beforeTrash={beforeTrash}
+                    title={toolbarTitle}
+                  />
 
-                <LightboxStage
-                  mainSrc={mainSrc}
-                  nextSrc={nextSrc}
-                  prevSrc={prevSrc}
-                  onMoveNextRequest={onMoveNextRequest}
-                  onMovePrevRequest={onMovePrevRequest}
-                  onCloseRequest={onCloseRequest}
-                  zoom={zoom}
-                  gesturesEnabled={!panorama.active}
-                  zoomable={mainType === "photo" && !faceDrawing.isDrawing}
-                  quarterTurned={rotationAngle % 180 !== 0}
-                  previous={
-                    <MediaDisplay
-                      id={prevSrc ?? undefined}
-                      image_hash={prevSrcHash ?? undefined}
-                      type={type}
-                      faceLocation={faceLocation}
-                      handleDragStart={handleDragStart}
-                      playing={false}
-                    />
-                  }
-                  main={
-                    <MediaDisplay
-                      id={mainSrc}
-                      image_hash={mainSrcHash}
-                      isMainContent
-                      type={mainType}
-                      faceLocation={faceLocation}
-                      scale={scale}
-                      handleDragStart={handleDragStart}
-                      playing={slideshow.isSlideshowActive && !wallDisplay.asleep}
-                      onEnded={slideshow.handleVideoEnded}
-                      onUnplayable={slideshow.handleVideoUnplayable}
-                      rotationAngle={rotationAngle}
-                      imageCacheKey={imageCacheKey}
-                      suppressRotationTransition={suppressRotationTransition}
-                      onImageLoad={onImageLoad}
-                      ocrBlocks={ocrBlocks}
-                      showOcrText={showOcrText}
-                      drawingFace={faceDrawing.isDrawing}
-                      onFaceDrawn={faceDrawing.onDrawn}
-                      onCancelDrawFace={faceDrawing.cancel}
-                      isPublic={isPublic}
-                      panoramaActive={panorama.active}
-                      onPanoramaError={panorama.fail}
-                      {...(photoDetails ? { photoDetails } : {})}
-                    />
-                  }
-                  next={
-                    <MediaDisplay
-                      id={nextSrc ?? undefined}
-                      image_hash={nextSrcHash ?? undefined}
-                      type={type}
-                      faceLocation={faceLocation}
-                      handleDragStart={handleDragStart}
-                      playing={false}
-                    />
-                  }
-                />
+                  <LightboxStage
+                    mainSrc={mainSrc}
+                    nextSrc={nextSrc}
+                    prevSrc={prevSrc}
+                    onMoveNextRequest={onMoveNextRequest}
+                    onMovePrevRequest={onMovePrevRequest}
+                    zoom={zoom}
+                    gesturesEnabled={!panorama.active}
+                    zoomable={mainType === "photo" && !faceDrawing.isDrawing}
+                    quarterTurned={rotationAngle % 180 !== 0}
+                    previous={
+                      <NeighbourMedia {...neighbour} id={prevSrc ?? undefined} image_hash={prevSrcHash ?? undefined} />
+                    }
+                    main={
+                      <MediaDisplay
+                        id={mainSrc}
+                        image_hash={mainSrcHash}
+                        isMainContent
+                        type={mainType}
+                        faceLocation={faceLocation ?? reviewedFace}
+                        faceSpotlight={faceLocation === null && reviewedFace !== null}
+                        videoFace={
+                          mainType === "video" && region ? { box: region, seconds: regionSeconds ?? null } : undefined
+                        }
+                        scale={scale}
+                        handleDragStart={handleDragStart}
+                        playing={playing && !wallDisplay.asleep}
+                        {...slideshow.mediaEvents}
+                        rotationAngle={rotationAngle}
+                        imageCacheKey={imageCacheKey}
+                        turnedSinceDetails={turnedSinceDetails}
+                        suppressRotationTransition={suppressRotationTransition}
+                        onImageLoad={onImageLoad}
+                        ocrBlocks={ocrBlocks}
+                        showOcrText={showOcrText}
+                        drawingFace={faceDrawing.isDrawing}
+                        onFaceDrawn={faceDrawing.onDrawn}
+                        onCancelDrawFace={faceDrawing.cancel}
+                        isPublic={isPublic}
+                        panoramaActive={panorama.active}
+                        onPanoramaError={panorama.fail}
+                        {...(photoDetails ? { photoDetails } : {})}
+                      />
+                    }
+                    next={
+                      <NeighbourMedia {...neighbour} id={nextSrc ?? undefined} image_hash={nextSrcHash ?? undefined} />
+                    }
+                  />
 
-                {/* Bottom preview thumbnails */}
-                <ThumbnailNavigation {...thumbnailNavProps(props)} />
+                  <ThumbnailNavigation
+                    prevSrc={prevSrc}
+                    prevSrcHash={prevSrcHash}
+                    mainSrcHash={mainSrcHash}
+                    nextSrc={nextSrc}
+                    nextSrcHash={nextSrcHash}
+                    onMovePrevRequest={onMovePrevRequest}
+                    onMoveNextRequest={onMoveNextRequest}
+                    isPublic={isPublic}
+                  />
+                  <SlideshowQrOverlay wall={wallDisplay} photo={qrPhoto} />
+                </div>
+                {footer && <div className={classes.footer}>{footer}</div>}
               </div>
 
               {lightboxSidebarShow && (
@@ -324,7 +318,7 @@ export function ContentViewer(props: ContentViewerProps) {
                   id={mainSrcHash}
                   closeSidepanel={() => setLightBoxSidebarShow(!lightboxSidebarShow)}
                   isPublic={isPublic}
-                  publicAlbumSlug={props.publicAlbumSlug}
+                  publicAlbumSlug={publicAlbumSlug}
                   gridItem={gridItem}
                   setFaceLocation={setFaceLocation}
                   onPhotoSelect={onPhotoSelect}
@@ -350,15 +344,6 @@ export function ContentViewer(props: ContentViewerProps) {
         </Modal.Content>
       </Modal.Root>
       <WallDisplayModal {...wallDisplay.dialog} />
-      {!isPublic && aiRestoreConfig?.enabled && photoDetails && (
-        <AIRestoreModal
-          opened={aiRestoreOpened}
-          onClose={closeAIRestore}
-          photo={photoDetails}
-          config={aiRestoreConfig}
-          onPhotoSelect={onPhotoSelect}
-        />
-      )}
     </LightboxCommandsContext.Provider>
   );
 }

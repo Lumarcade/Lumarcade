@@ -128,6 +128,13 @@ describe("job triggers", () => {
     expect(answer.job_id).toBe("j1");
   });
 
+  it("reads how many photos emptying the trash deletes", async () => {
+    const { client, requests } = fakeServer({ count: 2 });
+    const answer = await endpoints.fetchTrashCount(client);
+    expect(defined(requests[0])).toMatchObject({ url: `${API}/photosedit/empty-trash/`, method: "GET" });
+    expect(answer).toEqual({ count: 2 });
+  });
+
   it("scans another user's library through the admin route (#2037)", async () => {
     const { client, requests } = fakeServer(started);
     const answer = await endpoints.scanUserPhotos(client, 7);
@@ -318,7 +325,26 @@ describe("zip downloads", () => {
       query: { favorite: true },
       excluded_hashes: ["x"],
       include_stacked_photos: true,
+      allow_single_file: false,
     });
+  });
+
+  it("asks for the file itself when one photo may come without an archive", async () => {
+    const file = { image_hash: "a", name: "IMG_1.jpg", video: false };
+    const { client, requests } = fakeServer({ job_id: null, url: null, file });
+    const start = await endpoints.startPhotoDownload(client, ["a"], { allowSingleFile: true });
+    expect(defined(requests[0]).body).toMatchObject({ image_hashes: ["a"], allow_single_file: true });
+    expect(start).toEqual({ job_id: null, url: null, file });
+  });
+
+  it("reads how many files an archive has, and that none was found", async () => {
+    const partial = fakeServer({ status: "SUCCESS", files_included: 18, files_total: 20 });
+    expect(await endpoints.fetchPhotoDownloadStatus(partial.client, "j3")).toMatchObject({
+      files_included: 18,
+      files_total: 20,
+    });
+    const nothing = fakeServer({ status: "FAILURE", files_not_found: true });
+    expect((await endpoints.fetchPhotoDownloadStatus(nothing.client, "j3")).files_not_found).toBe(true);
   });
 
   it("asks for the archive job's status and deletes the archive", async () => {
@@ -415,6 +441,18 @@ describe("library processing status (#2741)", () => {
     const answer = await endpoints.fetchProcessingStatus(client);
     expect(defined(requests[0]).url).toBe(`${API}/library/processing-status/`);
     expect(answer.stages.map(stage => stage.key)).toEqual(["things", "text", "music"]);
+  });
+
+  it("reads what the library still waits for", async () => {
+    const preparation = {
+      scan: { state: "running", current: 3, target: 12, last_finished_job: null },
+      folder_problem: null,
+      recognition: { state: "waiting", current: 0, target: 0 },
+      download: { received_bytes: 10, total_bytes: 20 },
+    };
+    const { client, requests } = fakeServer(preparation);
+    await expect(endpoints.fetchLibraryPreparation(client)).resolves.toEqual(preparation);
+    expect(defined(requests[0]).url).toBe(`${API}/library/preparation/`);
   });
 
   it("refuses an answer without its counts", async () => {

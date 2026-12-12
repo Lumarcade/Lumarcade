@@ -23,17 +23,12 @@ BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BASE_LOGS = env_str("BASE_LOGS", "/logs/")
 BASE_DATA = env_str("BASE_DATA", "/")
 PHOTOS = env_str("PHOTOS", os.path.join(BASE_DATA, "data"))
-STATIC_URL = "api/static/"
+STATIC_URL = "/api/static/"
 MEDIA_URL = "/media/"
 MEDIA_ROOT = protected_media_root(BASE_DATA)
 STATIC_ROOT = os.path.join(BASE_DIR, "static")
 DATA_ROOT = PHOTOS
-
-# What the folder picker may browse. Empty means the data root, which is what a
-# server uses; the Windows build sets every drive (see settings/standalone.py),
-# so a library on a second disk is reachable without a junction. A chosen scan
-# directory still has to be inside one of these roots.
-DIRECTORY_PICKER_ROOTS = env_list("DIRECTORY_PICKER_ROOTS", [])
+LIBRARY_ON_ANY_DRIVE = False
 
 # Serving an original file is nginx's job: the backend authorizes the request
 # and hands off with X-Accel-Redirect. nginx's workers run as uid/gid 101 in the
@@ -172,10 +167,6 @@ BACKEND_HOST = env_str("BACKEND_HOST", "backend")
 INTERNAL_HOSTS = frozenset({"backend", BACKEND_HOST})
 ALLOWED_HOSTS = ["localhost", BACKEND_HOST]
 
-PRIVATE_DOOR_PORT = env_int("PRIVATE_DOOR_PORT", None)
-
-LIBRARY_PORT = env_int("LIBRARY_PORT", None)
-
 # The build this process runs, as the images report it (deploy/docker sets both
 # at build time; librephotos/standalone.py from the release's build info). Blank
 # from a source checkout, where api/views/server_info.py asks git instead.
@@ -188,6 +179,7 @@ INSTALL_TYPE = "docker" if IMAGE_TAG else "source"
 # The daily check for a newer release (#2311). UPDATE_CHECK=false turns it off
 # for good, whatever the site setting says: nothing is sent to github.com.
 UPDATE_CHECK_ALLOWED = env_flag("UPDATE_CHECK", default=True)
+UPDATE_CHECK_COUNT_ALLOWED = env_flag("UPDATE_CHECK_COUNT", default=True)
 UPDATE_RELEASE_SOURCE = env_str("UPDATE_RELEASE_SOURCE")
 
 # Error reporting (#2938, api/error_reports). The backend and the web app keep
@@ -221,7 +213,7 @@ REMEMBER_ME_DAYS = env_int("REMEMBER_ME_DAYS", 30)
 AUTH_COOKIE_SECURE = env_flag("AUTH_COOKIE_SECURE", default=False)
 
 INSTALLED_APPS = [
-    "django.contrib.admin",
+    "django.contrib.admin.apps.SimpleAdminConfig",
     "django.contrib.auth",
     "django.contrib.contenttypes",
     "django.contrib.sessions",
@@ -273,7 +265,7 @@ ONNX_INTRA_OP_THREADS = env_str("ONNX_INTRA_OP_THREADS", "")
 # (api.jobs.cleanup), so a long silent step does not need a higher value.
 STUCK_JOB_HOURS = max(1, env_int("STUCK_JOB_HOURS", 24))
 
-CONSTANCE_BACKEND = "constance.backends.database.DatabaseBackend"
+CONSTANCE_BACKEND = "api.runtime.site_settings_backend.SiteSettingsBackend"
 CONSTANCE_ADDITIONAL_FIELDS = {
     "map_api_provider": [
         "django.forms.fields.ChoiceField",
@@ -389,25 +381,6 @@ CONSTANCE_ADDITIONAL_FIELDS = {
     ],
 }
 CONSTANCE_CONFIG = {
-    # The video cache (1.6.0.61): how large it may grow, and how much free
-    # space it always leaves on its volume. The environment variables keep
-    # their meaning as the defaults; the Site Settings page stores a value.
-    "TRANSCODE_CACHE_MAX_GB": (
-        env_float("TRANSCODE_CACHE_MAX_GB", 10.0),
-        "How large the video transcode cache may grow, in GB (0 turns it off)",
-        float,
-    ),
-    # 只允许本机、局域网与隧道来源访问；公网直连被 403 拒绝（1.6.0.83）。
-    "ACCESS_LOCAL_ONLY": (
-        env_flag("ACCESS_LOCAL_ONLY", False),
-        "Answer only this machine, the home network and the tunnel (100.64.0.0/10)",
-        bool,
-    ),
-    "TRANSCODE_CACHE_MIN_FREE_GB": (
-        env_float("TRANSCODE_CACHE_MIN_FREE_GB", 2.0),
-        "Free space the cache always leaves on its volume, in GB",
-        float,
-    ),
     "ALLOW_REGISTRATION": (False, "Publicly allow user registration", bool),
     "ALLOW_UPLOAD": (
         # A blank ALLOW_UPLOAD has always meant "on", like leaving it unset.
@@ -455,6 +428,12 @@ CONSTANCE_CONFIG = {
         " has: gentle, balanced, or fast until the first import is done.",
         "parallel_workers",
     ),
+    "LIBRARY_WATCH": (
+        False,
+        "New photos appear by themselves: LibrePhotos notices photos that are"
+        " added, changed or moved in the library folders.",
+        bool,
+    ),
     "AUTO_SCAN": (
         "off",
         "Scan every user's library for new and changed files automatically:"
@@ -483,15 +462,29 @@ CONSTANCE_CONFIG = {
     # UPDATE_CHECK environment variable) is a hard off above this switch.
     "UPDATE_CHECK": (
         True,
-        "Ask github.com once a day which Lumarcade release is the newest, and"
-        " tell admins when it is newer than this server. Nothing about this"
-        " server is sent.",
+        "Ask once a day which LibrePhotos release is the newest, and tell admins"
+        " when it is newer than this server: stats.librephotos.app while"
+        " UPDATE_CHECK_COUNT is on (github.com when it fails), github.com"
+        " otherwise.",
+        bool,
+    ),
+    "UPDATE_CHECK_COUNT": (
+        True,
+        "The update check asks stats.librephotos.app with a random id, this"
+        " server's version and install type, so the project can count active"
+        " servers. Off asks github.com without them.",
         bool,
     ),
     "UPDATE_CHECK_RESULT": (
         "",
         "Written by the update check, not a setting: the newest release it"
         " found, when it checked, and why the check failed (JSON).",
+        str,
+    ),
+    "UPDATE_CHECK_ID": (
+        "",
+        "Written by the update check, not a setting: the random id it sends to"
+        " stats.librephotos.app, so this server is counted once a day.",
         str,
     ),
     "UPDATE_CHECK_SKIPPED_RELEASE": (
@@ -572,6 +565,34 @@ CONSTANCE_CONFIG = {
         " chose Not now), so nobody is asked again.",
         bool,
     ),
+    "START_WITH_COMPUTER_ASKED": (
+        False,
+        "Written by the one-time question of the Windows and Mac apps, not a"
+        " setting: whether an admin answered if LibrePhotos opens by itself when"
+        " the computer starts, so nobody is asked again.",
+        bool,
+    ),
+    "FIRST_SETUP_STEP": (
+        "",
+        "Written by the first-time setup, not a setting: the step the first admin"
+        " continues with. Empty once it is finished, and on every installation"
+        " that was set up without it.",
+        str,
+    ),
+    "OTHER_DEVICES": (
+        False,
+        "Written by Phone and other devices in the Windows and Mac programs, not a"
+        " setting: whether other devices in the home network may connect. Docker"
+        " never reads it.",
+        bool,
+    ),
+    "ASK_EACH_TIME": (
+        False,
+        "Written by the first-time setup and the profile in the Windows and Mac"
+        " programs, not a setting: whether Windows or the Mac asks who it is when"
+        " an account without a password is opened. Docker never reads it.",
+        bool,
+    ),
     "MAP_API_PROVIDER": (
         env_str("MAP_API_PROVIDER", "exiftool"),
         "Map Provider",
@@ -603,7 +624,7 @@ CONSTANCE_CONFIG = {
         "ocr_model",
     ),
     "FACE_RECOGNITION_MODEL": (
-        "buffalo_l",
+        "buffalo_sc",
         "Face recognition model",
         "face_recognition_model",
     ),
@@ -668,7 +689,7 @@ CONSTANCE_CONFIG = {
     ),
     "OIDC_ALLOW_SIGNUP": (
         False,
-        "Allow a first-time SSO login to create a new Lumarcade account. When "
+        "Allow a first-time SSO login to create a new LibrePhotos account. When "
         "off, SSO only logs in users that already exist (admin-provisioned). "
         "Auto-creation additionally requires a configured email provider so the "
         "identity provider's verified-email claim can be trusted.",
@@ -705,6 +726,10 @@ DEFAULT_THROTTLE_RATES: dict[str, str] = {
     # Sign-in (per address and username), sign-up, password reset confirm.
     "auth": env_str("AUTH_THROTTLE_RATE", "10/minute"),
     "token_refresh": env_str("TOKEN_REFRESH_THROTTLE_RATE", "60/minute"),
+    "current_password": env_str("CURRENT_PASSWORD_THROTTLE_RATE", "10/hour"),
+    "current_password_account": env_str(
+        "CURRENT_PASSWORD_ACCOUNT_THROTTLE_RATE", "30/hour"
+    ),
     # The public gallery's answers, per user or, without an account, per
     # address (#434).
     "public_gallery": env_str("PUBLIC_GALLERY_THROTTLE_RATE", "300/minute"),
@@ -713,7 +738,7 @@ DEFAULT_THROTTLE_RATES: dict[str, str] = {
 REST_FRAMEWORK = {
     "DEFAULT_PERMISSION_CLASSES": ("rest_framework.permissions.IsAuthenticated",),
     "DEFAULT_AUTHENTICATION_CLASSES": (
-        "rest_framework_simplejwt.authentication.JWTAuthentication",
+        "api.accounts.authentication.PasswordCheckedJWTAuthentication",
         "api.accounts.authentication.ThrottledBasicAuthentication",
     ),
     # api.drf.openapi.AutoSchema: responses of model serializers list every field
@@ -734,9 +759,9 @@ REST_FRAMEWORK = {
 }
 
 SPECTACULAR_SETTINGS = {
-    "TITLE": "Lumarcade API",
+    "TITLE": "LibrePhotos API",
     "DESCRIPTION": (
-        "The REST API of the Lumarcade backend, used by the web app and the "
+        "The REST API of the LibrePhotos backend, used by the web app and the "
         "mobile app. Generated from the DRF serializers and views; "
         "packages/api-client checks its zod schemas against it."
     ),
@@ -795,30 +820,23 @@ SPECTACULAR_SETTINGS = {
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
+    "whitenoise.middleware.WhiteNoiseMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "corsheaders.middleware.CorsMiddleware",
     "api.accounts.demo_site.DemoSiteReadOnlyMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
-    "api.vault.middleware.PrivateDoorMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "api.sharing.middleware.OneReadOfLibrarySharesMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
     # Required by allauth (>=0.56): rebuilds request state for the account flow.
     "allauth.account.middleware.AccountMiddleware",
-    # 只允许本机、局域网与隧道来源（1.6.0.83，默认关闭）
-    "api.accounts.local_only.LocalOnlyGate",
-    # Record user activity for smart idle auto-scheduling (throttled to 1 write/min).
-    "api.jobs.idle_scheduler.IdleActivityMiddleware",
 ]
 
-# allauth adds its authentication backend alongside the default ModelBackend so
-# that regular username/password login keeps working (hybrid login — the
-# maintainer's call on #401). ModelBackend stays first so password auth is
-# unaffected.
 AUTHENTICATION_BACKENDS = [
     "django.contrib.auth.backends.ModelBackend",
-    "allauth.account.auth_backends.AuthenticationBackend",
+    "api.accounts.sign_in_backend.AnyCaseUsernameBackend",
 ]
 
 TEMPLATES = [
@@ -932,7 +950,7 @@ DEFAULT_FAVORITE_MIN_RATING = 4
 MAILERS = {"default": {"BACKEND": "api.accounts.mail.DynamicEmailBackend"}}
 # Fallback from-address when the admin has not set one; the stored config value
 # takes precedence (see EmailConfig.effective_from_email).
-DEFAULT_FROM_EMAIL = env_str("DEFAULT_FROM_EMAIL", "Lumarcade <no-reply@localhost>")
+DEFAULT_FROM_EMAIL = env_str("DEFAULT_FROM_EMAIL", "LibrePhotos <no-reply@localhost>")
 
 # Base URL of the frontend, used to build the link in the password-reset email.
 # Falls back to the request's own origin when not set (see PasswordResetView).
@@ -941,7 +959,7 @@ FRONTEND_BASE_URL = env_str("FRONTEND_BASE_URL", "")
 # ---------------------------------------------------------------------------
 # django-allauth (OIDC / SSO) — see api/accounts/adapters.py and api/views/sso.py
 # ---------------------------------------------------------------------------
-# Lumarcade authenticates with JWT, not sessions. allauth runs the OIDC
+# LibrePhotos authenticates with JWT, not sessions. allauth runs the OIDC
 # redirect/callback dance server-side (establishing a short-lived Django
 # session); LOGIN_REDIRECT_URL then hands off to the JWT bridge, which mints the
 # same simplejwt access/refresh the password login issues, sets the cookies
@@ -956,7 +974,7 @@ SOCIALACCOUNT_ADAPTER = "api.accounts.adapters.SSOSocialAccountAdapter"
 ACCOUNT_ADAPTER = "api.accounts.adapters.NoLocalSignupAccountAdapter"
 
 # We never drive password signup/login or verification emails through allauth —
-# Lumarcade keeps its own login and (separately) its own password reset. Trust
+# LibrePhotos keeps its own login and (separately) its own password reset. Trust
 # the IdP's verified-email claim; the adapter enforces it explicitly.
 ACCOUNT_EMAIL_VERIFICATION = "none"
 SOCIALACCOUNT_EMAIL_VERIFICATION = "none"
@@ -973,12 +991,12 @@ SOCIALACCOUNT_STORE_TOKENS = False
 # allauth.urls also mounts allauth's own session-based account views: a second
 # login form, a signup form, and — worst — a second password-reset flow that
 # would bypass the throttling and address-enumeration protections on
-# Lumarcade's own reset endpoint. This drops those routes (signup, password
+# LibrePhotos' own reset endpoint. This drops those routes (signup, password
 # reset/change/set, email management) while leaving account_login/logout
 # resolvable, so allauth's internal reverse() calls still work, and it refuses
 # non-GET requests to the login view it does keep.
 #
-# Note this disables *allauth's* local authentication, not Lumarcade's: the
+# Note this disables *allauth's* local authentication, not LibrePhotos': the
 # username/password login is our own simplejwt endpoint and is untouched, so
 # hybrid login still works as the maintainer asked.
 SOCIALACCOUNT_ONLY = True

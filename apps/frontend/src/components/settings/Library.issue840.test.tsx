@@ -87,6 +87,7 @@ vi.mock("../../api_client/jobs/hooks", () => ({
   useRescanPhotosMutation: () => stubs.noopMutation,
   useScanNextcloudPhotosMutation: () => stubs.noopMutation,
   useScanPhotosMutation: () => stubs.noopMutation,
+  useLibraryPreparationQuery: () => ({ data: undefined }),
   useWorkerQuery: () => ({ data: stubs.worker }),
 }));
 vi.mock("../../api_client/photos/hooks", () => ({ useDeleteMissingPhotosMutation: () => stubs.noopMutation }));
@@ -111,6 +112,7 @@ vi.mock("../../api_client/admin/hooks", () => ({
 vi.mock("../../api_client/user/hooks", () => ({
   useFetchUserListQuery: () => stubs.userList,
   useUpdateUserMutation: () => stubs.noopMutation,
+  useRefreshUserSelfDetails: () => () => Promise.resolve(),
 }));
 vi.mock("../../api_client/user/hooks/useCurrentUserSelfDetailsQuery", () => ({
   useCurrentUserSelfDetailsQuery: () => ({ data: stubs.user }),
@@ -121,7 +123,7 @@ vi.mock("../modals/ModalNextcloudScanDirectoryEdit", () => ({
 }));
 // Leaving the page is covered in SaveChangesDialog.leaving.test.tsx, under a real router.
 vi.mock("./useUnsavedChangesGuard", () => ({ useUnsavedChangesGuard: () => ({ status: "idle" }) }));
-vi.mock("../modals/ModalUserEdit", () => ({ ModalUserEdit: () => null }));
+vi.mock("../setup/PhotoFolderModal", () => ({ PhotoFolderModal: () => null }));
 vi.mock("./ProcessingStatusCard", () => ({ ProcessingStatusCard: () => null }));
 vi.mock("../libraryfolders/LibraryFoldersCard", () => ({ LibraryFoldersCard: () => null }));
 

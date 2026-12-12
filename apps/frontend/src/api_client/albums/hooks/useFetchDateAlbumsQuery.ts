@@ -11,6 +11,7 @@ import type {
   MediaType,
   PhotoOrder,
   PigPhoto,
+  TrashSnapshot,
 } from "@librephotos/api-client";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -172,6 +173,15 @@ export function dateAlbumsListKey(options: AlbumDateListOptions): DateAlbumsList
   return key;
 }
 
+const listSnapshots = new Map<string, TrashSnapshot>();
+
+const snapshotKey = (options: AlbumDateListOptions) => JSON.stringify(dateAlbumsListKey(options));
+
+export const useDayListSnapshot = (listOptions: AlbumDateListOptions): TrashSnapshot | null => {
+  const photoOrder = usePhotoOrder();
+  return listSnapshots.get(snapshotKey({ ...listOptions, order: listOptions.order ?? photoOrder.order })) ?? null;
+};
+
 // Fetch date albums
 // In the user's photo order (#2712), and only once it is known, so a list never loads in the
 // other order first.
@@ -181,7 +191,9 @@ export const useFetchDateAlbumsQuery = (listOptions: AlbumDateListOptions, query
   return useQuery({
     queryKey: photoGridKeys.dateAlbumList(dateAlbumsListKey(options)),
     queryFn: async () => {
-      const results = await endpoints.fetchDays(apiClient, dateAlbumRequestFilter(options));
+      const { days: results, snapshot } = await endpoints.fetchDayList(apiClient, dateAlbumRequestFilter(options));
+      if (snapshot === null) listSnapshots.delete(snapshotKey(options));
+      else listSnapshots.set(snapshotKey(options), snapshot);
 
       addTempElementsToGroups(results);
       hydrateGroupsFromCachedPages(results, getCachedDateAlbumPages(dateAlbumsListKey(options)));

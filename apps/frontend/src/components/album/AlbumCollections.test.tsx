@@ -21,13 +21,23 @@ type SetParams = { albumId: number | string; collectionIds: number[] };
 type RenameParams = { id: number; name: string; newName: string };
 type DeleteParams = { id: number; name: string };
 
+type Put = { ids: number[]; resolve: () => void; reject: (error: Error) => void };
+
 const stubs = vi.hoisted(() => ({
   collections: [] as AlbumCollection[],
-  setCollections: vi.fn<(params: SetParams, options?: { onError?: () => void }) => void>(),
+  puts: [] as Put[],
+  setCollections: vi.fn<(params: SetParams) => Promise<void>>(),
   create: vi.fn<(name: string) => Promise<AlbumCollection>>(),
   rename: vi.fn<(params: RenameParams) => Promise<AlbumCollection>>(),
   remove: vi.fn<(params: DeleteParams, options?: { onSettled?: () => void }) => void>(),
+  refresh: vi.fn<() => Promise<readonly number[] | undefined>>(),
+  saveNotice: vi.fn<() => void>(),
 }));
+
+vi.mock("../../service/notifications", async importOriginal => {
+  const actual = await importOriginal<typeof import("../../service/notifications")>();
+  return { ...actual, notification: { ...actual.notification, saveUnconfirmed: stubs.saveNotice } };
+});
 
 vi.mock("../../api_client/albums/hooks", () => ({
   useFetchAlbumCollectionsQuery: () => ({
@@ -37,7 +47,8 @@ vi.mock("../../api_client/albums/hooks", () => ({
     isFetching: false,
     refetch: () => Promise.resolve(),
   }),
-  useSetUserAlbumCollectionsMutation: () => ({ mutate: stubs.setCollections }),
+  useSetUserAlbumCollectionsMutation: () => ({ mutateAsync: stubs.setCollections }),
+  useRefreshUserAlbumCollections: () => stubs.refresh,
   useCreateAlbumCollectionMutation: () => ({ mutateAsync: stubs.create, isPending: false }),
   useRenameAlbumCollectionMutation: () => ({ mutateAsync: stubs.rename, isPending: false }),
   useDeleteAlbumCollectionMutation: () => ({ mutate: stubs.remove, isPending: false }),
@@ -45,6 +56,7 @@ vi.mock("../../api_client/albums/hooks", () => ({
 
 const travel = { id: 3, name: "Travel" };
 const family = { id: 5, name: "Family" };
+const city = { id: 8, name: "City" };
 
 beforeAll(async () => {
   // jsdom has no matchMedia, MantineProvider needs it
@@ -73,6 +85,13 @@ let root: Root | undefined;
 beforeEach(() => {
   vi.clearAllMocks();
   stubs.collections = [family, travel];
+  stubs.puts.length = 0;
+  stubs.refresh.mockReset().mockResolvedValue(undefined);
+  stubs.saveNotice.mockReset();
+  stubs.setCollections.mockImplementation(
+    ({ collectionIds }) =>
+      new Promise<void>((resolve, reject) => stubs.puts.push({ ids: [...collectionIds], resolve, reject }))
+  );
 });
 
 afterEach(async () => {
@@ -129,7 +148,7 @@ describe("AlbumCollectionsModal", () => {
 
     await click(checkbox("Family"));
 
-    expect(stubs.setCollections).toHaveBeenCalledWith({ albumId: "7", collectionIds: [3, 5] }, expect.anything());
+    expect(stubs.setCollections).toHaveBeenCalledWith({ albumId: "7", collectionIds: [3, 5] });
     expect(checkbox("Family").checked).toBe(true);
   });
 
@@ -138,7 +157,7 @@ describe("AlbumCollectionsModal", () => {
     await click(checkbox("Travel"));
     expect(checkbox("Travel").checked).toBe(false);
 
-    await act(async () => defined(stubs.setCollections.mock.calls[0]?.[1]?.onError)());
+    await act(async () => defined(stubs.puts[0]).reject(new Error("offline")));
 
     expect(checkbox("Travel").checked).toBe(true);
   });
@@ -151,7 +170,7 @@ describe("AlbumCollectionsModal", () => {
     await click(button("Add"));
 
     expect(stubs.create).toHaveBeenCalledWith("Beach");
-    expect(stubs.setCollections).toHaveBeenCalledWith({ albumId: "7", collectionIds: [3, 9] }, expect.anything());
+    expect(stubs.setCollections).toHaveBeenCalledWith({ albumId: "7", collectionIds: [3, 9] });
   });
 
   it("refuses a name in use in another letter case, before asking the server", async () => {
@@ -173,6 +192,147 @@ describe("AlbumCollectionsModal", () => {
 
     expect(document.body.textContent).toContain("Collection 'Beach' already exists.");
     expect(stubs.setCollections).not.toHaveBeenCalled();
+  });
+
+  it("keeps one save in flight and sends the newest list once it answers", async () => {
+    stubs.collections = [family, travel, city];
+    await renderChecklist();
+    await click(checkbox("Family"));
+    await click(checkbox("City"));
+    expect(stubs.puts.map(put => put.ids)).toEqual([[3, 5]]);
+
+    await act(async () => defined(stubs.puts[0]).resolve());
+
+    expect(stubs.puts.map(put => put.ids)).toEqual([
+      [3, 5],
+      [3, 5, 8],
+    ]);
+    expect(checkbox("City").checked).toBe(true);
+  });
+
+  it("shows the stored list when a save fails while newer ticks wait", async () => {
+    stubs.collections = [family, travel, city];
+    await renderChecklist();
+    await click(checkbox("Family"));
+    await click(checkbox("City"));
+
+    await act(async () => defined(stubs.puts[0]).reject(new Error("offline")));
+
+    expect(stubs.puts).toHaveLength(1);
+    expect(stubs.saveNotice).not.toHaveBeenCalled();
+    expect(stubs.refresh).not.toHaveBeenCalled();
+    expect(checkbox("Travel").checked).toBe(true);
+    expect(checkbox("Family").checked).toBe(false);
+    expect(checkbox("City").checked).toBe(false);
+  });
+
+  it("says so when a save never answers and shows what the server kept", async () => {
+    vi.useFakeTimers();
+    try {
+      stubs.refresh.mockResolvedValue([travel.id, family.id]);
+      await renderChecklist();
+      await click(checkbox("Family"));
+      expect(stubs.puts).toHaveLength(1);
+
+      await act(async () => vi.advanceTimersByTime(30_000));
+
+      expect(stubs.saveNotice).toHaveBeenCalledTimes(1);
+      expect(stubs.refresh).toHaveBeenCalledTimes(1);
+      expect(checkbox("Family").checked).toBe(true);
+
+      await click(checkbox("Family"));
+      expect(stubs.puts.map(put => put.ids)).toEqual([[3, 5], [3]]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("keeps a tick made while the server is read again after a timeout", async () => {
+    vi.useFakeTimers();
+    try {
+      let answerRefresh: (ids: readonly number[]) => void = () => undefined;
+      stubs.refresh.mockImplementation(() => new Promise<readonly number[]>(resolve => (answerRefresh = resolve)));
+      stubs.collections = [family, travel, city];
+      await renderChecklist();
+      await click(checkbox("Family"));
+      await act(async () => vi.advanceTimersByTime(30_000));
+      expect(checkbox("Family").checked).toBe(false);
+
+      await click(checkbox("City"));
+      expect(stubs.puts).toHaveLength(1);
+      await act(async () => answerRefresh([travel.id]));
+
+      expect(checkbox("City").checked).toBe(true);
+      expect(stubs.puts.map(put => put.ids)).toEqual([
+        [3, 5],
+        [3, 8],
+      ]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("reads the server again when a save that timed out answers late", async () => {
+    vi.useFakeTimers();
+    try {
+      stubs.refresh.mockResolvedValueOnce([travel.id]).mockResolvedValueOnce([travel.id, family.id]);
+      await renderChecklist();
+      await click(checkbox("Family"));
+      await act(async () => vi.advanceTimersByTime(30_000));
+      expect(checkbox("Family").checked).toBe(false);
+
+      await act(async () => defined(stubs.puts[0]).resolve());
+
+      expect(stubs.refresh).toHaveBeenCalledTimes(2);
+      expect(checkbox("Family").checked).toBe(true);
+      expect(stubs.puts).toHaveLength(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("keeps a tick not yet sent when the late answer's read comes back", async () => {
+    vi.useFakeTimers();
+    try {
+      stubs.refresh.mockResolvedValueOnce([travel.id]).mockResolvedValueOnce([travel.id, city.id]);
+      stubs.collections = [family, travel, city];
+      await renderChecklist();
+      await click(checkbox("Family"));
+      await act(async () => vi.advanceTimersByTime(30_000));
+      await click(checkbox("City"));
+      await act(async () => defined(stubs.puts[0]).resolve());
+      await click(checkbox("Family"));
+
+      await act(async () => defined(stubs.puts[1]).resolve());
+
+      expect(stubs.refresh).toHaveBeenCalledTimes(2);
+      expect(checkbox("Family").checked).toBe(true);
+      expect(stubs.puts.map(put => put.ids)).toEqual([
+        [3, 5],
+        [3, 8],
+        [3, 8, 5],
+      ]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("keeps a box ticked while Add created a collection", async () => {
+    let created: (collection: AlbumCollection) => void = () => undefined;
+    stubs.create.mockImplementation(() => new Promise<AlbumCollection>(resolve => (created = resolve)));
+    await renderChecklist();
+    await type("New collection", "Beach");
+    await click(button("Add"));
+
+    await click(checkbox("Family"));
+    await act(async () => defined(stubs.puts[0]).resolve());
+    await act(async () => created({ id: 9, name: "Beach" }));
+
+    expect(stubs.puts.map(put => put.ids)).toEqual([
+      [3, 5],
+      [3, 5, 9],
+    ]);
+    expect(checkbox("Family").checked).toBe(true);
   });
 
   it("says so while there are no collections", async () => {

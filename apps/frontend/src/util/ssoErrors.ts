@@ -10,9 +10,11 @@ const SSO_ERROR_MESSAGE_KEYS: Record<string, ParseKeys> = {
   not_authenticated: "login.sso.errornotauthenticated",
   public_url_not_configured: "login.sso.errorpublicurlnotconfigured",
   email_ambiguous: "login.sso.erroremailambiguous",
+  email_not_trusted: "login.sso.erroremailnottrusted",
   account_inactive: "login.sso.erroraccountinactive",
   provider_cancelled: "login.sso.errorprovidercancelled",
   provider_error: "login.sso.errorprovider",
+  provider_unreachable: "login.sso.errorproviderunreachable",
 };
 
 /**

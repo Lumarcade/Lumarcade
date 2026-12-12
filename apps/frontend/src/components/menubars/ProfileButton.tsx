@@ -9,6 +9,7 @@ import {
   IconListDetails as ListDetails,
   IconLock as Lock,
   IconLogout as Logout,
+  IconPower as Power,
   IconSettings as Settings,
   IconSparkles as Sparkles,
   IconUser as User,
@@ -22,6 +23,8 @@ import { useCurrentUserSelfDetailsQuery } from "../../api_client/user/hooks/useC
 import { useJobQueue } from "../../hooks/useJobQueue";
 import { isPrivateDoor, libraryUrl, privateAlbumUrl } from "../../util/privateDoor";
 import { UserAvatar, userDisplayName } from "../common/UserAvatar";
+import { QuitDesktopAppModal } from "../desktopapp/QuitDesktopAppModal";
+import { useQuitDesktopApp } from "../desktopapp/useQuitDesktopApp";
 import { CancelJobModal } from "../job/CancelJobModal";
 import { ShortcutHint } from "../shortcuts/ShortcutHint";
 import { ShortcutsMenuItem } from "../shortcuts/ShortcutsMenuItem";
@@ -42,6 +45,7 @@ export function ProfileButton(): React.ReactNode {
   const { data: user } = useCurrentUserSelfDetailsQuery();
   const { mutate: logout } = useLogoutMutation();
   const { requestLogout, modalProps } = useLogoutGuard(() => logout());
+  const { canQuit, requestQuit, modalProps: quitModalProps } = useQuitDesktopApp(user);
   const navigate = useNavigate();
   const onAccountPage = useRouterState({
     select: state => ACCOUNT_PAGES.some(page => state.location.pathname.startsWith(page)),
@@ -233,9 +237,16 @@ export function ProfileButton(): React.ReactNode {
           <Menu.Item leftSection={<Logout size={18} stroke={1.75} />} onClick={requestLogout}>
             {t("topmenu.logout")}
           </Menu.Item>
+
+          {canQuit && (
+            <Menu.Item leftSection={<Power size={18} stroke={1.75} />} onClick={requestQuit}>
+              {t("desktopapp.quit")}
+            </Menu.Item>
+          )}
         </Menu.Dropdown>
       </Menu>
       <LogoutWhileUploadingModal {...modalProps} />
+      <QuitDesktopAppModal {...quitModalProps} />
       {jobToCancel && <CancelJobModal opened={cancelOpened} onClose={cancelDialog.close} job={jobToCancel} />}
     </>
   );

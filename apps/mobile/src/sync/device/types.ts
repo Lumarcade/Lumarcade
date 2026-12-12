@@ -69,12 +69,20 @@ export type MediaPage = {
   totalCount: number;
 };
 
+export type MediaLocation = {
+  asset: MediaAsset | null;
+  inLibrary: boolean;
+  albumIds: string[] | null;
+};
+
 /** Abstraction over expo-media-library used by the pure device sync. */
 export interface MediaProvider {
   getPermissions(): Promise<MediaPermission>;
   requestPermissions(): Promise<MediaPermission>;
   getAlbums(): Promise<MediaAlbum[]>;
   getAssets(query: MediaQuery): Promise<MediaPage>;
+  locate(assetId: string, albumIds: readonly string[]): Promise<MediaLocation | null>;
+  albumGone(albumId: string): Promise<boolean>;
   /** Fire-on-change subscription; returns an unsubscribe handle. */
   addChangeListener(listener: () => void): { remove: () => void };
 }
@@ -124,5 +132,5 @@ export type MaterializedAsset = {
  * downloading again to upload.
  */
 export interface AssetMaterializer {
-  materialize(asset: HashableAsset): Promise<MaterializedAsset | null>;
+  materialize(asset: HashableAsset, signal?: AbortSignal): Promise<MaterializedAsset | null>;
 }

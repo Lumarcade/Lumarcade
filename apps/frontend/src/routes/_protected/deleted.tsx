@@ -4,7 +4,7 @@ import { IconTrash as Trash } from "@tabler/icons-react";
 import { createFileRoute } from "@tanstack/react-router";
 import React, { useMemo } from "react";
 import { useTranslation } from "react-i18next";
-import { useDateAlbumDayPages, useFetchDateAlbumsQuery } from "../../api_client/albums/hooks";
+import { useDateAlbumDayPages, useDayListSnapshot, useFetchDateAlbumsQuery } from "../../api_client/albums/hooks";
 import { useGetSettingsQuery } from "../../api_client/settings/hooks";
 import { useListFailure } from "../../components/common/useListFailure";
 import { mediaTypeToBulkQuery, validateMediaSearch } from "../../components/photolist/mediaTypeFilter";
@@ -27,6 +27,7 @@ function DeletedPhotos() {
 
   const photosQuery = useFetchDateAlbumsQuery({ photosetType: Photoset.IN_TRASHCAN, mediaType });
   const { data: photosGroupedByDate, isLoading } = photosQuery;
+  const snapshot = useDayListSnapshot({ photosetType: Photoset.IN_TRASHCAN, mediaType });
   const listFailure = useListFailure(photosQuery);
   const trash = useTrashCounts();
   // The media filter only where it can narrow something: a trash without videos is all photos. A
@@ -63,7 +64,9 @@ function DeletedPhotos() {
       }
       // Empty trash, left of Select and in the ⋯: the whole trash, whatever the media filter shows;
       // it waits for the job it starts.
-      headerActions={<EmptyTrashButton total={trash.total} shownCount={photosFlat.length} />}
+      headerActions={
+        <EmptyTrashButton total={trash.total} listedTotal={trash.listedTotal} shownCount={photosFlat.length} />
+      }
       photoset={groups}
       updateGroups={getAlbums}
       idx2hash={photosFlat}
@@ -73,6 +76,7 @@ function DeletedPhotos() {
       error={listFailure}
       mediaType={mediaFilter}
       photosetQuery={{ in_trashcan: true, ...mediaTypeToBulkQuery(mediaType) }}
+      trashSnapshot={snapshot}
     />
   );
 }

@@ -21,15 +21,16 @@ from types import SimpleNamespace
 from unittest import skipUnless
 from unittest.mock import MagicMock, patch
 
-from django.test import SimpleTestCase
+from django.test import SimpleTestCase, TestCase
 
 from api.runtime import supervisor
 from api.tests.infra.deploy_files import BACKEND_ROOT, REPO_ROOT
 from api.tests.ml_services.sidecar_starts import fake_sidecar_starts
-from librephotos import standalone
+from api.tests.utils import create_test_user
+from librephotos import app_texts, standalone, tray, web_port
 
 FAKE_COMPILED = SimpleNamespace(
-    standalone=True, original_argv0=r"C:\Lumarcade\librephotos.exe"
+    standalone=True, original_argv0=r"C:\LibrePhotos\librephotos.exe"
 )
 
 
@@ -67,14 +68,10 @@ class StartHereTextTest(SimpleTestCase):
         self.assertIn("create the admin account on the setup screen", self.text)
 
     def test_it_names_the_data_folder_and_the_tray_menu_items_that_exist(self):
-        self.assertIn(r"%LOCALAPPDATA%\Lumarcade", self.text)
-        tray_source = (BACKEND_ROOT / "librephotos" / "tray.py").read_text(
-            encoding="utf-8"
-        )
-        for item in ("Open data folder", "Quit Lumarcade"):
+        self.assertIn(r"%LOCALAPPDATA%\LibrePhotos", self.text)
+        for item in (tray.MENU_MORE, tray.MENU_DATA_FOLDER, tray.MENU_QUIT):
             with self.subTest(item=item):
-                self.assertIn(item, self.text)
-                self.assertIn(f'"{item}"', tray_source)
+                self.assertIn(str(item), self.text)
 
     def test_it_links_updating_backing_up_and_uninstalling(self):
         anchors = set(
@@ -167,70 +164,6 @@ class StageRuntimeFilesTest(SimpleTestCase):
         self.assertIn("is missing", str(stopped.exception))
 
 
-class DataFolderTest(SimpleTestCase):
-    """A data folder named after the build before the rename is adopted once."""
-
-    def adopt(self, tmp):
-        return standalone.adopt_legacy_data_dir(
-            str(Path(tmp) / standalone.LEGACY_APP_DIR_NAME),
-            str(Path(tmp) / standalone.APP_DIR_NAME),
-        )
-
-    def test_the_old_folder_moves_with_what_is_in_it(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            legacy = Path(tmp) / standalone.LEGACY_APP_DIR_NAME
-            (legacy / "db").mkdir(parents=True)
-            (legacy / "db" / "library.db").write_text("library", encoding="utf-8")
-
-            adopted = self.adopt(tmp)
-
-            self.assertEqual(adopted, str(Path(tmp) / standalone.APP_DIR_NAME))
-            self.assertFalse(legacy.exists())
-            self.assertEqual(
-                (Path(adopted) / "db" / "library.db").read_text(encoding="utf-8"),
-                "library",
-            )
-
-    def test_a_folder_on_the_new_name_is_no_change(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            wanted = Path(tmp) / standalone.APP_DIR_NAME
-            wanted.mkdir()
-            legacy = Path(tmp) / standalone.LEGACY_APP_DIR_NAME
-            legacy.mkdir()
-
-            self.assertEqual(self.adopt(tmp), str(wanted))
-            self.assertTrue(legacy.is_dir())
-
-    def test_the_old_folder_stays_usable_when_it_cannot_move(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            legacy = Path(tmp) / standalone.LEGACY_APP_DIR_NAME
-            legacy.mkdir()
-            with patch.object(standalone.os, "rename", side_effect=OSError("busy")):
-                adopted = self.adopt(tmp)
-
-            self.assertEqual(adopted, str(legacy))
-            self.assertTrue(legacy.is_dir())
-
-    def test_a_fresh_install_gets_the_new_name(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            self.assertEqual(
-                self.adopt(tmp), str(Path(tmp) / standalone.APP_DIR_NAME)
-            )
-            self.assertEqual(os.listdir(tmp), [])
-
-    def test_the_windows_default_is_under_local_app_data(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            with (
-                patch.object(sys, "platform", "win32"),
-                patch.dict(os.environ, {"LOCALAPPDATA": tmp}, clear=False),
-                patch.object(os.path, "isdir", return_value=False),
-            ):
-                self.assertEqual(
-                    standalone.default_data_dir(),
-                    os.path.join(tmp, standalone.APP_DIR_NAME),
-                )
-
-
 class NuitkaCommandTest(SimpleTestCase):
     def test_the_entry_point_comes_last(self):
         build = load_build_script()
@@ -238,6 +171,35 @@ class NuitkaCommandTest(SimpleTestCase):
         command = build.nuitka_command(Path("out"), None, "0.0.0")
 
         self.assertEqual(command[-1], str(build.ENTRY))
+
+    def test_the_texts_are_where_the_program_looks_for_them(self):
+        build = load_build_script()
+
+        command = build.nuitka_command(Path("out"), None, "0.0.0")
+
+        self.assertIn(f"--include-data-dir={app_texts.FOLDER}=app_texts", command)
+        beside_the_package = app_texts.FOLDER.relative_to(
+            Path(app_texts.__file__).parents[1]
+        )
+        self.assertEqual(beside_the_package.as_posix(), "app_texts")
+
+    def test_packages_that_read_their_own_version_ship_their_metadata(self):
+        build = load_build_script()
+        command = build.nuitka_command(Path("out"), None, "0.0.0")
+        self.assertIn("--include-distribution-metadata=django-allauth", command)
+        for package in build.INCLUDE_PACKAGES:
+            spec = importlib.util.find_spec(package)
+            if spec is None or spec.origin is None:
+                continue
+            source = Path(spec.origin).read_text(encoding="utf-8")
+            if "importlib.metadata" not in source:
+                continue
+            for distribution in re.findall(
+                r"""version\(\s*["']([A-Za-z0-9_.-]+)["']\s*\)""", source
+            ):
+                self.assertIn(
+                    f"--include-distribution-metadata={distribution}", command
+                )
 
     def test_the_pure_python_frameworks_ship_as_bytecode(self):
         # The C compile is most of a two-hour CI build; these do not need it.
@@ -389,7 +351,7 @@ class ArgumentsTest(SimpleTestCase):
     def test_bare_invocation_means_run(self):
         args = standalone.parse_args([])
         self.assertEqual(args.command, "run")
-        self.assertEqual(args.port, standalone.DEFAULT_PORT)
+        self.assertIsNone(args.port)
 
     def test_global_options_alone_still_mean_run(self):
         args = standalone.parse_args(["--data-dir", "D:\\lp"])
@@ -432,6 +394,13 @@ class PrepareEnvironmentTest(SimpleTestCase):
                 os.environ["DJANGO_SETTINGS_MODULE"], "librephotos.settings.standalone"
             )
             makedirs.assert_called_once_with(os.environ["BASE_LOGS"], exist_ok=True)
+
+    def test_without_a_photos_folder_none_is_set(self):
+        with patch.dict(os.environ, {}, clear=False), patch("os.makedirs"):
+            os.environ.pop("PHOTOS", None)
+            standalone.prepare_environment("/tmp/lp-data")
+
+            self.assertNotIn("PHOTOS", os.environ)
 
     def test_explicit_environment_wins_over_defaults(self):
         with (
@@ -547,7 +516,7 @@ class ServiceProcessMatchTest(SimpleTestCase):
         )
         self.assertTrue(
             supervisor._is_service_process(
-                [r"C:\Lumarcade\librephotos.exe", "service", "exif"], "exif"
+                [r"C:\LibrePhotos\librephotos.exe", "service", "exif"], "exif"
             )
         )
 
@@ -724,6 +693,38 @@ class NamedExecutableTest(SimpleTestCase):
         set_executable.assert_not_called()
 
 
+class ChangePasswordTest(TestCase):
+    def run_command(self, *argv):
+        with patch("django.core.management.execute_from_command_line") as execute:
+            standalone.run_manage(["changepassword", *argv])
+        (command,), _ = execute.call_args
+        return command[2:]
+
+    def test_the_only_account_needs_no_name(self):
+        create_test_user(username="heinz-mueller")
+        create_test_user(username="gone", is_active=False)
+
+        self.assertEqual(["heinz-mueller"], self.run_command())
+
+    def test_several_accounts_are_listed(self):
+        create_test_user(username="heinz")
+        create_test_user(username="anna")
+
+        with self.assertRaisesRegex(
+            SystemExit, "(?s)changepassword heinz.*heinz.*anna"
+        ):
+            self.run_command()
+
+    def test_a_given_name_counts(self):
+        create_test_user(username="heinz")
+
+        self.assertEqual(["anna"], self.run_command("anna"))
+
+    def test_nobody_has_an_account_yet(self):
+        with self.assertRaisesRegex(SystemExit, "There is no account yet"):
+            self.run_command()
+
+
 class SidecarHostTest(SimpleTestCase):
     def test_sidecars_default_to_loopback(self):
         with patch.dict(os.environ), patch("os.makedirs"):
@@ -776,13 +777,13 @@ class BackgroundModeTest(SimpleTestCase):
         ):
             standalone.main(["run"])
         self.assertEqual(raised.exception.code, 1)
-        self.assertIn("port", report.call_args.args[0])
+        self.assertIn("port", str(report.call_args.args[0]))
 
 
 DISK_FULL = (
     "There is not enough free disk space to back up the database before "
     "updating it: 400 MB is needed on drive C: and 12 MB is free. Free some "
-    "disk space on drive C: and start Lumarcade again."
+    "disk space on drive C: and start LibrePhotos again."
 )
 NEWER_DATABASE_OUTPUT = [
     "Operations to perform:",
@@ -790,7 +791,7 @@ NEWER_DATABASE_OUTPUT = [
     "",
     "ERRORS:",
     "?: (librephotos.E002) The database 'default' was last used by a newer "
-    "Lumarcade release (it has migration api.0170_x, which this release "
+    "LibrePhotos release (it has migration api.0170_x, which this release "
     "does not know). Running this older release on it could damage it.",
     "\tHINT: Start the newer release again, or restore the backup made before "
     "that upgrade.",
@@ -804,8 +805,9 @@ class StartupStepTest(SimpleTestCase):
         with (
             patch.object(standalone, "_already_running", return_value=False),
             patch.object(standalone, "_take_children_down_with_us"),
-            patch.object(standalone, "check_port"),
-            patch.object(standalone.Startup, "show_page"),
+            patch.object(
+                standalone, "claim_port", return_value=web_port.Claim(8000, [])
+            ),
             patch.object(standalone.instance_lock, "acquire", return_value=MagicMock()),
             patch.object(standalone, "run_teed", side_effect=list(results)) as teed,
             patch("django.setup") as setup,
@@ -817,65 +819,46 @@ class StartupStepTest(SimpleTestCase):
         return str(raised.exception), [call.args[0] for call in teed.call_args_list]
 
     def test_no_backup_means_no_migration(self):
-        # The rename runs first (it is what makes the old names known), then the
-        # backup, which is the step that refuses when the disk is full.
         message, commands = self.start(
-            (0, ["no version records to rename"]),
-            (1, ["Traceback ...", f"CommandError: {DISK_FULL}"]),
+            (1, ["Traceback ...", f"CommandError: {DISK_FULL}"])
         )
 
-        self.assertEqual(len(commands), 2)
+        self.assertEqual(len(commands), 1)
         self.assertEqual(
-            commands[0][-3:], ["manage", "rename_local_migrations", "--apply"]
-        )
-        self.assertEqual(
-            commands[1][-3:], ["manage", "backup_database", "--if-pending-migrations"]
+            commands[0][-3:], ["manage", "backup_database", "--if-pending-migrations"]
         )
         self.assertTrue(
             message.startswith(
-                "Lumarcade could not back up your database before updating it, "
+                "LibrePhotos could not back up your database before updating it, "
                 "so it did not start."
             )
         )
         self.assertIn(
-            "Free some disk space on drive C: and start Lumarcade again.", message
+            "Free some disk space on drive C: and start LibrePhotos again.", message
         )
-        self.assertEqual(self.reason_code, "unknown")
+        self.assertEqual(self.reason_code, "disk_full")
 
     def test_a_refused_migration_names_the_check(self):
         message, commands = self.start(
-            (0, ["no version records to rename"]),
-            (0, ["No pending migrations"]),
-            (1, NEWER_DATABASE_OUTPUT),
+            (0, ["No pending migrations"]), (1, NEWER_DATABASE_OUTPUT)
         )
 
-        # The fork renames its own migration records before the backup: the
-        # backup step skips a database this release refuses, and the old names
-        # are exactly what it refuses.
-        self.assertEqual(
-            commands[0][-3:], ["manage", "rename_local_migrations", "--apply"]
-        )
-        self.assertEqual(
-            commands[1][-3:], ["manage", "backup_database", "--if-pending-migrations"]
-        )
-        self.assertEqual(commands[2][-3:], ["manage", "migrate", "--noinput"])
+        self.assertEqual(commands[1][-3:], ["manage", "migrate", "--noinput"])
         self.assertIn("could not update its database", message)
-        self.assertIn("was last used by a newer Lumarcade release", message)
-        self.assertIn("Start the newer release again", message)
+        self.assertIn("already updated by a newer release", message)
+        self.assertIn("Install that release or a newer one again", message)
         self.assertNotIn("HINT", message)
         # What the start-up page in the browser says about it (#2310).
         self.assertEqual(self.reason_code, "E002")
 
     def test_a_failure_without_a_known_reason_still_says_what_failed(self):
-        message, _ = self.start(
-            (0, ["no version records to rename"]), (0, []), (1, ["Segmentation fault"])
-        )
+        message, _ = self.start((0, []), (1, ["Segmentation fault"]))
         self.assertEqual(
-            message, "Lumarcade could not update its database, so it did not start."
+            message, "LibrePhotos could not update its database, so it did not start."
         )
 
     def test_the_message_box_gets_the_plain_reason(self):
-        error = standalone.StartupError("Lumarcade could not back up your database.")
+        error = standalone.StartupError(standalone.MESSAGE_BACKUP_FAILED)
         with (
             patch.object(standalone, "prepare_environment"),
             patch.object(standalone, "run_server", side_effect=error),
@@ -884,20 +867,16 @@ class StartupStepTest(SimpleTestCase):
         ):
             standalone.main(["run"])
         self.assertEqual(raised.exception.code, 1)
-        report.assert_called_once_with("Lumarcade could not back up your database.")
+        report.assert_called_once_with(standalone.MESSAGE_BACKUP_FAILED)
 
 
 class ServeTest(SimpleTestCase):
     def serve(self, started):
-        server = SimpleNamespace(
-            run=lambda: None,
-            started=started,
-            config=SimpleNamespace(host="127.0.0.1", port=8000),
-        )
+        server = SimpleNamespace(started=started)
         cluster = object()
         startup = standalone.Startup()
         order = []
-        server.run = lambda: order.append("server")
+        server.run = lambda sockets: order.append("server")
         with (
             patch.object(standalone, "_set_console_title"),
             patch.object(
@@ -910,7 +889,6 @@ class ServeTest(SimpleTestCase):
                 standalone._serve(server, cluster, "http://x/", startup)
             finally:
                 shutdown.assert_called_once_with(cluster)
-        # The start-up page holds the port until the server takes it (#2310).
         self.assertEqual(order, ["page closed", "server"])
         return status
 
@@ -918,7 +896,7 @@ class ServeTest(SimpleTestCase):
         self.serve(started=True)
 
     def test_a_server_that_never_started_is_an_error(self):
-        with self.assertRaisesMessage(RuntimeError, "127.0.0.1:8000"):
+        with self.assertRaisesMessage(standalone.StartupError, "could not start"):
             self.serve(started=False)
 
 
@@ -1053,3 +1031,21 @@ class RepairStandardHandlesTest(SimpleTestCase):
             self.skipTest("this runner has no valid stdin to begin with")
         self.assertNotIn("stdin", standalone._repair_standard_handles())
         self.assertEqual(self.kernel32.GetStdHandle(self.STDIN), before)
+
+
+class ServiceCommandTest(SimpleTestCase):
+    def test_the_binary_takes_every_command_line_the_supervisor_starts_a_sidecar_with(
+        self,
+    ):
+        for replica in (0, 1, 7):
+            with (
+                self.subTest(replica=replica),
+                patch.object(
+                    supervisor, "named_executable", return_value="librephotos-faces.exe"
+                ),
+            ):
+                command = supervisor._service_command("face_recognition", replica)
+                args = standalone.parse_args(command[1:])
+            self.assertEqual(args.command, "service")
+            self.assertEqual(args.name, "face_recognition")
+            self.assertEqual(args.replica, replica)

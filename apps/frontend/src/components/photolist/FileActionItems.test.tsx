@@ -17,8 +17,6 @@ import { FileActionItems, MAX_FILE_ACTION_PHOTOS, SelectionFileItems } from "./F
 const stubs = vi.hoisted(() => ({
   rescan: vi.fn<(photoIds: readonly string[]) => void>(),
   detect: vi.fn<(scope: object) => void>(),
-  reveal: vi.fn<(photoId: string) => void>(),
-  openExternally: vi.fn<(photoId: string) => void>(),
   busy: false,
 }));
 vi.mock("../../api_client/jobs/hooks/useRescanSelectedPhotosMutation", () => ({
@@ -27,9 +25,8 @@ vi.mock("../../api_client/jobs/hooks/useRescanSelectedPhotosMutation", () => ({
 vi.mock("../../api_client/faces/hooks/useDetectFacesAgainMutation", () => ({
   useDetectFacesAgainMutation: () => ({ mutate: stubs.detect }),
 }));
-vi.mock("../../api_client/photos/hooks/useLocalFileMutations", () => ({
-  useRevealPhotoFileMutation: () => ({ mutate: stubs.reveal }),
-  useOpenPhotoFileMutation: () => ({ mutate: stubs.openExternally }),
+vi.mock("../desktopapp/ShowInFolder", () => ({
+  ShowInFolderItem: ({ photoId }: { photoId: string }) => <span data-show-in-folder={photoId} />,
 }));
 vi.mock("../../hooks/useJobQueue", () => ({ useJobQueue: () => ({ busy: stubs.busy, job: null }) }));
 
@@ -136,6 +133,23 @@ describe("SelectionFileItems", () => {
     await click("Rescan files");
 
     expect(stubs.rescan).toHaveBeenCalledWith([photo(1).id, photo(3).id]);
+  });
+
+  const shownInFolder = () => container.querySelector("[data-show-in-folder]")?.getAttribute("data-show-in-folder");
+
+  it("shows the file of one own photo in its folder", async () => {
+    await renderInMenu(<SelectionFileItems {...props} selectedItems={[photo(1)]} />);
+    expect(shownInFolder()).toBe(photo(1).id);
+  });
+
+  it.each([
+    ["two photos", { selectedItems: [photo(1), photo(3)] }],
+    ["one of two that is the user's own", { selectedItems: [photo(1), photo(2, BOB)] }],
+    ["Select all", { selectedItems: [], selectAllMode: true }],
+    ["nothing", { selectedItems: [], disabledReason: "Select photos first" }],
+  ])("does not for %s", async (_, selection) => {
+    await renderInMenu(<SelectionFileItems {...props} {...selection} />);
+    expect(shownInFolder()).toBeUndefined();
   });
 
   it("is not shown for a selection of someone else's photos", async () => {

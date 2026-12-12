@@ -239,6 +239,25 @@ describe("photo edits", () => {
     });
   });
 
+  it("names the turn a rotation starts from (#3267)", async () => {
+    const answer = {
+      status: true,
+      image_hash: "h1",
+      local_orientation: 6,
+      turn_state: "render-4",
+      thumbnail_revision: 3,
+      picture_pending: true,
+      last_modified: "2026-10-12T17:00:00Z",
+    };
+    const { client, requests } = fakeServer(answer);
+    expect(await endpoints.rotatePhoto(client, "h1", 90, "render-3")).toEqual(answer);
+    expect(defined(requests[0]).body).toEqual({
+      image_hash: "h1",
+      angle: 90,
+      from_turn_state: "render-3",
+    });
+  });
+
   it("keeps why a rotation did not reach the file (#2564)", async () => {
     const reason = "HEIC and RAW originals are never rewritten";
     const { client } = fakeServer({
@@ -358,6 +377,24 @@ describe("bulk photo mutations", () => {
     const all = fakeServer({ status: true, count: 3, failed_count: 0 });
     expect((await endpoints.deletePhotos(all.client, [], selectAll)).count).toBe(3);
     expect(defined(all.requests[0]).body).toEqual(selectAllBody);
+  });
+
+  it("sends the count and the listing's snapshot the user confirmed with a selected-all delete", async () => {
+    const all = fakeServer({ status: true, count: 3, failed_count: 0 });
+    await endpoints.deletePhotos(all.client, [], selectAll, {
+      expectedCount: 3,
+      trashedBefore: "2026-12-01T10:00:00Z",
+      expectedDigest: "d1",
+    });
+    expect(defined(all.requests[0]).body).toEqual({
+      ...selectAllBody,
+      expected_count: 3,
+      trashed_before: "2026-12-01T10:00:00Z",
+      expected_digest: "d1",
+    });
+    const hashes = fakeServer({ status: true, results: [], deleted: [], not_deleted: [] });
+    await endpoints.deletePhotos(hashes.client, ["h1"], undefined, { expectedCount: 1 });
+    expect(defined(hashes.requests[0]).body).toEqual({ image_hashes: ["h1"] });
   });
 
   it("fails loudly on a delete answer without the status flag", async () => {
@@ -487,6 +524,10 @@ describe("public photos", () => {
 
     const revoked = fakeServer({ status: true, share: { enabled: false, slug: null, url: null } });
     expect((await endpoints.setPhotoShareLink(revoked.client, "h1", "disable")).slug).toBeNull();
+
+    const changed = fakeServer({ status: true, share });
+    await endpoints.setPhotoShareLink(changed.client, "h1", "rotate", undefined, true);
+    expect(defined(changed.requests[0]).body).toEqual({ photo_id: "h1", action: "rotate", only_if_open: true });
   });
 
   it("reads a photo shared by link, and rejects an unknown link with a 404", async () => {

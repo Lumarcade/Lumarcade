@@ -13,6 +13,7 @@ from rest_framework.views import APIView
 from api.accounts.mail import email_is_configured
 from api.accounts.sso_setup import sso_setup
 from api.accounts.tokens import remember_me_days
+from api.directory_watcher.event_places import too_many_folders_to_watch
 from api.directory_watcher.scan_schedule import (
     LAST_RUN_KEY,
     SCHEDULE_KEYS,
@@ -48,7 +49,7 @@ from api.serializers.site_settings import (
     TrashRetentionPreviewSerializer,
     feature_key,
 )
-from api.updates.check import check_for_updates
+from api.updates.check import check_for_updates, update_check_count_locked
 
 # The settings GET reads, in one query. The feature switches are read here,
 # not through feature_enabled, so the answer to a POST shows what it saved
@@ -78,6 +79,7 @@ SETTING_KEYS = (
     "OIDC_BUTTON_LABEL",
     "OIDC_ALLOW_SIGNUP",
     "UPDATE_CHECK",
+    "UPDATE_CHECK_COUNT",
     "WHATS_NEW_ENABLED",
     "SUPPORT_PROMPTS_ENABLED",
     "REWIND_ENABLED",
@@ -85,6 +87,7 @@ SETTING_KEYS = (
     "PUBLIC_GALLERY_INDEXABLE",
     "ERROR_REPORTING",
     "ERROR_REPORTING_ASKED",
+    "LIBRARY_WATCH",
     *SCHEDULE_KEYS,
     LAST_RUN_KEY,
     *(site_setting_key(feature) for feature in FEATURES),
@@ -238,8 +241,12 @@ class SiteSettingsView(APIView):
             # The Features card's state: admin-only, like the settings it shows.
             out["features"] = _features(config)
             out["model_download"] = _model_download()
+            out["library_watch"] = config["LIBRARY_WATCH"]
+            out["library_watch_limited"] = too_many_folders_to_watch()
             out.update(_auto_scan(config))
             out["update_check"] = config["UPDATE_CHECK"]
+            out["update_check_count"] = config["UPDATE_CHECK_COUNT"]
+            out["update_check_count_locked"] = update_check_count_locked()
             # Error reporting (#2938): where new reports go, and which
             # servers this instance knows. The DSNs themselves stay here.
             out["error_reporting"] = config["ERROR_REPORTING"]

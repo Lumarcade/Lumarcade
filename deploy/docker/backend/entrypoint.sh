@@ -80,6 +80,7 @@ startup_page_pid=$!
 stop_startup_page() {
     kill "$startup_page_pid" 2>/dev/null
     wait "$startup_page_pid" 2>/dev/null
+    startup_page_pid=""
 }
 # docker stop while the page is up (bash is PID 1 and ignores SIGTERM unless
 # it traps it): stop the page and end, instead of waiting for the SIGKILL.
@@ -171,11 +172,48 @@ fi
 
 echo "Running backend server..."
 
+workers_pid=""
+workers_tee=""
+web_pid=""
+web_tee=""
+stop_backend() {
+    local pid
+    for pid in "$startup_page_pid" "$web_pid" "$workers_pid"; do
+        if [[ -n "$pid" ]]; then
+            kill -TERM "$pid" 2>/dev/null
+        fi
+    done
+    wait ${startup_page_pid:+"$startup_page_pid"} ${web_pid:+"$web_pid"} ${workers_pid:+"$workers_pid"} 2>/dev/null
+    finish_logs
+}
+finish_logs() {
+    local tees=(${workers_tee:+"$workers_tee"} ${web_tee:+"$web_tee"})
+    if [[ -n "$workers_tee" ]]; then
+        exec {workers_log}>&-
+        workers_tee=""
+    fi
+    if [[ -n "$web_tee" ]]; then
+        exec {web_log}>&-
+        web_tee=""
+    fi
+    if (( ${#tees[@]} == 0 )); then
+        return
+    fi
+    { sleep 5; kill "${tees[@]}"; } 2>/dev/null &
+    local timer=$!
+    wait "${tees[@]}" 2>/dev/null
+    kill "$timer" 2>/dev/null
+}
+trap 'stop_backend; exit 143' TERM INT
+
 if [[ "$demo_site" == false ]]; then
-    python manage.py run_workers 2>&1 | tee "$logs_dir/workers.log" &
+    exec {workers_log}> >(tee "$logs_dir/workers.log")
+    workers_tee=$!
+    python manage.py run_workers >&"$workers_log" 2>&1 &
+    workers_pid=$!
 fi
 
-args=(librephotos.asgi:application --host 0.0.0.0 --port 8001 --log-level info --workers "${WEB_CONCURRENCY:-1}")
+args=(librephotos.asgi:application --host 0.0.0.0 --port 8001 --log-level info --workers "${WEB_CONCURRENCY:-1}" --timeout-graceful-shutdown 20)
 if [[ "$DEBUG" = 1 ]]; then
     echo "development backend starting"
     args+=(--reload)
@@ -189,6 +227,14 @@ fi
 # Give the port to uvicorn. The web app bridges the seconds in between: it
 # shows "not answering" for a 502 or no answer, and reloads once ready.
 stop_startup_page
-trap - TERM INT
 rm -f "$startup_status_file"
-python -m librephotos.web_server "${args[@]}" 2>&1 | tee "$logs_dir/uvicorn_django.log"
+
+exec {web_log}> >(tee "$logs_dir/uvicorn_django.log")
+web_tee=$!
+python -m librephotos.web_server "${args[@]}" >&"$web_log" 2>&1 &
+web_pid=$!
+wait "$web_pid"
+web_status=$?
+web_pid=""
+stop_backend
+exit "$web_status"

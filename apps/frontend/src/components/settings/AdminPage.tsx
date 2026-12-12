@@ -1,7 +1,7 @@
-import { Button, Flex, Group, Modal, Stack, Tabs, Text, Title } from "@mantine/core";
+import { Button, Flex, Group, Modal, Stack, Text, Title } from "@mantine/core";
 import { useDisclosure } from "@mantine/hooks";
 import { IconLock as Lock, IconTrash as Trash } from "@tabler/icons-react";
-import React, { useState } from "react";
+import React from "react";
 import { useTranslation } from "react-i18next";
 import { useDeleteAllAutoAlbumsMutation } from "../../api_client/albums/hooks";
 import { useUpgradeTasksQuery } from "../../api_client/jobs/hooks/useUpgradeTasks";
@@ -9,22 +9,22 @@ import { useFetchServerStatsQuery, useMoveNotice, useUpdateNotice } from "../../
 import { useCurrentUserSelfDetailsQuery } from "../../api_client/user/hooks/useCurrentUserSelfDetailsQuery";
 import { EmptyState } from "../common/EmptyState";
 import { PageLoader } from "../common/PageLoader";
+import { OtherDevicesCard } from "../devices/OtherDevicesCard";
 import { ErrorReportingCard } from "../errorReports/ErrorReportingCard";
 import { JobList } from "../job/JobList";
 import { PageHeader } from "../PageHeader";
 import { SettingsPageFrame } from "../SettingsPageFrame";
 import { AdminUserTable } from "./AdminUserTable";
-import { AIRestoreCard } from "./AIRestoreCard";
 import { CheckFileContentsTool } from "./CheckFileContentsTool";
 import { DeduplicateFacesTool } from "./DeduplicateFacesTool";
 import { EmailSettings } from "./EmailSettings";
 import { FeaturesCard } from "./FeaturesCard";
 import { FinishUpgradeCard } from "./FinishUpgradeCard";
-import { IdleScheduleCard } from "./IdleScheduleCard";
 import { LookUpPlacesTool } from "./LookUpPlacesTool";
 import { MoveToInstalledCard } from "./MoveToInstalledCard";
 import { PublicGallerySetting } from "./PublicGallerySetting";
 import { ADMIN_SECTIONS } from "./sectionIds";
+import { SectionNav } from "./SectionNav";
 import { ServerLogsCard } from "./ServerLogsCard";
 import { ServiceList } from "./ServiceList";
 import { SettingsCard } from "./SettingsCard";
@@ -127,39 +127,11 @@ function AdminTools() {
   );
 }
 
-type AdminTab = "general" | "users" | "jobs" | "tools";
-
-const ADMIN_TABS: readonly AdminTab[] = ["general", "users", "jobs", "tools"];
-const isAdminTab = (val: string | null): val is AdminTab => val !== null && ADMIN_TABS.some(tab => tab === val);
-
-const ADMIN_SECTION_TO_TAB: Record<string, AdminTab> = {
-  [ADMIN_SECTIONS.update]: "general",
-  [ADMIN_SECTIONS.move]: "general",
-  [ADMIN_SECTIONS.upgrade]: "general",
-  [ADMIN_SECTIONS.site]: "general",
-  [ADMIN_SECTIONS.features]: "general",
-  [ADMIN_SECTIONS.users]: "users",
-  [ADMIN_SECTIONS.gallery]: "users",
-  [ADMIN_SECTIONS.email]: "users",
-  [ADMIN_SECTIONS.jobs]: "jobs",
-  [ADMIN_SECTIONS.services]: "jobs",
-  [ADMIN_SECTIONS.tools]: "tools",
-  [ADMIN_SECTIONS.logs]: "tools",
-  [ADMIN_SECTIONS.errors]: "tools",
-};
-
-function initialAdminTabFromHash(): AdminTab {
-  if (typeof window === "undefined") return "general";
-  const id = window.location.hash.replace(/^#/, "");
-  return ADMIN_SECTION_TO_TAB[id] ?? "general";
-}
-
 export function AdminPage() {
   // isPending, not isLoading: the query stays disabled until the access token resolves, and a
   // disabled query is not "loading", which used to flash the unauthorized state for admins.
   const { data: currentUser, isPending } = useCurrentUserSelfDetailsQuery();
   const { t } = useTranslation();
-  const [activeTab, setActiveTab] = useState<AdminTab>(initialAdminTabFromHash);
   // The card heads the page while an update left something to do (#2322).
   const upgradeTasks = useUpgradeTasksQuery({ enabled: currentUser?.is_superuser === true }).data?.tasks ?? [];
   // A newer release is out (#2311), unless skipped or closed this week.
@@ -182,89 +154,76 @@ export function AdminPage() {
     );
   }
 
+  const sections = [
+    ...(update ? [{ id: ADMIN_SECTIONS.update, label: t("updates.header") }] : []),
+    ...(move ? [{ id: ADMIN_SECTIONS.move, label: t("updates.move.header") }] : []),
+    ...(upgradeTasks.length ? [{ id: ADMIN_SECTIONS.upgrade, label: t("upgradetasks.header") }] : []),
+    { id: ADMIN_SECTIONS.devices, label: t("devices.title") },
+    { id: ADMIN_SECTIONS.site, label: t("adminarea.sitesettings") },
+    { id: ADMIN_SECTIONS.gallery, label: t("sitesettings.publicGallery") },
+    { id: ADMIN_SECTIONS.errors, label: t("errorreports.setting") },
+    { id: ADMIN_SECTIONS.features, label: t("sitesettings.features_header") },
+    { id: ADMIN_SECTIONS.email, label: t("emailsettings.header") },
+    { id: ADMIN_SECTIONS.tools, label: t("adminarea.admintools") },
+    { id: ADMIN_SECTIONS.logs, label: t("adminarea.serverlogs") },
+    { id: ADMIN_SECTIONS.services, label: t("services.header") },
+    { id: ADMIN_SECTIONS.users, label: t("adminarea.users") },
+    { id: ADMIN_SECTIONS.jobs, label: t("joblist.workerlogs") },
+  ];
+
   return (
-    <SettingsPageFrame header={<PageHeader title={t("adminarea.header")} />}>
-      <Tabs
-        value={activeTab}
-        onChange={val => {
-          if (isAdminTab(val)) setActiveTab(val);
-        }}
-        variant="pills"
-        keepMounted
-      >
-        <Tabs.List mb="md">
-          <Tabs.Tab value="general">{t("adminarea.tabGeneral")}</Tabs.Tab>
-          <Tabs.Tab value="users">{t("adminarea.tabUsers")}</Tabs.Tab>
-          <Tabs.Tab value="jobs">{t("adminarea.tabJobs")}</Tabs.Tab>
-          <Tabs.Tab value="tools">{t("adminarea.tabTools")}</Tabs.Tab>
-        </Tabs.List>
-
-        <Tabs.Panel value="general">
-          <Stack>
-            {update ? (
-              <SettingsSection id={ADMIN_SECTIONS.update}>
-                <UpdateAvailableCard status={update} />
-              </SettingsSection>
-            ) : null}
-            {move ? (
-              <SettingsSection id={ADMIN_SECTIONS.move}>
-                <MoveToInstalledCard status={move} />
-              </SettingsSection>
-            ) : null}
-            {upgradeTasks.length ? (
-              <SettingsSection id={ADMIN_SECTIONS.upgrade}>
-                <FinishUpgradeCard tasks={upgradeTasks} />
-              </SettingsSection>
-            ) : null}
-            <SettingsSection id={ADMIN_SECTIONS.site}>
-              <SiteSettings />
+    <SettingsPageFrame withSectionNav header={<PageHeader title={t("adminarea.header")} />}>
+      <SectionNav sections={sections}>
+        <Stack>
+          {update ? (
+            <SettingsSection id={ADMIN_SECTIONS.update}>
+              <UpdateAvailableCard status={update} />
             </SettingsSection>
-            <IdleScheduleCard />
-            <AIRestoreCard />
-            <SettingsSection id={ADMIN_SECTIONS.features}>
-              <FeaturesCard />
+          ) : null}
+          {move ? (
+            <SettingsSection id={ADMIN_SECTIONS.move}>
+              <MoveToInstalledCard status={move} />
             </SettingsSection>
-          </Stack>
-        </Tabs.Panel>
-
-        <Tabs.Panel value="users">
-          <Stack>
-            <SettingsSection id={ADMIN_SECTIONS.users}>
-              <AdminUserTable />
+          ) : null}
+          {upgradeTasks.length ? (
+            <SettingsSection id={ADMIN_SECTIONS.upgrade}>
+              <FinishUpgradeCard tasks={upgradeTasks} />
             </SettingsSection>
-            <SettingsSection id={ADMIN_SECTIONS.gallery}>
-              <PublicGallerySetting />
-            </SettingsSection>
-            {/* Anchors itself (admin-email). */}
-            <EmailSettings />
-          </Stack>
-        </Tabs.Panel>
-
-        <Tabs.Panel value="jobs">
-          <Stack>
-            <SettingsSection id={ADMIN_SECTIONS.jobs}>
-              <JobList />
-            </SettingsSection>
-            <SettingsSection id={ADMIN_SECTIONS.services}>
-              <ServiceList />
-            </SettingsSection>
-          </Stack>
-        </Tabs.Panel>
-
-        <Tabs.Panel value="tools">
-          <Stack>
-            <SettingsSection id={ADMIN_SECTIONS.tools}>
-              <AdminTools />
-            </SettingsSection>
-            <SettingsSection id={ADMIN_SECTIONS.logs}>
-              <ServerLogsCard />
-            </SettingsSection>
-            <SettingsSection id={ADMIN_SECTIONS.errors}>
-              <ErrorReportingCard />
-            </SettingsSection>
-          </Stack>
-        </Tabs.Panel>
-      </Tabs>
+          ) : null}
+          <SettingsSection id={ADMIN_SECTIONS.devices}>
+            <OtherDevicesCard />
+          </SettingsSection>
+          <SettingsSection id={ADMIN_SECTIONS.site}>
+            <SiteSettings />
+          </SettingsSection>
+          <SettingsSection id={ADMIN_SECTIONS.gallery}>
+            <PublicGallerySetting />
+          </SettingsSection>
+          <SettingsSection id={ADMIN_SECTIONS.errors}>
+            <ErrorReportingCard />
+          </SettingsSection>
+          <SettingsSection id={ADMIN_SECTIONS.features}>
+            <FeaturesCard />
+          </SettingsSection>
+          {/* Anchors itself (admin-email). */}
+          <EmailSettings />
+          <SettingsSection id={ADMIN_SECTIONS.tools}>
+            <AdminTools />
+          </SettingsSection>
+          <SettingsSection id={ADMIN_SECTIONS.logs}>
+            <ServerLogsCard />
+          </SettingsSection>
+          <SettingsSection id={ADMIN_SECTIONS.services}>
+            <ServiceList />
+          </SettingsSection>
+          <SettingsSection id={ADMIN_SECTIONS.users}>
+            <AdminUserTable />
+          </SettingsSection>
+          <SettingsSection id={ADMIN_SECTIONS.jobs}>
+            <JobList />
+          </SettingsSection>
+        </Stack>
+      </SectionNav>
     </SettingsPageFrame>
   );
 }

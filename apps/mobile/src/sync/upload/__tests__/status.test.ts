@@ -16,9 +16,20 @@ import {
   seedRemotePhotos,
   type TestDb,
 } from "@librephotos/local-db/testing";
-import { getBackupConfig, markDone, queueList, setBackupConfig } from "@librephotos/local-db";
+import {
+  enqueueBackups,
+  getBackupConfig,
+  holdUploadForAlbum,
+  markDone,
+  queueList,
+  refuseUpload,
+  retryFailed,
+  setBackupConfig,
+} from "@librephotos/local-db";
 import { photoItem } from "@/sync/__tests__/fake-source";
 import { applyPhotosPage } from "@/sync/remote/applier";
+import { runHashPass } from "@/sync/device/hasher";
+import { FakeHasher } from "@/sync/device/__tests__/fake-media";
 import { backupState } from "../status";
 
 /** `count` selected assets, the first `hashedCount` of them already hashed. */
@@ -152,6 +163,26 @@ describe("backupState", () => {
     expect(state.blocker).toEqual({ kind: "failed", count: 1 });
   });
 
+  it("names uploads the server refused as too large until they are retried", async () => {
+    const ids = await seedSelected(t, 3, 3);
+    await enqueueBackups(t.db);
+    await refuseUpload(t.db, ids[0]);
+    await refuseUpload(t.db, ids[1]);
+    expect((await stateOf(t)).blocker).toEqual({ kind: "too_large", count: 2 });
+    await retryFailed(t.db);
+    expect((await stateOf(t)).blocker).toBeNull();
+  });
+
+  it("says how many photos wait because the phone did not name their album", async () => {
+    const ids = await seedSelected(t, 3, 3);
+    await enqueueBackups(t.db);
+    await holdUploadForAlbum(t.db, ids[0], Date.now());
+    await holdUploadForAlbum(t.db, ids[1], Date.now());
+    expect((await stateOf(t)).blocker).toEqual({ kind: "album_unknown", count: 2 });
+    await markDone(t.db, ids[0], null);
+    expect((await stateOf(t)).blocker).toEqual({ kind: "album_unknown", count: 1 });
+  });
+
   it("says it is up to date when everything selected is on the server", async () => {
     await seedSelected(t, 2, 2);
     await t.db.run(
@@ -275,6 +306,17 @@ describe("backupState", () => {
     });
   });
   /* -- iCloud: photos that are not on the phone at all ------------------- */
+
+  it("counts a selected video as waiting for its upload once the hash pass has seen it", async () => {
+    await insertLocalAsset(t.db, { id: "vid", type: "video" });
+    await insertLocalAlbum(t.db, { id: "cam", backupSelection: 1, assetIds: ["vid"] });
+    await runHashPass(t.db, new FakeHasher(), { userId: 1, now: 1 });
+    await enqueueBackups(t.db, 1);
+
+    const state = await stateOf(t);
+    expect(state.counts).toMatchObject({ selected: 1, awaitingHash: 0, awaitingRemote: 0 });
+    expect(state.stage).toEqual({ kind: "waiting", pending: 1 });
+  });
 
   it("counts iCloud-parked assets separately from ones awaiting the hasher", async () => {
     await seedSelected(t, 1, 0);

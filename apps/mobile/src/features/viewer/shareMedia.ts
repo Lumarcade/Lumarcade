@@ -16,6 +16,7 @@ import * as MediaLibrary from "expo-media-library/legacy";
 import * as Sharing from "expo-sharing";
 import { mediaHeaders, photoUrl } from "@librephotos/api-client";
 import { extensionForMime } from "@/features/selection/saveToDevice";
+import { contentType, isMedia } from "@/lib/download";
 
 export type ShareTarget =
   /** On this phone: `uri` is the asset's `file://`, `ph://` or `content://` uri. */
@@ -40,13 +41,6 @@ async function localFileUri(target: Extract<ShareTarget, { kind: "local" }>): Pr
   return info.localUri ?? null;
 }
 
-/** The response's Content-Type, whatever case the platform gave the header. */
-function contentType(result: FileSystem.FileSystemDownloadResult): string | null {
-  if (result.mimeType) return result.mimeType;
-  const key = Object.keys(result.headers).find((k) => k.toLowerCase() === "content-type");
-  return key ? (result.headers[key] ?? null) : null;
-}
-
 /** `IMG_0001.JPG` → `{ stem: "IMG_0001", extension: "JPG" }`, made safe for a file name. */
 export function splitFilename(filename: string | null): { stem: string | null; extension: string | null } {
   if (!filename) return { stem: null, extension: null };
@@ -54,6 +48,10 @@ export function splitFilename(filename: string | null): { stem: string | null; e
   const dot = safe.lastIndexOf(".");
   if (dot <= 0) return { stem: safe || null, extension: null };
   return { stem: safe.slice(0, dot), extension: safe.slice(dot + 1) || null };
+}
+
+function isServedOriginal(type: string | null): boolean {
+  return isMedia(type) || type?.split(";")[0]?.trim().toLowerCase() === "application/octet-stream";
 }
 
 /** Fetch a server original into `dir`, named so the receiving app knows what it is. */
@@ -66,8 +64,8 @@ async function downloadForShare(
   const result = await FileSystem.downloadAsync(photoUrl(args.serverAddress, target.imageHash), partial, {
     headers: mediaHeaders(args.accessToken),
   });
-  if (result.status !== 200) return null;
   const mimeType = contentType(result);
+  if (result.status !== 200 || !isServedOriginal(mimeType)) return null;
   const { stem, extension: nameExtension } = splitFilename(target.filename);
   // The served type names the format best; a RAW comes as `image/x-dcraw`, so
   // its own file name is the only hint of what it is.

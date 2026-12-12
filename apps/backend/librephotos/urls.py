@@ -17,11 +17,9 @@ librephotos/converters.py. The legacy re_path() routes accept both slash forms
 through /?$; api/tests/infra/test_url_patterns.py enforces the rule.
 """
 
-import mimetypes
 import os
 from typing import Any
 
-from constance import config as site_config
 from django.conf import settings
 from django.conf.urls.static import static
 from django.contrib import admin
@@ -33,11 +31,8 @@ from rest_framework.permissions import AllowAny, BasePermission
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework_simplejwt.serializers import (
-    AuthUser,
     TokenObtainPairSerializer,
-    TokenRefreshSerializer,
 )
-from rest_framework_simplejwt.tokens import RefreshToken, Token
 from rest_framework_simplejwt.views import (
     TokenBlacklistView,
     TokenObtainPairView,
@@ -47,15 +42,14 @@ from rest_framework_simplejwt.views import (
 from api.accounts.cookies import clear_auth_cookies, set_auth_cookies
 from api.accounts.throttling import SignInRateThrottle, TokenRefreshRateThrottle
 from api.accounts.tokens import (
-    RememberMeRefreshToken,
+    PasswordCheckedRefreshSerializer,
     remember_me_days,
     remembered_max_age,
+    session_token_for,
 )
 from api.models import User
 from api.sharing.gallery import gallery_indexable
 from api.views import (
-    access,
-    ai_restore,
     album_auto,
     album_collections,
     album_comments,
@@ -65,8 +59,7 @@ from api.views import (
     dataviz,
     date_rules,
     days,
-    db_backup,
-    disk_usage,
+    desktop_app,
     duplicates,
     email_config,
     error_reports,
@@ -74,23 +67,20 @@ from api.views import (
     gallery,
     geocode,
     health,
-    integrity,
     jobs,
     legacy_date_albums,
     library_folders,
-    library_health,
-    library_order,
     library_shares,
     media,
     memories,
+    own_computer,
     parallel_workers,
     password_reset,
     person_groups,
     person_sharing,
-    photo_cover,
     photo_dates,
+    photo_drive,
     photo_edits,
-    photo_files,
     photo_locations,
     photo_metadata,
     photo_moves,
@@ -98,12 +88,10 @@ from api.views import (
     photo_rights,
     photos,
     places_map,
-    playback,
     processing_status,
     public_albums,
     public_photos,
     rewind,
-    roam,
     scan_triggers,
     search,
     server_info,
@@ -116,14 +104,11 @@ from api.views import (
     sync,
     tags,
     timezone,
-    transcode_cache,
     updates,
     upgrade_tasks,
     upload,
     user,
     user_places,
-    idle_schedule,
-    vault,
     zip_downloads,
 )
 from librephotos.converters import (
@@ -132,6 +117,8 @@ from librephotos.converters import (
     UUID_LIKE_REGEX,
 )
 from nextcloud import views as nextcloud_views
+
+admin.autodiscover()
 
 
 class CustomTokenObtainPairSerializer(TokenObtainPairSerializer):
@@ -144,27 +131,6 @@ class CustomTokenObtainPairSerializer(TokenObtainPairSerializer):
         " Ignored when REMEMBER_ME_DAYS is 0.",
     )
 
-    @classmethod
-    def get_token(cls, user: AuthUser) -> Token:
-        return cls.with_user_claims(RefreshToken.for_user(user), user)
-
-    @staticmethod
-    def with_user_claims(token: RefreshToken, user: AuthUser) -> RefreshToken:
-        # The custom claims below are api.User fields; every caller passes one.
-        assert isinstance(user, User)
-        token["name"] = user.get_username()
-        token["is_admin"] = user.is_superuser
-        token["first_name"] = user.first_name
-        token["last_name"] = user.last_name
-        token["scan_directory"] = user.scan_directory
-        token["confidence"] = user.confidence
-        token["semantic_search_topk"] = user.semantic_search_topk
-        if site_config.NEXTCLOUD_ENABLED:
-            token["nextcloud_server_address"] = user.nextcloud_server_address
-            token["nextcloud_username"] = user.nextcloud_username
-
-        return token
-
     def validate(self, attrs: dict[str, Any]) -> dict[str, str]:
         # TokenObtainSerializer.validate checks the credentials and sets self.user
         # (or raises); the pair is built here, not in TokenObtainPairSerializer,
@@ -173,9 +139,9 @@ class CustomTokenObtainPairSerializer(TokenObtainPairSerializer):
         super(TokenObtainPairSerializer, self).validate(attrs)
         user = self.user
         assert user is not None
-        remember = attrs.get("remember_me") and remember_me_days() > 0
-        token_class = RememberMeRefreshToken if remember else RefreshToken
-        refresh = self.with_user_claims(token_class.for_user(user), user)
+        assert isinstance(user, User)
+        remember = bool(attrs.get("remember_me")) and remember_me_days() > 0
+        refresh = session_token_for(user, remember)
         return {"refresh": str(refresh), "access": str(refresh.access_token)}
 
 
@@ -197,7 +163,7 @@ class CustomTokenObtainPairView(TokenObtainPairView):
 
 
 class CustomTokenRefreshView(TokenRefreshView):
-    serializer_class = TokenRefreshSerializer
+    serializer_class = PasswordCheckedRefreshSerializer
     throttle_classes = (TokenRefreshRateThrottle,)
 
     def get_permissions(self) -> list[BasePermission]:
@@ -250,24 +216,14 @@ class FrontendView(TemplateView):
     """
 
     def get(self, request: HttpRequest, *args: Any, **kwargs: Any) -> HttpResponse:
-        # The frontend_build is at /code/frontend_build, but BASE_DIR is /code/librephotos
-        # So we need to go up one level from BASE_DIR
-        build_dir = os.path.normpath(
-            os.path.join(os.path.dirname(settings.BASE_DIR), "frontend_build")
-        )
-        # A real file in the build is served as itself (1.6.0.42): this route
-        # used to answer /sw.js and /icons/... with index.html, so the service
-        # worker arrived as text/html and could not register, and the home
-        # screen icon was the page's HTML instead of a picture.
-        served = _built_file(build_dir, request.path)
-        if served is not None:
-            return _served_file(served)
         try:
-            frontend_path = os.path.join(build_dir, "index.html")
+            # The frontend_build is at /code/frontend_build, but BASE_DIR is /code/librephotos
+            # So we need to go up one level from BASE_DIR
+            frontend_path = os.path.join(
+                os.path.dirname(settings.BASE_DIR), "frontend_build", "index.html"
+            )
             with open(frontend_path) as f:
-                response = HttpResponse(
-                    _door_meta(f.read(), request), content_type="text/html"
-                )
+                response = HttpResponse(f.read(), content_type="text/html")
         except FileNotFoundError:
             return HttpResponse(
                 "Frontend build not found. Please build the frontend first.", status=500
@@ -277,49 +233,6 @@ class FrontendView(TemplateView):
         if request.path in GALLERY_PAGES and not gallery_indexable():
             response["X-Robots-Tag"] = "noindex, nofollow"
         return response
-
-
-def _door_meta(html: str, request: HttpRequest) -> str:
-    port = getattr(settings, "PRIVATE_DOOR_PORT", None)
-    if not port:
-        return html
-    if str(port) == request.META.get("SERVER_PORT"):
-        tags = '<meta name="lumarcade-private-door" content="1">'
-        library_port = getattr(settings, "LIBRARY_PORT", None)
-        if library_port:
-            tags += f'<meta name="lumarcade-library-port" content="{library_port}">'
-    else:
-        tags = f'<meta name="lumarcade-private-port" content="{port}">'
-    return html.replace("</head>", tags + "</head>", 1)
-
-
-def _built_file(build_dir: str, path: str) -> str | None:
-    """The file in the frontend build that ``path`` names, or None.
-
-    A path that climbs out of the build dir, or names a directory rather than a
-    file, is not one: those fall through to index.html like any app route.
-    """
-    relative = path.lstrip("/")
-    if not relative:
-        return None
-    candidate = os.path.normpath(os.path.join(build_dir, relative))
-    if not candidate.startswith(build_dir + os.sep) or not os.path.isfile(candidate):
-        return None
-    return candidate
-
-
-def _served_file(path: str) -> HttpResponse:
-    """An asset from the build, with the type its extension says.
-
-    Streams nothing and caches nothing special: the hashed assets are handled by
-    staticfiles, and these few are small. The type matters: a JavaScript file
-    served as text/html is refused by the service worker registration.
-    """
-    content_type, _ = mimetypes.guess_type(path)
-    with open(path, "rb") as handle:
-        return HttpResponse(
-            handle.read(), content_type=content_type or "application/octet-stream"
-        )
 
 
 router = routers.DefaultRouter()
@@ -594,24 +507,6 @@ urlpatterns = [
         name="photos_reapply_date_rules",
     ),
     path(
-        "api/library-health/",
-        library_health.LibraryHealthView.as_view(),
-        name="library_health",
-    ),
-    path("api/photos/roam/", roam.PhotoRoamView.as_view(), name="photo_roam"),
-    path("api/access/", access.AccessView.as_view(), name="access"),
-    path("api/db-backup/", db_backup.DatabaseBackupView.as_view(), name="db_backup"),
-    path(
-        "api/db-backup/export/",
-        db_backup.DatabaseBackupExportView.as_view(),
-        name="db_backup_export",
-    ),
-    path(
-        "api/photos/rescan-metadata/",
-        scan_triggers.RescanLibraryMetadataView.as_view(),
-        name="photos_rescan_metadata",
-    ),
-    path(
         "api/photos/rescan/",
         scan_triggers.RescanPhotosView.as_view(),
         name="photos_rescan",
@@ -637,6 +532,12 @@ urlpatterns = [
     re_path(r"^api/email-config/test/?$", email_config.EmailTestView.as_view()),
     re_path(r"^api/email-config/?$", email_config.EmailConfigView.as_view()),
     re_path(r"^api/firsttimesetup/?$", user.IsFirstTimeSetupView.as_view()),
+    path("api/firsttimesetup/step/", user.SetupStepView.as_view()),
+    path("api/own-computer/", own_computer.OwnComputerView.as_view()),
+    path("api/own-computer/open/", own_computer.OpenWindowView.as_view()),
+    path("api/own-computer/enter/", own_computer.EnterView.as_view()),
+    path("api/own-computer/asking/", own_computer.AskingView.as_view()),
+    path("api/own-computer/devices/", own_computer.OtherDevicesView.as_view()),
     re_path(r"^api/dirtree/?$", user.RootPathTreeView.as_view()),
     path("api/dirtree/folders/", user.CreateFolderView.as_view()),
     re_path(r"^api/labelfaces/?$", faces.SetFacePersonLabel.as_view()),
@@ -648,12 +549,9 @@ urlpatterns = [
     re_path(r"^api/photosedit/delete/?$", photos.DeletePhotos.as_view()),
     path("api/photosedit/empty-trash/", scan_triggers.EmptyTrashView.as_view()),
     re_path(r"^api/photosedit/setdeleted/?$", photos.SetPhotosDeleted.as_view()),
-    # Moved out of the library: the file stays, the lists hide it (2026-12-02).
-    path("api/library/out-of-library/", photos.SetPhotosOutOfLibrary.as_view()),
-    path("api/library/out-of-library/list/", photos.OutOfLibraryListView.as_view()),
-    path("api/library/maintenance/", photos.MaintenanceView.as_view()),
     re_path(r"^api/photosedit/favorite/?$", photos.SetPhotosFavorite.as_view()),
     re_path(r"^api/photosedit/rating/?$", photos.SetPhotosRating.as_view()),
+    path("api/photosedit/restore-ratings/", photos.RestorePhotoRatings.as_view()),
     re_path(r"^api/photosedit/hide/?$", photos.SetPhotosHidden.as_view()),
     path("api/photosedit/archive/", photos.SetPhotosArchived.as_view()),
     re_path(r"^api/photosedit/makepublic/?$", photos.SetPhotosPublic.as_view()),
@@ -795,6 +693,10 @@ urlpatterns = [
         processing_status.ProcessingStatusView.as_view(),
     ),
     path(
+        "api/library/preparation/",
+        processing_status.LibraryPreparationView.as_view(),
+    ),
+    path(
         "api/library/processing-status/run/",
         processing_status.RunProcessingStageView.as_view(),
     ),
@@ -802,59 +704,15 @@ urlpatterns = [
         "api/library/processing-status/retry-unmatched-faces/",
         processing_status.RetryUnmatchedFacesView.as_view(),
     ),
-    path("api/library/disk-usage/", disk_usage.LibraryDiskUsageView.as_view()),
     path("api/deduplicate-faces/", scan_triggers.DeduplicateFacesView.as_view()),
-    # The library in one flat order (1.6.0.25): the timeline's photos by size,
-    # length or time, which the date-grouped lists cannot give.
-    path("api/library/ordered/", library_order.LibraryOrderView.as_view()),
-    # Your place in a video, shared by every device (1.6.0.33).
-    path(
-        "api/photos/<uuid:photo_id>/playback/",
-        playback.PhotoPlaybackView.as_view(),
-    ),
-    path(
-        "api/photos/<uuid:photo_id>/cover/",
-        photo_cover.PhotoCoverView.as_view(),
-    ),
-    # The disk copy of converted videos (1.6.0.39): what it holds, and emptying it.
-    # What is missing from a library, for the Organizing page (1.6.0.41).
-    # The photo file, in the desktop file manager or player (1.6.0.51).
-    path("api/photos/<uuid:photo_id>/reveal/", photo_files.PhotoRevealView.as_view()),
-    path(
-        "api/photos/<uuid:photo_id>/open/",
-        photo_files.PhotoOpenExternallyView.as_view(),
-    ),
-    path("api/integrity/", integrity.IntegrityReportView.as_view()),
-    path(
-        "api/video/transcode-cache/",
-        transcode_cache.TranscodeCacheView.as_view(),
-    ),
-    # The private space: outside the library, gated by its own passphrase.
-    path("api/admin/idle-schedule/", idle_schedule.IdleScheduleView.as_view()),
-    path("api/ai-restore/config/", ai_restore.AIRestoreConfigView.as_view()),
-    path("api/ai-restore/test/", ai_restore.AIRestoreTestView.as_view()),
-    path("api/ai-restore/start/", ai_restore.AIRestoreStartView.as_view()),
-    path(
-        "api/ai-restore/jobs/<str:job_id>/", ai_restore.AIRestoreJobStatusView.as_view()
-    ),
-    path("api/vault/status/", vault.VaultStatusView.as_view()),
-    path("api/vault/passphrase/", vault.VaultPassphraseView.as_view()),
-    path("api/vault/unlock/", vault.VaultUnlockView.as_view()),
-    path("api/vault/lock/", vault.VaultLockView.as_view()),
-    path("api/vault/albums/", vault.VaultAlbumView.as_view()),
-    path("api/vault/roam/", vault.VaultRoamView.as_view()),
-    path("api/vault/import/", vault.VaultImportView.as_view()),
-    path("api/vault/albums/<int:album_id>/", vault.VaultAlbumDeleteView.as_view()),
-    path("api/vault/albums/<int:album_id>/items/", vault.VaultAlbumItemsView.as_view()),
-    path("api/vault/items/", vault.VaultItemsView.as_view()),
-    path("api/vault/items/trash/", vault.VaultItemsTrashView.as_view()),
-    path("api/vault/items/move-out/", vault.VaultItemsMoveOutView.as_view()),
-    path("api/vault/items/purge/", vault.VaultItemsPurgeView.as_view()),
-    path("api/vault/items/<int:item_id>/", vault.VaultItemDeleteView.as_view()),
-    path("api/vault/items/<int:item_id>/file/", vault.VaultItemFileView.as_view()),
-    path("api/vault/items/<int:item_id>/thumb/", vault.VaultItemThumbView.as_view()),
     path("api/check-file-contents/", scan_triggers.CheckFileContentsView.as_view()),
     path("api/parallel-workers/", parallel_workers.ParallelWorkersView.as_view()),
+    path("api/desktop-app/", desktop_app.DesktopAppView.as_view()),
+    path("api/desktop-app/quit/", desktop_app.QuitDesktopAppView.as_view()),
+    path(
+        "api/desktop-app/start-with-computer/",
+        desktop_app.StartWithComputerView.as_view(),
+    ),
     path("api/updates/", updates.UpdateStatusView.as_view()),
     path("api/updates/skip/", updates.SkipReleaseView.as_view()),
     path("api/updates/snooze/", updates.SnoozeUpdateNoticeView.as_view()),
@@ -894,11 +752,6 @@ urlpatterns = [
     re_path(r"^api/stacks/?$", stacks.PhotoStackListView.as_view()),
     # Duplicates - Storage cleanup (exact copies, visual duplicates)
     re_path(r"^api/duplicates/detect/?$", duplicates.DetectDuplicatesView.as_view()),
-    path("api/duplicates/preview/", duplicates.DuplicatePreviewView.as_view()),
-    path(
-        "api/duplicates/auto-resolve/",
-        duplicates.DuplicateAutoResolveView.as_view(),
-    ),
     re_path(r"^api/duplicates/stats/?$", duplicates.DuplicateStatsView.as_view()),
     re_path(
         rf"^api/duplicates/(?P<duplicate_id>{UUID_LIKE_REGEX})/resolve/?$",
@@ -928,6 +781,10 @@ urlpatterns = [
     ),
     # A photo's non-destructive edit (apps/docs/docs/development/photo-editing.md)
     path("api/photos/<uuid:photo_id>/edit/", photo_edits.PhotoEditView.as_view()),
+    path(
+        "api/photos/<uuid:photo_id>/show-in-folder/",
+        desktop_app.ShowInFolderView.as_view(),
+    ),
     path(
         "api/photos/<uuid:photo_id>/edit/source/",
         photo_edits.PhotoEditSourceView.as_view(),
@@ -973,12 +830,14 @@ urlpatterns = [
     re_path(r"^api/predefinedrules/?$", user.PredefinedRulesView.as_view()),
     re_path(r"^api/defaultburstrules/?$", user.DefaultBurstRulesView.as_view()),
     re_path(r"^api/predefinedburstrules/?$", user.PredefinedBurstRulesView.as_view()),
+    path("api/user-setting-defaults/", user.UserSettingDefaultsView.as_view()),
     path("api/datetime-rules/options/", date_rules.DateRuleOptionsView.as_view()),
     path("api/datetime-rules/check/", date_rules.DateRuleCheckView.as_view()),
     path("api/datetime-rules/test/", date_rules.DateRulesTestView.as_view()),
     re_path(r"^api/stats/?$", dataviz.StatsView.as_view()),
     path("api/camera-stats/", dataviz.CameraStatsView.as_view()),
     re_path(r"^api/storagestats/?$", server_info.StorageStatsView.as_view()),
+    path("api/photo-drive/", photo_drive.PhotoDriveView.as_view()),
     re_path(r"^api/imagetag/?$", server_info.ImageTagView.as_view()),
     re_path(r"^api/serverstats/?$", dataviz.ServerStatsView.as_view()),
     re_path(r"^api/serverlogs/view/?$", dataviz.ServerLogsViewerView.as_view()),
@@ -1100,13 +959,15 @@ if getattr(settings, "SERVE_FRONTEND", False):
     # Serve frontend assets and manifest directly
     from django.views.static import serve as static_serve
 
+    from librephotos.frontend_assets import serve_frontend_asset
+
     frontend_build_path = os.path.join(
         os.path.dirname(settings.BASE_DIR), "frontend_build"
     )
     urlpatterns += [
         re_path(
             r"^assets/(?P<path>.*)$",
-            static_serve,
+            serve_frontend_asset,
             {"document_root": os.path.join(frontend_build_path, "assets")},
         ),
         re_path(
@@ -1114,8 +975,18 @@ if getattr(settings, "SERVE_FRONTEND", False):
             static_serve,
             {"document_root": frontend_build_path},
         ),
+        path(
+            "closed-page.js",
+            serve_frontend_asset,
+            {"path": "closed-page.js", "document_root": frontend_build_path},
+        ),
         re_path(
             r"^(?P<path>favicon\.ico)$",
+            static_serve,
+            {"document_root": frontend_build_path},
+        ),
+        re_path(
+            r"^(?P<path>icons/icon-\d+x\d+\.png)$",
             static_serve,
             {"document_root": frontend_build_path},
         ),

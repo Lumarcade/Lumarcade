@@ -40,8 +40,10 @@
 import { sql } from "drizzle-orm";
 import {
   EMPTY_QUEUE_SUMMARY,
+  heldUploadCount,
   PROCESSING_ON_SERVER,
   queueSummary,
+  refusedUploadCount,
   type AppDatabase,
   type BackupConfig,
   type QueueSummary,
@@ -89,6 +91,8 @@ export type BackupBlocker =
   | { kind: "wifi_required" }
   | { kind: "charging_required" }
   | { kind: "failed"; count: number }
+  | { kind: "album_unknown"; count: number }
+  | { kind: "too_large"; count: number }
   /** A job the queue has stopped retrying — the only blocker that names itself. */
   | { kind: "job_failed"; count: number; message: string };
 
@@ -214,7 +218,8 @@ export async function backupState(db: AppDatabase, opts: BackupStateOptions): Pr
   const hasWork =
     counts.awaitingHash > 0 || queue.pending > 0 || inFlight > 0 || jobsActive(opts.jobs, "upload_asset");
 
-  const blocker = resolveBlocker(opts, counts, queue, hasWork);
+  const stuck = { held: await heldUploadCount(db), refused: await refusedUploadCount(db) };
+  const blocker = resolveBlocker(opts, counts, queue, hasWork, stuck);
 
   return { stage: resolveStage(counts, queue, scan, inFlight, scanning), blocker, counts, queue, scan };
 }
@@ -229,7 +234,8 @@ function resolveBlocker(
   opts: BackupStateOptions,
   counts: BackupCounts,
   queue: QueueSummary,
-  hasWork: boolean
+  hasWork: boolean,
+  stuck: { held: number; refused: number }
 ): BackupBlocker | null {
   // Ordered by how fundamental the obstacle is: no photos → no permission to
   // read them → the master switch → nothing chosen → the device gate → errors.
@@ -251,7 +257,9 @@ function resolveBlocker(
       message: `${dead[0].kind}: ${dead[0].lastError ?? "unknown error"}`,
     };
   }
+  if (stuck.refused > 0) return { kind: "too_large", count: stuck.refused };
   if (queue.failed > 0) return { kind: "failed", count: queue.failed };
+  if (stuck.held > 0) return { kind: "album_unknown", count: stuck.held };
   return null;
 }
 

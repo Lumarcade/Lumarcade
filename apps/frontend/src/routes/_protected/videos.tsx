@@ -1,4 +1,5 @@
 import { Photoset } from "@librephotos/api-client";
+import type { BulkPhotoQuery } from "@librephotos/api-client";
 import { IconVideo as Video } from "@tabler/icons-react";
 import { createFileRoute } from "@tanstack/react-router";
 import React, { useMemo, useState } from "react";
@@ -17,6 +18,9 @@ import { useGroupedPhotos } from "../../components/photolist/useGroupedPhotos";
 import { usePhotoSort } from "../../components/photolist/usePhotoSort";
 import { useScanEmptyStateAction } from "../../components/photolist/useScanEmptyStateAction";
 import { STORAGE_KEYS } from "../../util/storage";
+
+const VIDEOS_BY_DAY: BulkPhotoQuery = { video: true };
+const VIDEOS_BY_SIZE: BulkPhotoQuery = { ...VIDEOS_BY_DAY, show_all_stack_photos: true };
 
 export const Route = createFileRoute("/_protected/videos")({
   component: OnlyVideos,
@@ -56,7 +60,7 @@ function OnlyVideos() {
     { skip: sizeSort }
   );
 
-  const emptyAction = useScanEmptyStateAction(t("emptystate.videos.description"));
+  const emptyAction = useScanEmptyStateAction(t("emptystate.videos.description"), flat.length === 0, "videos");
   const emptyStateConfig: EmptyStateConfig = useMemo(
     () => ({
       icon: <Video size={40} />,
@@ -76,7 +80,7 @@ function OnlyVideos() {
       selectable
       emptyStateConfig={emptyStateConfig}
       error={listFailure}
-      photosetQuery={{ video: true }}
+      photosetQuery={sizeSort ? VIDEOS_BY_SIZE : VIDEOS_BY_DAY}
       sort={sort}
       sortTotal={sizeSort ? sizeQuery.data?.count : undefined}
       headerActions={

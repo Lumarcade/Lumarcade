@@ -61,6 +61,14 @@ def check_migrations() -> None:
     expect(not plan, "every migration of this code is applied")
 
 
+def check_schema() -> None:
+    from django.db import connection
+    from schema_drift import schema_drift
+
+    drift = schema_drift(connection)
+    expect(not drift, f"the database has what the models say {drift or ''}".rstrip())
+
+
 def check_rows(manifest: data.Manifest) -> None:
     from api.models import Cluster, Face, Photo
 
@@ -80,6 +88,9 @@ def check_rows(manifest: data.Manifest) -> None:
         Face.objects.filter(cluster=unknown.get()).count() == 2,
         "the merged unknown cluster kept both faces",
     )
+    linked = Photo.objects.get(pk=manifest["linked_photo"])
+    expect(linked.files.count() == 1, "0273 left one link to the photo's file")
+    expect(linked.shared_to.count() == 1, "0273 left one share of the photo")
     finished, cancelled = (_job(job_id) for job_id in manifest["repaired_jobs"])
     expect(finished.started_at is not None, "0230 gave the finished job a start")
     expect(not cancelled.failed, "0230 turned the cancelled job's failure off")
@@ -103,11 +114,19 @@ def check_secrets() -> None:
     )
     with connection.cursor() as cursor:
         cursor.execute("SELECT secret FROM api_emailconfig WHERE id = 1")
-        row = cursor.fetchone()
-    expect(
-        row is not None and is_legacy_token(stored_bytes(row[0])),
-        "the stored email secret is still in django-cryptography's format",
-    )
+        email_row = cursor.fetchone()
+        cursor.execute(
+            "SELECT nextcloud_app_password FROM api_user WHERE id = %s", [owner.pk]
+        )
+        owner_row = cursor.fetchone()
+    for row, what in (
+        (email_row, "email secret"),
+        (owner_row, "Nextcloud app password"),
+    ):
+        expect(
+            row is not None and not is_legacy_token(stored_bytes(row[0])),
+            f"0277 stored the {what} as a Fernet token",
+        )
     config.secret = data.EMAIL_SECRET[::-1]
     config.save()
     expect(
@@ -197,6 +216,7 @@ def check_migrated(data_dir: Path) -> None:
 
     expect(connection.vendor == manifest["vendor"], f"{connection.vendor} database")
     check_migrations()
+    check_schema()
     check_rows(manifest)
     check_secrets()
     check_schedules(manifest)
@@ -417,7 +437,7 @@ def main() -> int:
     parser.add_argument("phase", choices=["migrated", "workers"])
     parser.add_argument("data_dir", type=Path)
     options = parser.parse_args()
-    sys.path.insert(0, str(BACKEND))
+    sys.path[:0] = [str(BACKEND), str(BACKEND / "scripts")]
     django.setup()
     if options.phase == "migrated":
         check_migrated(options.data_dir)

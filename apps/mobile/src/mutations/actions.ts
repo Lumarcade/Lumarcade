@@ -1,7 +1,13 @@
-import { sql, type SQL } from "drizzle-orm";
-import { getMetaNumber, META_FAVORITE_MIN_RATING, type AppDatabase } from "@librephotos/local-db";
-import { isRecord, parseJson } from "@/lib/guards";
+import { SQL, sql } from "drizzle-orm";
+import {
+  capturePhotoEditBaseSql,
+  getMetaNumber,
+  META_FAVORITE_MIN_RATING,
+  setCachedCaptionSql,
+  type AppDatabase,
+} from "@librephotos/local-db";
 import { enqueueOutboxSql } from "./outbox";
+import { chunked, pairedChunks } from "./chunks";
 
 /** LibrePhotos default when the server threshold hasn't been synced yet. */
 export const DEFAULT_FAVORITE_MIN_RATING = 4;
@@ -12,18 +18,24 @@ async function favoriteMinRating(db: AppDatabase): Promise<number> {
   return (await getMetaNumber(db, META_FAVORITE_MIN_RATING)) ?? DEFAULT_FAVORITE_MIN_RATING;
 }
 
-function inList(values: string[]): SQL {
-  // Build a safe parameterized `(?, ?, …)` list.
-  return sql.join(
-    values.map((v) => sql`${v}`),
-    sql`, `
-  );
+function jsonSet(values: readonly string[]): SQL {
+  return sql`SELECT value FROM json_each(${JSON.stringify(values)})`;
 }
 
-async function mutate(db: AppDatabase, writes: SQL[], outbox: SQL): Promise<number> {
-  const [row] = await db.batch([db.get<{ id: number } | undefined>(outbox), ...writes.map((w) => db.run(w))]);
-  if (!row) throw new Error("outbox insert returned no id");
-  return row.id;
+async function mutate(db: AppDatabase, writes: SQL[], outbox: SQL | readonly SQL[]): Promise<number> {
+  const rows: readonly SQL[] = outbox instanceof SQL ? [outbox] : outbox;
+  const inserts = rows.map((row) => db.get<{ id: number } | undefined>(row));
+  const [first, ...rest] = inserts;
+  if (first === undefined) throw new Error("no outbox row to insert");
+  const results = await db.batch([first, ...rest, ...writes.map((w) => db.run(w))]);
+  const ids = results.slice(0, inserts.length).map((result) => (isIdRow(result) ? result.id : null));
+  const last = ids.at(-1);
+  if (last == null || ids.includes(null)) throw new Error("outbox insert returned no id");
+  return last;
+}
+
+function isIdRow(value: unknown): value is { id: number } {
+  return typeof value === "object" && value !== null && "id" in value && typeof value.id === "number";
 }
 
 /* ---- photo flag mutations ---------------------------------------------- */
@@ -38,10 +50,11 @@ export async function favoritePhotos(
   const outboxId = await mutate(
     db,
     [
+      capturePhotoEditBaseSql(args.imageHashes),
       sql`UPDATE remote_photo SET is_favorite = ${args.favorite ? 1 : 0}, rating = ${rating}
-          WHERE image_hash IN (${inList(args.imageHashes)})`,
+          WHERE image_hash IN (${jsonSet(args.imageHashes)})`,
     ],
-    enqueueOutboxSql("favorite", { imageHashes: args.imageHashes, favorite: args.favorite }, now)
+    chunked(args.imageHashes).map((imageHashes) => enqueueOutboxSql("favorite", { imageHashes, favorite: args.favorite }, now))
   );
   return { outboxId };
 }
@@ -53,8 +66,11 @@ export async function hidePhotos(
 ): Promise<MutationResult> {
   const outboxId = await mutate(
     db,
-    [sql`UPDATE remote_photo SET hidden = ${args.hidden ? 1 : 0} WHERE image_hash IN (${inList(args.imageHashes)})`],
-    enqueueOutboxSql("hide", { imageHashes: args.imageHashes, hidden: args.hidden }, now)
+    [
+      capturePhotoEditBaseSql(args.imageHashes),
+      sql`UPDATE remote_photo SET hidden = ${args.hidden ? 1 : 0} WHERE image_hash IN (${jsonSet(args.imageHashes)})`,
+    ],
+    chunked(args.imageHashes).map((imageHashes) => enqueueOutboxSql("hide", { imageHashes, hidden: args.hidden }, now))
   );
   return { outboxId };
 }
@@ -67,10 +83,11 @@ export async function trashPhotos(
   const outboxId = await mutate(
     db,
     [
+      capturePhotoEditBaseSql(args.imageHashes),
       sql`UPDATE remote_photo SET in_trashcan = ${args.deleted ? 1 : 0}
-          WHERE image_hash IN (${inList(args.imageHashes)})`,
+          WHERE image_hash IN (${jsonSet(args.imageHashes)})`,
     ],
-    enqueueOutboxSql("trash", { imageHashes: args.imageHashes, deleted: args.deleted }, now)
+    chunked(args.imageHashes).map((imageHashes) => enqueueOutboxSql("trash", { imageHashes, deleted: args.deleted }, now))
   );
   return { outboxId };
 }
@@ -84,10 +101,11 @@ export async function archivePhotos(
   const outboxId = await mutate(
     db,
     [
+      capturePhotoEditBaseSql(args.imageHashes),
       sql`UPDATE remote_photo SET archived = ${args.archived ? 1 : 0}
-          WHERE image_hash IN (${inList(args.imageHashes)})`,
+          WHERE image_hash IN (${jsonSet(args.imageHashes)})`,
     ],
-    enqueueOutboxSql("archive", { imageHashes: args.imageHashes, archived: args.archived }, now)
+    chunked(args.imageHashes).map((imageHashes) => enqueueOutboxSql("archive", { imageHashes, archived: args.archived }, now))
   );
   return { outboxId };
 }
@@ -102,6 +120,7 @@ export async function ratePhoto(
   const outboxId = await mutate(
     db,
     [
+      capturePhotoEditBaseSql([args.imageHash]),
       sql`UPDATE remote_photo SET rating = ${args.rating}, is_favorite = ${isFavorite}
           WHERE image_hash = ${args.imageHash}`,
     ],
@@ -110,37 +129,14 @@ export async function ratePhoto(
   return { outboxId };
 }
 
-async function patchedDetail(
-  db: AppDatabase,
-  imageHash: string,
-  caption: string
-): Promise<{ photoId: string; payload: string } | null> {
-  const row = await db.get<{ photo_id: string; payload: string } | undefined>(
-    sql`SELECT d.photo_id AS photo_id, d.payload AS payload
-        FROM remote_photo rp JOIN remote_photo_detail d ON d.photo_id = rp.id
-        WHERE rp.image_hash = ${imageHash} LIMIT 1`
-  );
-  if (!row) return null;
-  try {
-    const parsed = parseJson(row.payload);
-    if (!isRecord(parsed)) return null;
-    const captions = isRecord(parsed.captions_json) ? parsed.captions_json : {};
-    const patched = { ...parsed, captions_json: { ...captions, user_caption: caption } };
-    return { photoId: row.photo_id, payload: JSON.stringify(patched) };
-  } catch {
-    return null;
-  }
-}
-
 export async function captionPhoto(
   db: AppDatabase,
   args: { imageHash: string; caption: string },
   now = Date.now()
 ): Promise<MutationResult> {
-  const patch = await patchedDetail(db, args.imageHash, args.caption);
   const outboxId = await mutate(
     db,
-    patch ? [sql`UPDATE remote_photo_detail SET payload = ${patch.payload} WHERE photo_id = ${patch.photoId}`] : [],
+    [setCachedCaptionSql(args.imageHash, args.caption, now)],
     enqueueOutboxSql("caption", { imageHash: args.imageHash, caption: args.caption }, now)
   );
   return { outboxId };
@@ -162,15 +158,14 @@ export async function addPhotosToAlbum(
   const outboxId = await mutate(
     db,
     [
-      ...args.photoIds.map(
-        (photoId, i) =>
-          sql`INSERT INTO user_album_photo (album_id, photo_id, ordering)
-              VALUES (${args.albumId}, ${photoId}, ${now + i})
-              ON CONFLICT(album_id, photo_id) DO NOTHING`
-      ),
+      sql`INSERT INTO user_album_photo (album_id, photo_id, ordering)
+          SELECT ${args.albumId}, value, ${now} + key FROM json_each(${JSON.stringify(args.photoIds)}) WHERE true
+          ON CONFLICT(album_id, photo_id) DO NOTHING`,
       recountAlbumSql(args.albumId),
     ],
-    enqueueOutboxSql("album_add", args, now)
+    pairedChunks(args.photoIds, args.imageHashes).map((part) =>
+      enqueueOutboxSql("album_add", { albumId: args.albumId, title: args.title, ...part }, now)
+    )
   );
   return { outboxId };
 }
@@ -184,10 +179,12 @@ export async function removePhotosFromAlbum(
     db,
     [
       sql`DELETE FROM user_album_photo
-          WHERE album_id = ${args.albumId} AND photo_id IN (${inList(args.photoIds)})`,
+          WHERE album_id = ${args.albumId} AND photo_id IN (${jsonSet(args.photoIds)})`,
       recountAlbumSql(args.albumId),
     ],
-    enqueueOutboxSql("album_remove", args, now)
+    pairedChunks(args.photoIds, args.imageHashes).map((part) =>
+      enqueueOutboxSql("album_remove", { albumId: args.albumId, title: args.title, ...part }, now)
+    )
   );
   return { outboxId };
 }
@@ -217,18 +214,24 @@ export async function createAlbum(
         [
           sql`INSERT INTO user_album (id, title, owner_id, shared, favorited, cover_hash, photo_count, created_on, last_modified)
               VALUES (${tempId}, ${args.title}, ${args.ownerId ?? null}, 0, 0, NULL, ${args.photoIds.length}, ${now}, ${now})`,
-          ...args.photoIds.map(
-            (photoId, i) =>
-              sql`INSERT INTO user_album_photo (album_id, photo_id, ordering) VALUES (${tempId}, ${photoId}, ${i})`
-          ),
+          sql`INSERT INTO user_album_photo (album_id, photo_id, ordering)
+              SELECT ${tempId}, value, key FROM json_each(${JSON.stringify(args.photoIds)})`,
         ],
-        enqueueOutboxSql("album_create", { tempId, title: args.title, photoIds: args.photoIds }, now)
+        createAlbumRows(tempId, args.title, args.photoIds, now)
       );
       return { outboxId, tempId };
     } catch (error) {
       if (attempt >= 1) throw error;
     }
   }
+}
+
+function createAlbumRows(tempId: number, title: string, photoIds: readonly string[], now: number): SQL[] {
+  const [first = [], ...rest] = chunked(photoIds);
+  return [
+    enqueueOutboxSql("album_create", { tempId, title, photoIds: first }, now),
+    ...rest.map((part) => enqueueOutboxSql("album_add", { albumId: tempId, title, photoIds: part, imageHashes: [] }, now)),
+  ];
 }
 
 export async function renameAlbum(

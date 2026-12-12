@@ -10,12 +10,15 @@ import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { defined } from "../../util/defined.test-utils";
+import { STORAGE_KEYS } from "../../util/storage";
 import { ContentViewer } from "./ContentViewer";
 import { escapeTargetsDialog } from "./escapeTarget";
 import type { LightboxControlsProps } from "./lightbox.types";
 import { useLightboxCommands, type LightboxCommands } from "./lightboxCommands";
 import type { MediaDisplayProps } from "./MediaDisplay";
+import { photoTurns } from "./photoTurns";
 import { createUnsavedDrafts, UnsavedDraftsContext, type UnsavedDrafts } from "./unsavedDrafts";
+import { DEFAULT_WALL_DISPLAY_SETTINGS } from "./wallDisplay";
 
 /** What the stubbed details query answers: a test sets only the fields it is about. */
 type DetailsStub = { data: Partial<Photo> | undefined; isLoading: boolean };
@@ -84,9 +87,10 @@ vi.mock("../../api_client/faces", () => ({ useAddFaceMutation: () => ({ mutate: 
 vi.mock("../../api_client/photos/hooks", () => ({ useFetchPhotoDetailsQuery: () => stubs.details }));
 vi.mock("../../api_client/photos/hooks/useRotatePhotosMutation", () => ({
   useRotatePhotosMutation: () => ({
-    mutate: (request: { image_hash: string; clockwiseDegrees: number }) => stubs.rotate.push(request),
+    mutateAsync: async (request: { image_hash: string; clockwiseDegrees: number }) => stubs.rotate.push(request),
   }),
 }));
+vi.mock("../../api_client/photos/turnedPhoto", () => import("./turnedPhoto.test-utils"));
 vi.mock("../../api_client/user/hooks", () => ({ useCurrentUserSelfDetailsQuery: () => ({ data: undefined }) }));
 vi.mock("../../hooks/useCopyPhotoToClipboard", () => ({
   useCopyPhotoToClipboard: () => ({ supported: false, isCopying: false, copy: () => {} }),
@@ -114,7 +118,10 @@ afterEach(async () => {
   stubs.controls.length = 0;
   stubs.commands.length = 0;
   stubs.rotate.length = 0;
+  photoTurns.imageLoaded("hb");
+  photoTurns.snapped("hb");
   stubs.details = { data: undefined, isLoading: false };
+  localStorage.removeItem(STORAGE_KEYS.lightboxWallDisplay);
 });
 
 async function renderViewer(
@@ -246,6 +253,37 @@ describe("ContentViewer backdrop", () => {
 
     expect(overlay.style.getPropertyValue("--overlay-bg")).toBe(OPAQUE_BLACK);
     expect(overlay.style.getPropertyValue("--overlay-filter")).toBe("");
+  });
+});
+
+describe("ContentViewer slideshow QR overlay", () => {
+  const qrCode = () => document.querySelector('svg[role="img"]');
+  const withQrCode = () =>
+    localStorage.setItem(
+      STORAGE_KEYS.lightboxWallDisplay,
+      JSON.stringify({ ...DEFAULT_WALL_DISPLAY_SETTINGS, showQrCode: true })
+    );
+
+  it("stays hidden by default", async () => {
+    await renderViewer({ startSlideshow: true });
+
+    expect(qrCode()).toBeNull();
+  });
+
+  it("shows while the slideshow plays when the wall display setting enables it", async () => {
+    withQrCode();
+
+    await renderViewer({ startSlideshow: true });
+
+    expect(qrCode()).not.toBeNull();
+  });
+
+  it("stays hidden outside the slideshow", async () => {
+    withQrCode();
+
+    await renderViewer();
+
+    expect(qrCode()).toBeNull();
   });
 });
 
@@ -633,6 +671,7 @@ describe("ContentViewer slideshow", () => {
   async function slideshow(drafts?: UnsavedDrafts) {
     vi.useFakeTimers();
     const viewer = await renderViewer({ startSlideshow: true }, drafts);
+    await act(async () => defined(defined(stubs.media.at(-1)).onSettled)());
     const wait = (ms: number) => act(async () => vi.advanceTimersByTime(ms));
     return { ...viewer, wait };
   }
@@ -680,5 +719,29 @@ describe("ContentViewer slideshow", () => {
     await act(async () => vi.advanceTimersByTime(5000));
 
     expect(onMoveNextRequest).toHaveBeenCalledOnce();
+  });
+});
+
+describe("ContentViewer slot for the page", () => {
+  const REGION = { top: 10, bottom: 40, left: 20, right: 50 };
+
+  it("shows the page's footer under the photo", async () => {
+    await renderViewer({ footer: <div data-testid="page-footer">answers</div> });
+
+    expect(document.querySelector("[data-testid=page-footer]")?.textContent).toBe("answers");
+  });
+
+  it("boxes the page's region on a photo", async () => {
+    stubs.details = { data: { image_hash: "hb" }, isLoading: false };
+    await renderViewer({ region: REGION });
+
+    expect(defined(stubs.media.at(-1)).faceLocation).toEqual(REGION);
+  });
+
+  it("draws no box on a video, whose frames do not match the photo", async () => {
+    stubs.details = { data: { image_hash: "hb", video: true }, isLoading: false };
+    await renderViewer({ type: "video", region: REGION });
+
+    expect(defined(stubs.media.at(-1)).faceLocation).toBeNull();
   });
 });

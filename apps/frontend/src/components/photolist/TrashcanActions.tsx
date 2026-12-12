@@ -1,13 +1,15 @@
+import type { TrashSnapshot } from "@librephotos/api-client";
 import { ActionIcon, Group } from "@mantine/core";
 import { useDisclosure } from "@mantine/hooks";
 import { IconArrowBackUp as ArrowBackUp, IconBoxOff as BoxOff, IconTrash as Trash } from "@tabler/icons-react";
 import { useLocation } from "@tanstack/react-router";
-import React from "react";
+import React, { useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   useMarkPhotosDeletedMutation,
   usePurgeDeletedPhotosMutation,
   useSetOutOfLibraryMutation,
+  type TrashNow,
 } from "../../api_client/photos/hooks";
 import { DisabledReason } from "../common/DisabledReason";
 import { ConfirmModal } from "../modals/ConfirmModal";
@@ -16,25 +18,45 @@ import type { Selected } from "./photoListSelection";
 
 type Props = {
   selected: Selected;
+  snapshot?: TrashSnapshot | null;
   /** The action is done: select mode ends. */
   onDone: () => void;
 };
 
-export function TrashcanActions({ selected, onDone }: Readonly<Props>) {
+export function TrashcanActions({ selected, snapshot = null, onDone }: Readonly<Props>) {
   const [deleteDialogOpen, { open: openDeleteDialog, close: closeDeleteDialog }] = useDisclosure(false);
   const { t } = useTranslation();
   const location = useLocation();
   const markPhotosDeleted = useMarkPhotosDeletedMutation();
-  const purgeDeletedPhotos = usePurgeDeletedPhotosMutation();
   const setOutOfLibrary = useSetOutOfLibraryMutation();
+  const [trashNow, setTrashNow] = useState<TrashNow | null>(null);
+  const purgeDeletedPhotos = usePurgeDeletedPhotosMutation({ onSelectionChanged: setTrashNow });
+  const count = selectedCount(selected);
+  const confirmCount = trashNow?.count ?? count;
+  const bound = trashNow ? trashNow.snapshot : snapshot;
 
   const handlePermanentDelete = () => {
-    purgeDeletedPhotos.mutate(toPhotoSelection(selected), {
-      onSuccess: () => {
-        onDone();
-        closeDeleteDialog();
+    purgeDeletedPhotos.mutate(
+      {
+        selection: toPhotoSelection(selected),
+        bound:
+          selected.kind === "all"
+            ? { expectedCount: confirmCount, trashedBefore: bound?.at, expectedDigest: bound?.digest ?? undefined }
+            : undefined,
       },
-    });
+      {
+        onSuccess: () => {
+          setTrashNow(null);
+          onDone();
+          closeDeleteDialog();
+        },
+      }
+    );
+  };
+
+  const closePermanentDelete = () => {
+    setTrashNow(null);
+    closeDeleteDialog();
   };
 
   const restore = () => {
@@ -46,7 +68,6 @@ export function TrashcanActions({ selected, onDone }: Readonly<Props>) {
     setOutOfLibrary.mutate({ ...toPhotoSelection(selected), out: true }, { onSuccess: onDone });
   };
 
-  const count = selectedCount(selected);
   // Shared by each Tooltip and the aria-label of its icon-only button.
   const restoreLabel = count === 1 ? t("trash.restorePhoto") : t("trash.restorePhotos", { count });
   const noSelection = !hasSelection(selected) && t("selectionactions.selectphotosfirst");
@@ -86,12 +107,18 @@ export function TrashcanActions({ selected, onDone }: Readonly<Props>) {
 
       <ConfirmModal
         opened={deleteDialogOpen}
-        onClose={closeDeleteDialog}
+        onClose={closePermanentDelete}
         onConfirm={handlePermanentDelete}
         loading={purgeDeletedPhotos.isPending}
-        title={t("trash.deleteConfirmTitle", { count })}
-        message={t("trash.permanentDeleteWarning")}
-        confirmLabel={deleteLabel}
+        title={t("trash.deleteConfirmTitle", { count: confirmCount })}
+        message={
+          trashNow === null ? t("trash.permanentDeleteWarning") : t("trash.selectionChanged", { count: trashNow.count })
+        }
+        confirmLabel={
+          confirmCount === 1
+            ? t("trash.deletePermanently")
+            : t("trash.deletePhotosPermanently", { count: confirmCount })
+        }
         irreversible
       />
     </Group>

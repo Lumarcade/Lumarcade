@@ -1,4 +1,4 @@
-import type { BulkPhotoQuery, PigPhoto } from "@librephotos/api-client";
+import type { BulkPhotoQuery, PigPhoto, TrashSnapshot } from "@librephotos/api-client";
 import { ActionIcon, Box, Group, Tooltip } from "@mantine/core";
 import { IconX } from "@tabler/icons-react";
 import { useLocation } from "@tanstack/react-router";
@@ -21,6 +21,7 @@ type Props = Readonly<{
   idx2hash: PigPhoto[];
   dispatch: (event: SelectionEvent) => void;
   photosetQuery?: BulkPhotoQuery;
+  trashSnapshot: TrashSnapshot | null;
   totalCount: number;
   albumID?: string;
   ownUserAlbum: boolean;
@@ -43,6 +44,7 @@ export function PhotoListSelectionBar({
   idx2hash,
   dispatch,
   photosetQuery,
+  trashSnapshot,
   totalCount,
   albumID,
   ownUserAlbum,
@@ -134,7 +136,7 @@ export function PhotoListSelectionBar({
               onDone={onClose}
             />
           )}
-          {!contributor && <TrashcanActions selected={selected} onDone={onClose} />}
+          {!contributor && <TrashcanActions selected={selected} snapshot={trashSnapshot} onDone={onClose} />}
         </Group>
       </Group>
     </Box>

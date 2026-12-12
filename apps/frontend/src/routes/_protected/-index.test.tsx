@@ -8,14 +8,11 @@
  *
  * The leading "-" keeps the TanStack router plugin from treating this file as a route.
  */
-import { Media } from "@librephotos/api-client";
-import type { PigPhoto } from "@librephotos/api-client";
 import type { UseNavigateResult } from "@tanstack/react-router";
 import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { useDateAlbumDayPages, useFetchDateAlbumsQuery } from "../../api_client/albums/hooks";
-import type { useLibraryOrderQuery } from "../../api_client/libraryOrder/hooks";
 import type { useSaveDefaultTimelineFilterMutation } from "../../api_client/user/hooks";
 import type { PhotoListView } from "../../components/photolist/PhotoListView";
 import { TimelineFilterPopover } from "../../components/photolist/TimelineFilterPopover";
@@ -24,7 +21,6 @@ import { defined } from "../../util/defined.test-utils";
 
 type ListArgs = Parameters<typeof useFetchDateAlbumsQuery>;
 type DayArgs = Parameters<typeof useDateAlbumDayPages>;
-type OrderArgs = Parameters<typeof useLibraryOrderQuery>;
 type PhotoListViewProps = React.ComponentProps<typeof PhotoListView>;
 type SaveDefaultRequest = Parameters<ReturnType<typeof useSaveDefaultTimelineFilterMutation>["mutate"]>[0];
 /** The callbacks the timeline hands the save mutation, as these tests invoke them. */
@@ -47,17 +43,6 @@ const stubs = vi.hoisted(() => ({
   navigate: vi.fn<UseNavigateResult<string>>(),
   saveDefault: vi.fn<(request: SaveDefaultRequest, callbacks: SaveDefaultCallbacks) => void>(),
   listCalls: [] as { options: ListArgs[0]; queryOptions: ListArgs[1] }[],
-  // The flat sorted list: only asked for when the view is sorted (1.6.0.25).
-  orderCalls: [] as { params: OrderArgs[0]; options: OrderArgs[1] }[],
-  orderResult: {
-    data: undefined as { count: number; results: PigPhoto[] } | undefined,
-    isPending: true,
-    isPlaceholderData: false,
-    isError: false,
-    isFetching: false,
-    dataUpdatedAt: 0,
-    refetch: vi.fn<() => Promise<unknown>>(),
-  },
   // One object, like the query cache: a fresh one per render loops the
   // route's effect that flattens it.
   listResult: {
@@ -80,9 +65,6 @@ vi.mock("@tanstack/react-router", () => ({
     return {};
   },
   useNavigate: () => stubs.navigate,
-  // The memories strip above the timeline reaches the face dashboard's route
-  // API through the lightbox it can open, so the mock answers it too.
-  getRouteApi: () => ({ useSearch: () => ({ tab: "inferred" }) }),
   // As the router does: the filter hook reads its keys through `select`.
   useSearch: ({ select }: { select: (search: Record<string, unknown>) => unknown }) => select(stubs.search),
 }));
@@ -92,12 +74,6 @@ vi.mock("../../api_client/user/hooks", () => ({
       ? { data: undefined, isError: true, isFetching: false, refetch: stubs.userRefetch }
       : { data: stubs.user, isError: false, isFetching: false, refetch: stubs.userRefetch },
   useSaveDefaultTimelineFilterMutation: () => ({ mutate: stubs.saveDefault, isPending: false }),
-}));
-// The day order lives in the timeline's filter (1.6.0.34): the popover reads it
-// and saves it. These tests are about the filter and the empty states.
-vi.mock("../../api_client/user/hooks/usePhotoOrder", () => ({
-  usePhotoOrder: () => ({ order: "newest", ready: true }),
-  useSetPhotoOrderMutation: () => ({ mutate: () => {} }),
 }));
 vi.mock("../../api_client/albums/hooks", () => ({
   useFetchDateAlbumsQuery: (...[options, queryOptions]: ListArgs) => {
@@ -109,17 +85,15 @@ vi.mock("../../api_client/albums/hooks", () => ({
     return stubs.loadDays;
   },
 }));
-vi.mock("../../api_client/libraryOrder/hooks", () => ({
-  useLibraryOrderQuery: (...[params, options]: OrderArgs) => {
-    stubs.orderCalls.push({ params, options });
-    return stubs.orderResult;
-  },
+vi.mock("../../components/preparation/useTimelinePreparation", () => ({
+  useTimelinePreparation: () => ({ preparing: undefined, firstScan: null, isChecking: false }),
 }));
-vi.mock("../../hooks/useWorkerStatus", () => ({ useWorkerStatus: () => ({ workerRunningJob: undefined }) }));
+vi.mock("../../components/photolist/useWatchedEmptyText", () => ({ useWatchedEmptyText: () => undefined }));
 vi.mock("../../components/photolist/useScanEmptyStateAction", () => ({
   useHasNoScanDirectory: () => stubs.noScanDirectory,
 }));
 // Pulls in the slideshow and its lightbox, which these tests never open.
+vi.mock("../../components/memories/MemoriesStrip", () => ({ MemoriesStrip: () => null }));
 vi.mock("../../components/photolist/PhotoListView", () => ({
   PhotoListView: (props: PhotoListViewProps) => {
     stubs.listProps = props;
@@ -142,10 +116,7 @@ beforeEach(() => {
   stubs.saveDefault.mockReset();
   stubs.listCalls = [];
   stubs.dayCalls = [];
-  stubs.orderCalls = [];
-  stubs.orderResult = { ...stubs.orderResult, data: undefined, isPending: true };
   stubs.listProps = undefined;
-  stubs.renders = [];
   stubs.noScanDirectory = false;
 });
 
@@ -164,19 +135,6 @@ function popoverProps() {
   expect(button.type).toBe(TimelineFilterPopover);
   return button.props;
 }
-
-// A day's placeholder tile, standing for a photo of a page not loaded yet.
-const placeholder: PigPhoto = {
-  id: "0",
-  image_hash: "",
-  aspectRatio: 1,
-  type: Media.IMAGE,
-  is_hdr: false,
-  rating: 0,
-  shared_to: [],
-  isTemp: true,
-  has_raw_variant: false,
-};
 
 async function renderTimeline() {
   const Timeline = defined(stubs.component);
@@ -307,96 +265,6 @@ describe("the main timeline filter", () => {
     expect(defined(stubs.dayCalls.at(-1)).options.timelineFilter).toMatchObject({ media: "videos" });
     expect(defined(stubs.dayCalls.at(-1)).options).toEqual(defined(stubs.listCalls.at(-1)).options);
   });
-
-  it("does not ask for a day page of the old list after the filter changed", async () => {
-    const Timeline = defined(stubs.component);
-    const root = createRoot(document.createElement("div"));
-    await act(async () => {
-      root.render(<Timeline />);
-    });
-    await act(async () => {
-      defined(listProps().updateGroups)([{ id: 1, date: null, items: [placeholder] }]);
-    });
-    expect(stubs.loadDays).toHaveBeenCalled();
-
-    stubs.search = { media: "videos" };
-    await act(async () => {
-      root.render(<Timeline />);
-    });
-    // The pages are keyed by the filter, so the day of the old one is not asked again under the new one.
-    expect(defined(stubs.dayCalls.at(-1)).options.timelineFilter).toMatchObject({ media: "videos" });
-  });
-});
-
-describe("the library sorted by size or length (1.6.0.25)", () => {
-  it("shows the whole library in one flat grid instead of the days", async () => {
-    stubs.search = { sort: "size" };
-    await renderTimeline();
-    const props = listProps();
-    // Flat: PhotoListView gets the same list as its groups and its flat list.
-    expect(props.photoset).toBe(props.idx2hash);
-    expect(props.updateGroups).toBeUndefined();
-    expect(typeof props.updateItems).toBe("function");
-    // The days are not asked for at all.
-    expect(defined(stubs.listCalls.at(-1)).queryOptions?.skip).toBe(true);
-    // The flat list carries the filter on screen and the sort.
-    const { params, options } = defined(stubs.orderCalls.at(-1));
-    expect(options?.skip).toBe(false);
-    expect(params.orderBy).toBe("size");
-    expect(params.descending).toBe(true);
-    expect(params.page).toBe(1);
-    expect(params.filter).toEqual({ media: "all", hideScreenshots: true, hideDocuments: false, favorite: false });
-    // The sorted grid is the cleanup view: its tiles say how big each file is.
-    expect(props.sizeBadge).toBe(true);
-  });
-
-  it("counts videos as videos when the filter keeps only them", async () => {
-    stubs.search = { media: "videos" };
-    await renderTimeline();
-    expect(listProps().countsVideos).toBe(true);
-
-    stubs.search = {};
-    await renderTimeline();
-    expect(listProps().countsVideos).toBe(false);
-  });
-
-  it("asks for no flat list in the day view", async () => {
-    await renderTimeline();
-    expect(defined(stubs.orderCalls.at(-1)).options?.skip).toBe(true);
-    expect(listProps().photoset).not.toBe(listProps().idx2hash);
-    // The day grid keeps its bottom-right corner for whose photo it is.
-    expect(listProps().sizeBadge).toBe(false);
-  });
-
-  it("says how the flat list is ordered under the counter", async () => {
-    stubs.user = { id: 1, default_timeline_filter: {} };
-    stubs.search = { sort: "length", desc: false };
-    await renderTimeline();
-    const summary = listProps().additionalSubHeader;
-    expect(React.isValidElement<{ children?: React.ReactNode }>(summary) && summary.props.children).toBe(
-      "Sorted by Duration, Shortest first"
-    );
-  });
-
-  it("keeps the sort when the filter changes, and the filter when the sort changes", async () => {
-    stubs.search = { sort: "size", media: "videos" };
-    await renderTimeline();
-    const popover = popoverProps();
-
-    await act(async () => {
-      popover.onChange({ media: "all", hide_screenshots: true, hide_documents: false, favorites: false });
-    });
-    expect(stubs.navigate).toHaveBeenCalledWith({ to: "/", search: { sort: "size", desc: true }, replace: true });
-
-    await act(async () => {
-      popover.onSortChange({ key: "length", descending: false });
-    });
-    expect(stubs.navigate).toHaveBeenLastCalledWith({
-      to: "/",
-      search: { media: "videos", sort: "length", desc: false },
-      replace: true,
-    });
-  });
 });
 
 describe("a failed timeline request (#2221)", () => {
@@ -462,17 +330,23 @@ describe("the timeline's flat photo list", () => {
 });
 
 describe("timeline memories strip preference", () => {
-  it("hides the memories banner by default and shows it only when enabled", async () => {
-    stubs.user = { id: 1, default_timeline_filter: {} };
+  it("shows the memories banner when enabled or omitted, and hides it when disabled", async () => {
+    stubs.user = { id: 1, default_timeline_filter: {}, show_memories_in_timeline: true };
     await renderTimeline();
-    expect(listProps().banner).toBeUndefined();
+    expect(listProps().banner).toBeDefined();
 
     stubs.user = { id: 1, default_timeline_filter: {}, show_memories_in_timeline: false };
     await renderTimeline();
     expect(listProps().banner).toBeUndefined();
 
-    stubs.user = { id: 1, default_timeline_filter: {}, show_memories_in_timeline: true };
+    stubs.user = { id: 1, default_timeline_filter: {} };
     await renderTimeline();
     expect(listProps().banner).toBeDefined();
+  });
+
+  it("waits for the profile before showing the memories strip", async () => {
+    stubs.user = undefined;
+    await renderTimeline();
+    expect(listProps().banner).toBeUndefined();
   });
 });

@@ -1,5 +1,5 @@
 import type { NormalizedFaceBox, Photo, PhotoOcrBlock } from "@librephotos/api-client";
-import React, { useContext, useEffect, useState } from "react";
+import React, { useContext, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { mediaUrl } from "../../api_client/media/mediaUrl";
 import { generatedCaptionOf, userCaptionOf } from "../../api_client/photos/captions";
@@ -7,7 +7,7 @@ import { convertedUrl, needsConversion } from "../../util/videoPlayback";
 import { LazyPanoramaViewer } from "../panorama/LazyPanoramaViewer";
 import { FaceDrawLayer } from "./FaceDrawLayer";
 import { FaceOverlay } from "./FaceOverlay";
-import type { FaceLocationType } from "./lightbox.types";
+import type { FaceLocationType, FaceSpot } from "./lightbox.types";
 import classes from "./MediaDisplay.module.css";
 import { OcrTextOverlay } from "./OcrTextOverlay";
 import type { OriginalZoomDetails, PixelSize } from "./originalZoom";
@@ -51,6 +51,8 @@ export type MediaDisplayProps = {
   isMainContent?: boolean;
   type: string;
   faceLocation: FaceLocationType;
+  faceSpotlight?: boolean;
+  videoFace?: FaceSpot;
   scale?: number;
   handleDragStart: (event: React.DragEvent) => void;
   fullHeight?: boolean;
@@ -58,11 +60,14 @@ export type MediaDisplayProps = {
   photoDetails?: MediaDisplayDetails | null;
   /** A public page: the server never converts for an anonymous visitor. */
   isPublic?: boolean;
+  onSettled?: () => void;
+  onPlaying?: () => void;
   onEnded?: () => void;
   /** The main video turned out not to play at all. */
   onUnplayable?: () => void;
   rotationAngle?: number;
   imageCacheKey?: number;
+  turnedSinceDetails?: boolean;
   suppressRotationTransition?: boolean;
   onImageLoad?: () => void;
   ocrBlocks?: PhotoOcrBlock[];
@@ -92,7 +97,6 @@ export function MediaDisplay(props: MediaDisplayProps) {
 }
 
 function VideoMedia({
-  id,
   mediaHash,
   embedded,
   isMainContent = false,
@@ -100,8 +104,10 @@ function VideoMedia({
   playing = false,
   photoDetails,
   isPublic = false,
+  onPlaying,
   onEnded,
   onUnplayable,
+  videoFace,
 }: ResolvedProps & { embedded: boolean }) {
   // Backend strips extension via fname.split(".")[0], so .mp4 suffix is safe
   // and helps the browser identify the content type for native playback.
@@ -133,16 +139,14 @@ function VideoMedia({
       maxHeight={fullHeight ? PAGE_MEDIA_MAX_HEIGHT : undefined}
       controls={isMainContent}
       playing={isMainContent && playing}
+      onPlaying={isMainContent ? onPlaying : undefined}
       onEnded={isMainContent ? onEnded : undefined}
       onUnplayable={isMainContent ? onUnplayable : undefined}
       // A motion photo's clip is served as it is, never converted.
       convertible={!embedded}
       // Opened from a face in a later frame: the main video starts there (#2762).
       start={isMainContent ? videoStart : undefined}
-      // The main video of a signed-in viewer keeps and offers its stored
-      // position (1.6.0.33); a public page has no user to keep it for and an
-      // embedded clip is not a film being watched.
-      photoId={!embedded && !isPublic && isMainContent ? id : undefined}
+      face={isMainContent ? videoFace : undefined}
     />
   );
   // In the lightbox the video fills its own box between the viewer's bars (.videoStage).
@@ -184,6 +188,11 @@ function imageStyle(
 function PhotoMedia(props: ResolvedProps) {
   const { mediaHash, isMainContent = false, scale = 1, imageCacheKey = 0, photoDetails } = props;
   const { t } = useTranslation();
+  const image = useRef<HTMLImageElement>(null);
+  const onSettled = isMainContent ? props.onSettled : undefined;
+  useEffect(() => {
+    if (image.current?.complete) onSettled?.();
+  }, [onSettled]);
   // Natural pixel size of the loaded thumbnail: the face boxes are in its
   // pixels, it shapes the OCR overlay, and the original is loaded only when it
   // is bigger. Reset while a different image is loading; a swapped-in original
@@ -197,11 +206,13 @@ function PhotoMedia(props: ResolvedProps) {
   const zoom = useZoomOriginal({
     mediaHash,
     imageCacheKey,
+    turnedSinceDetails: props.turnedSinceDetails ?? false,
     details: photoDetails,
     isMainContent,
     isPublic: props.isPublic ?? false,
     thumbnailSize: naturalSize,
     magnified: scale > 1,
+    drawingFace: props.drawingFace ?? false,
   });
 
   const name = describePhoto(photoDetails) || t("phototile.photo");
@@ -217,6 +228,7 @@ function PhotoMedia(props: ResolvedProps) {
     const { naturalWidth, naturalHeight } = event.currentTarget;
     if (!zoom.swapped) setNaturalSize({ width: naturalWidth, height: naturalHeight });
     if (isMainContent) props.onImageLoad?.();
+    onSettled?.();
   };
 
   const motion = mainMotion(props);
@@ -234,19 +246,21 @@ function PhotoMedia(props: ResolvedProps) {
     >
       <div style={{ position: "relative" }}>
         <img
+          ref={image}
           src={zoom.src}
           // The neighbouring slides get no details, so they are just "Photo".
           alt={name}
           loading="eager"
           onDragStart={props.handleDragStart}
           onLoad={handleLoad}
+          onError={onSettled}
           style={imageStyle(isMainContent, !props.fullHeight, motion)}
         />
         {isMainContent && <PhotoOverlays {...props} motion={motion} naturalSize={naturalSize} />}
-        {zoom.chip && (
+        {isMainContent && (
           <ResolutionChip
             state={zoom.chip}
-            visible={scale > 1}
+            scale={scale}
             onRetry={zoom.retry}
             edited={zoom.edited}
             downloadUrl={zoom.downloadUrl}
@@ -262,6 +276,7 @@ function PhotoOverlays({
   ocrBlocks,
   showOcrText,
   faceLocation,
+  faceSpotlight = false,
   drawingFace = false,
   onFaceDrawn,
   onCancelDrawFace,
@@ -269,6 +284,7 @@ function PhotoOverlays({
   naturalSize,
 }: ResolvedProps & { motion: { transition: string; transform: string }; naturalSize: PixelSize | null }) {
   const layerStyle = { position: "absolute", inset: 0, ...motion, willChange: "transform" } as const;
+  const faceLayerStyle = { ...layerStyle, pointerEvents: "none" } as const;
   const ocrShown = showOcrText && ocrBlocks && ocrBlocks.length > 0 && naturalSize && naturalSize.width > 0;
   return (
     <>
@@ -277,8 +293,10 @@ function PhotoOverlays({
           <OcrTextOverlay blocks={ocrBlocks} aspectRatio={naturalSize.height / naturalSize.width} />
         </div>
       )}
-      {faceLocation && !drawingFace && (
-        <FaceOverlay faceLocation={faceLocation} imageDimensions={naturalSize ?? { width: 1080, height: 810 }} />
+      {faceLocation && !drawingFace && naturalSize && (
+        <div style={faceLayerStyle}>
+          <FaceOverlay faceLocation={faceLocation} imageDimensions={naturalSize} spotlight={faceSpotlight} />
+        </div>
       )}
       {drawingFace && onFaceDrawn && onCancelDrawFace && (
         <div style={layerStyle}>

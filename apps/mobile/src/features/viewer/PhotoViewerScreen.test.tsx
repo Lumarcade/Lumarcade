@@ -2,7 +2,7 @@ import { fireEvent, waitFor, type RenderResult } from "@testing-library/react-na
 import { sql } from "drizzle-orm";
 import { PhotoViewerScreen } from "./PhotoViewerScreen";
 import { useSettingsStore } from "@/stores/settings";
-import { jsonResponse, makeMockClient, renderWithDb, settleDb } from "@/test/test-utils";
+import { jsonResponse, makeMockClient, mockRouter, renderWithDb, settleDb } from "@/test/test-utils";
 import {
   createTestDb,
   insertLocalAlbum,
@@ -11,7 +11,12 @@ import {
   seedRemotePhotos,
   type TestDb,
 } from "@librephotos/local-db/testing";
-import { putPhotoDetail } from "@librephotos/local-db";
+import { getPhotoDetail, putPhotoDetail } from "@librephotos/local-db";
+import { captionPhoto } from "@/mutations/actions";
+import { deleteOutboxRow } from "@/mutations/outbox";
+import { useAuthStore } from "@/stores/auth";
+import { useToastStore } from "@/stores/toasts";
+import { runSync } from "@/sync/run";
 import { notifyOutboxWrite } from "@/sync/triggers";
 import { Alert, Dimensions, type AlertButton } from "react-native";
 import * as Sharing from "expo-sharing";
@@ -146,6 +151,7 @@ describe("PhotoViewerScreen", () => {
   let t: TestDb;
   beforeEach(async () => {
     useSettingsStore.setState({ serverUrl: "https://test.local" });
+    useAuthStore.setState({ userId: 1 });
     globalThis.__mockSearchParams = { id: "hashA" };
     t = createTestDb();
     await seedRemotePhotos(t.db, [
@@ -282,6 +288,7 @@ describe("PhotoViewerScreen", () => {
       );
       await t.db.run(sql`INSERT INTO user_album_photo (album_id, photo_id, ordering) VALUES (3, ${PHOTO_ID}, 0)`);
       globalThis.__mockNetworkConnected = false;
+      useAuthStore.setState({ userId: 1 });
 
       const utils = await renderWithDb(<PhotoViewerScreen />, t.db);
       await openSheet(utils);
@@ -313,6 +320,31 @@ describe("PhotoViewerScreen", () => {
       await openSheet(utils);
       await waitFor(() => expect(utils.getByTestId("viewer-from-cache")).toBeTruthy());
       expect(utils.getByText("Pixel 8")).toBeTruthy();
+    });
+
+    it("loads the details again when a caption was sent while they were on their way", async () => {
+      const kept = (place: string, caption: string) => ({
+        ...PHOTO_DETAIL,
+        search_location: place,
+        captions_json: { user_caption: caption },
+      });
+      await putPhotoDetail(t.db, PHOTO_ID, JSON.stringify(kept("Hamburg", "Old")), 1);
+      let asked = 0;
+      const client = makeMockClient(async (url) => {
+        if (!url.includes("/photos/hashA/")) return jsonResponse({}, 404);
+        asked += 1;
+        if (asked > 1) return jsonResponse(kept("Potsdam", "New"));
+        const sentAt = Date.now() + 1;
+        const { outboxId } = await captionPhoto(t.db, { imageHash: "hashA", caption: "New" }, sentAt);
+        await deleteOutboxRow(t.db, outboxId, sentAt);
+        while (Date.now() <= sentAt) await new Promise((resolve) => setTimeout(resolve, 1));
+        return jsonResponse(kept("Berlin", "Old"));
+      });
+
+      await renderWithDb(<PhotoViewerScreen />, t.db, client);
+
+      const cached = async (): Promise<unknown> => JSON.parse((await getPhotoDetail(t.db, PHOTO_ID))?.payload ?? "null");
+      await waitFor(async () => expect(await cached()).toMatchObject(kept("Potsdam", "New")));
     });
 
     it("highlights a face on the photo when its person chip is tapped", async () => {
@@ -389,6 +421,41 @@ describe("PhotoViewerScreen", () => {
         });
       });
       expect(notifyOutboxWrite).toHaveBeenCalled();
+    });
+
+    it("shows the caption that was just saved, not the one the server sent before", async () => {
+      const utils = await renderWithDb(<PhotoViewerScreen />, t.db, onlineClient());
+      await openSheet(utils);
+      await waitFor(() => expect(utils.getByTestId("viewer-caption-text")).toBeTruthy());
+
+      fireEvent.press(utils.getByTestId("viewer-caption-edit"));
+      await settleDb();
+      fireEvent.changeText(utils.getByTestId("viewer-caption-input"), "Sunset in Berlin");
+      await settleDb();
+      fireEvent.press(utils.getByTestId("viewer-caption-save"));
+      await settleDb();
+      utils.unmount();
+
+      const again = await renderWithDb(<PhotoViewerScreen />, t.db, onlineClient());
+      await openSheet(again);
+      await settleDb();
+      expect(again.getByTestId("viewer-caption-text")).toHaveTextContent("Sunset in Berlin");
+    });
+
+    it("reads a photo again after making it public, so the menu offers to make it private", async () => {
+      useAuthStore.setState({ userId: 1 });
+      jest.mocked(runSync).mockClear();
+      const client = makeMockClient(async (url) => {
+        if (url.includes("/photosedit/makepublic/")) return jsonResponse({ status: true });
+        if (url.includes("/photos/hashA/")) return jsonResponse(PHOTO_DETAIL);
+        return jsonResponse({}, 404);
+      });
+      const utils = await renderWithDb(<PhotoViewerScreen />, t.db, client);
+      fireEvent.press(utils.getByTestId("viewer-more"));
+      await settleDb();
+      fireEvent.press(utils.getByTestId("viewer-menu-public"));
+
+      await waitFor(() => expect(jest.mocked(runSync).mock.lastCall?.[1]).toEqual({ userId: 1, reason: "manual" }));
     });
 
     it("offers the model's caption suggestion from the cached payload", async () => {
@@ -493,6 +560,17 @@ describe("PhotoViewerScreen", () => {
       expect(utils.queryByTestId("viewer-more-sheet")).toBeNull();
     });
 
+    it("opens a search for similar photos from the more sheet", async () => {
+      const router = mockRouter();
+      router.push.mockClear();
+      const utils = await renderWithDb(<PhotoViewerScreen />, t.db);
+      fireEvent.press(utils.getByTestId("viewer-more"));
+      await settleDb();
+      fireEvent.press(utils.getByTestId("viewer-menu-find-similar"));
+      await settleDb();
+      expect(router.push).toHaveBeenCalledWith(`/(tabs)/search?similar_to=${PHOTO_ID}`);
+    });
+
     it("rates from the more sheet", async () => {
       const utils = await renderWithDb(<PhotoViewerScreen />, t.db);
       fireEvent.press(utils.getByTestId("viewer-more"));
@@ -525,6 +603,56 @@ describe("PhotoViewerScreen", () => {
       await waitFor(() => expect(bodies).toHaveLength(1));
       // Clockwise is a negative angle for the server (#2595).
       expect(JSON.parse(bodies[0])).toEqual({ image_hash: "hashA", angle: -90 });
+      await waitFor(() => expect(imageUri(utils, "viewer-image-hashA")).toMatch(/\?v=\d+$/));
+    });
+
+    it("does not turn a photo twice when it is turned again after a lost answer (#3267)", async () => {
+      const bodies: string[] = [];
+      let answers = 0;
+      const client = makeMockClient(async (url, init) => {
+        if (url.includes("/photosedit/rotate/")) {
+          bodies.push(String(init?.body));
+          answers += 1;
+          if (answers === 1) throw new TypeError("Network request failed");
+          return jsonResponse(
+            {
+              errors: [
+                {
+                  field: "detail",
+                  message: "turned elsewhere",
+                  code: "turn_moved_on",
+                  turn_state: "render-4",
+                  local_orientation: "8",
+                },
+              ],
+            },
+            409
+          );
+        }
+        if (url.includes("/photos/hashA/")) return jsonResponse({ ...PHOTO_DETAIL, turn_state: "render-3" });
+        return jsonResponse({}, 404);
+      });
+      const utils = await renderWithDb(<PhotoViewerScreen />, t.db, client);
+      const turnRight = async () => {
+        fireEvent.press(utils.getByTestId("viewer-edit"));
+        await settleDb();
+        fireEvent.press(utils.getByTestId("viewer-menu-rotate-right"));
+        await settleDb();
+      };
+
+      await turnRight();
+      await waitFor(() => expect(useToastStore.getState().toasts.at(-1)?.message).toBe("Could not rotate the photo"));
+      await turnRight();
+
+      await waitFor(() =>
+        expect(useToastStore.getState().toasts.at(-1)?.message).toBe(
+          "This photo was already turned or changed. It now shows how it is on the server."
+        )
+      );
+      expect(bodies.map((body): unknown => JSON.parse(body))).toEqual([
+        { image_hash: "hashA", angle: -90, from_turn_state: "render-3" },
+        { image_hash: "hashA", angle: -90, from_turn_state: "render-3" },
+      ]);
       await waitFor(() => expect(imageUri(utils, "viewer-image-hashA")).toMatch(/\?v=\d+$/));
     });
 

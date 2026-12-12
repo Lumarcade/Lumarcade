@@ -12,9 +12,13 @@ Both the backend (the web server and the background workers) and the web app sav
 
 A problem with one of your files, rather than with LibrePhotos, is a warning in the log and not a report. <Since version="1.7.0" /> That includes a video ffmpeg cannot open at all ("Invalid data found when processing input"), which is most often a recording cut short before the camera or phone finished writing it, or a copy that stopped half-way: the scan lists it among its failed files, and the video gets no thumbnail until a whole copy replaces the file.
 
+<Since version="1.8.0" /> So is a video ffmpeg opens but finds no picture in: no frame it can decode, or no video track at all. Music is not a video either: a song (`.m4a`, `.mp3`, `.flac` and other sound files) in the library is skipped by the scan without a warning, even when its container says MP4. Up to 1.7.0 a song in an MP4 container was taken for a video and each try at its thumbnail saved a report. An upload of a song is refused too. Songs that 1.7.0 already imported stay in the library as videos without a picture: delete them in LibrePhotos, and a later scan does not take them again. A Motion Photo whose video cannot be copied out, because the file went away or the disk is full, is a warning as well, and the photo is kept without its motion.
+
 <Since version="1.7.0" /> The Windows app no longer saves a report when a browser drops its connection while the server is still answering, for example a tab closed or reloaded while the page loads. Python's Windows event loop logs that as "Exception in callback _ProactorBasePipeTransport._call_connection_lost()" with a `ConnectionResetError` (WinError 10054) or WinError 10022; nothing was wrong, and the log still shows the line.
 
-## The choices
+<Since version="1.8.0" /> Nor does a failure of the network or the database around LibrePhotos make a report: a database that cannot be reached while LibrePhotos connects to it, for example for the moment its container restarts, an AI model download that still fails after its last attempt or stops because the disk is full, and a [sign-in provider that does not answer](settings/single-sign-on.md#when-something-goes-wrong). The log has a warning, and a job that needed the model fails and says why. A query that fails on a working database connection, and a model server that answers with an error, are still reported.
+
+## The choices {#the-choices}
 
 **Admin area > Error reporting** decides where new reports go:
 
@@ -22,11 +26,11 @@ A problem with one of your files, rather than with LibrePhotos, is a warning in 
 - **My own server**: your own [GlitchTip](https://glitchtip.com) or [Sentry](https://sentry.io) project. Set its DSN in [`SENTRY_DSN`](../installation/environment-variables.md#error-reporting) and restart; until then this choice is greyed out.
 - **Share with the LibrePhotos maintainers**: the maintainers' error tracker at `errors.librephotos.app`. It helps us find and fix bugs we would otherwise only hear about in an issue.
 
-A new server asks during its first-time setup, in the **Errors** step; **Off: keep reports on this server** is the first button. A server set up before error reporting existed asks its admins once instead, in a **Help fix bugs in LibrePhotos?** dialog with the same choices and **Not now**. Whichever admin answers first answers for the server: the question does not come back, on any device, and the choice can be changed any time under **Admin area > Error reporting**.
+<Since version="1.8.0" /> LibrePhotos asks its admins once, when the first report was saved: a **Help fix bugs in LibrePhotos?** dialog with the same choices and **Not now**. As long as nothing goes wrong, it does not ask. Up to 1.7.0 the first-time setup asked in a step of its own, and a server from before error reporting existed asked right after the update. Whichever admin answers first answers for the server: the question does not come back, on any device, and the choice can be changed any time under **Admin area > Error reporting**.
 
 Turning sharing on while reports are saved asks a second question first: **Send the saved reports too?** It lists the saved reports. **Only new reports** leaves them on your server; **Send them too** sends them as well.
 
-## The Error reports page
+## The Error reports page {#the-error-reports-page}
 
 **Error reports** (linked from the setting, at `/admin/error-reports`) lists the saved reports, newest first: the error, whether it came from the server or the web app, when it last happened, how often, the release, and whether it was sent. Each report has:
 
@@ -37,9 +41,9 @@ Turning sharing on while reports are saved asks a second question first: **Send 
 
 **Send all** sends every report not sent yet; **Delete all** removes them all. Reports already sent stay on the server they went to.
 
-At most 30 reports are kept, none older than 30 days. The same error again within a day counts as another occurrence of the same report.
+At most 30 reports are kept, none older than 30 days. The same error again within a day counts as another occurrence of the same report. <Since version="1.8.0" /> This holds when two processes (the server and a worker) hit the same error at the same moment: one report is made and sent, the other counts as its second occurrence. Up to 1.7.0 they could make two reports, and with sending on, both were sent.
 
-## What a report holds
+## What a report holds {#what-a-report-holds}
 
 A report is a [Sentry event](https://develop.sentry.dev/sdk/data-model/event-payloads/) rebuilt from an allowlist, so a field LibrePhotos does not know never gets through. It holds:
 
@@ -65,6 +69,6 @@ Paths of LibrePhotos' own code are kept, made relative (`api/photos/files.py`, `
 
 Sending a report is one HTTPS request from your server to the chosen server, with nothing else about your server. That server sees your server's IP address, as with any connection.
 
-## For your own server
+## For your own server {#for-your-own-server}
 
 [`SENTRY_DSN`](../installation/environment-variables.md#error-reporting) takes the DSN of a GlitchTip or Sentry project. Your server gets the same scrubbed reports the maintainers would. [`ERROR_REPORTING_MAINTAINERS_DSN`](../installation/environment-variables.md#error-reporting) holds the maintainers' project; set it empty to make sharing with the maintainers unavailable on your server.

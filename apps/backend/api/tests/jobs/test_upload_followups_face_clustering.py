@@ -187,11 +187,12 @@ class QuietPeriodTest(ClusterNewFacesTestBase):
         self._library(old=0, new=25)
         face = Face.objects.owned_by(self.user).first()
 
-        relabel_faces(
-            self.user,
-            Face.objects.owned_by(self.user).filter(pk=face.pk),
-            create_test_person(cluster_owner=self.user, name="Alice"),
-        )
+        with self.captureOnCommitCallbacks(execute=True):
+            relabel_faces(
+                self.user,
+                Face.objects.owned_by(self.user).filter(pk=face.pk),
+                create_test_person(cluster_owner=self.user, name="Alice"),
+            )
         self._step()
 
         self.assertRearmedFor(_state(self.user).last_face_label_at + LABEL_QUIET)
@@ -319,7 +320,7 @@ class ClusteringMovesTheWatermarkTest(ClusterNewFacesTestBase):
     def test_a_face_added_while_it_clusters_stays_new(self):
         last = _add_faces(self.user, 5)
 
-        def add_a_face(user):
+        def add_a_face(user, watermark):
             _add_faces(self.user, 1)
             return ClusterPlan([], 1, 0)
 
@@ -345,7 +346,8 @@ class FaceLabellingIsRecordedTest(TestCase):
         self.face = _add_faces(self.user, 1)
 
     def test_deleting_faces_counts_as_labelling(self):
-        delete_faces(self.user, [self.face.pk])
+        with self.captureOnCommitCallbacks(execute=True):
+            delete_faces(self.user, [self.face.pk])
 
         self.assertIsNotNone(_state(self.user).last_face_label_at)
 

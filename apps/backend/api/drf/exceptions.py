@@ -101,6 +101,47 @@ class QueueBusy(Conflict):
     default_code = "queue_busy"
 
 
+class EditMovedOn(Conflict):
+    default_detail = "The photo's edit was saved again."
+    default_code = "edit_moved_on"
+
+    def __init__(self, message: str, version: int) -> None:
+        super().__init__(message)
+        self.entry_fields = {"version": str(version)}
+
+
+class LinkClosed(Conflict):
+    default_detail = "The link was revoked; nothing was changed."
+    default_code = "link_closed"
+
+
+class TurnMovedOn(Conflict):
+    default_detail = "The photo was turned or edited since it was loaded."
+    default_code = "turn_moved_on"
+
+    def __init__(self, message: str, turn_state: str, local_orientation: int) -> None:
+        super().__init__(message)
+        self.entry_fields = {
+            "turn_state": turn_state,
+            "local_orientation": str(local_orientation),
+        }
+
+
+class SelectionChanged(Conflict):
+    default_detail = "The photos the selection stands for changed."
+    default_code = "selection_changed"
+
+    def __init__(
+        self, message: str, count: int, snapshot_at: str, snapshot_digest: str
+    ) -> None:
+        super().__init__(message)
+        self.entry_fields = {
+            "count": str(count),
+            "snapshot_at": snapshot_at,
+            "snapshot_digest": snapshot_digest,
+        }
+
+
 class NameConflict(Conflict):
     """Names of the photos to move are taken in the target folder (#352).
 

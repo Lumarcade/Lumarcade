@@ -19,6 +19,8 @@ export const BulkPhotoMutationResponse = z.looseObject({
   count: z.number().optional(),
   updated_hashes: z.array(z.string()).optional(),
   not_updated_hashes: z.array(z.string()).optional(),
+  previous_ratings: z.record(z.string(), z.number()).optional(),
+  new_rating: z.number().optional(),
 });
 export type BulkPhotoMutationResponse = z.infer<typeof BulkPhotoMutationResponse>;
 
@@ -83,6 +85,8 @@ export const DeletePhotosResponse = z.looseObject({
   not_deleted: z.string().array().optional(),
   count: z.number().optional(),
   failed_count: z.number().optional(),
+  drive_away_count: z.number().optional(),
+  unrecognised_count: z.number().optional(),
 });
 export type DeletePhotosResponse = z.infer<typeof DeletePhotosResponse>;
 
@@ -95,6 +99,9 @@ export const RotatePhotoResponse = z.object({
   image_hash: z.string(),
   /** Numbered 1-8 like EXIF Orientation, but 6 (a turn left) and 8 (right) render swapped (#2595). */
   local_orientation: z.number(),
+  turn_state: z.string().optional(),
+  thumbnail_revision: z.number().optional(),
+  picture_pending: z.boolean().optional(),
   last_modified: z.string(),
   /**
    * Why the edit, saved in LibrePhotos, did not reach the file or its sidecar (read-only library, a

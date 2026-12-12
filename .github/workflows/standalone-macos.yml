@@ -8,20 +8,34 @@ on:
       - 'apps/backend/requirements.txt'
       - 'apps/backend/requirements.nodeps.txt'
       - 'apps/backend/requirements.standalone.txt'
-      - 'apps/backend/requirements.unified.txt'
       - 'apps/backend/scripts/build_standalone.py'
       - 'apps/backend/scripts/macos_bundle.py'
       - 'apps/backend/scripts/smoke_standalone.py'
       - 'apps/backend/scripts/smoke_installer.py'
       - 'apps/backend/scripts/smoke_macos.py'
+      - 'apps/backend/scripts/smoke_home_network.py'
       - 'apps/backend/scripts/ffmpeg/**'
       - 'apps/backend/scripts/build_ffmpeg_wheel.py'
       - 'apps/backend/macos/**'
       - 'apps/backend/librephotos_standalone.py'
       - 'apps/backend/librephotos/standalone.py'
+      - 'apps/backend/librephotos/first_start.py'
+      - 'apps/backend/librephotos/instance_lock.py'
+      - 'apps/backend/app_texts/**'
+      - 'apps/backend/librephotos/app_texts.py'
+      - 'apps/backend/librephotos/autostart.py'
+      - 'apps/backend/librephotos/ways_to_open.py'
+      - 'apps/backend/librephotos/file_manager.py'
+      - 'apps/backend/librephotos/startup_page.py'
+      - 'apps/backend/librephotos/web_port.py'
+      - 'apps/backend/librephotos/home_network.py'
+      - 'apps/backend/librephotos/owner_check.py'
+      - 'apps/backend/librephotos/macos_owner.py'
       - 'apps/backend/librephotos/updater.py'
       - 'apps/backend/librephotos/tray.py'
       - 'apps/backend/librephotos/macos_app.py'
+      - 'apps/backend/librephotos/macos_window.py'
+      - 'apps/backend/librephotos/app_window.py'
       - 'apps/backend/librephotos/login_item.py'
       - 'apps/backend/librephotos/release_layout.py'
       - 'apps/backend/librephotos/settings/standalone.py'
@@ -34,16 +48,30 @@ on:
       - 'apps/backend/requirements.txt'
       - 'apps/backend/requirements.nodeps.txt'
       - 'apps/backend/requirements.standalone.txt'
-      - 'apps/backend/requirements.unified.txt'
       - 'apps/backend/scripts/build_standalone.py'
       - 'apps/backend/scripts/macos_bundle.py'
       - 'apps/backend/scripts/smoke_macos.py'
+      - 'apps/backend/scripts/smoke_home_network.py'
       - 'apps/backend/scripts/ffmpeg/**'
       - 'apps/backend/macos/**'
       - 'apps/backend/librephotos/standalone.py'
+      - 'apps/backend/librephotos/first_start.py'
+      - 'apps/backend/librephotos/instance_lock.py'
+      - 'apps/backend/app_texts/**'
+      - 'apps/backend/librephotos/app_texts.py'
+      - 'apps/backend/librephotos/autostart.py'
+      - 'apps/backend/librephotos/ways_to_open.py'
+      - 'apps/backend/librephotos/file_manager.py'
+      - 'apps/backend/librephotos/startup_page.py'
+      - 'apps/backend/librephotos/web_port.py'
+      - 'apps/backend/librephotos/home_network.py'
+      - 'apps/backend/librephotos/owner_check.py'
+      - 'apps/backend/librephotos/macos_owner.py'
       - 'apps/backend/librephotos/updater.py'
       - 'apps/backend/librephotos/tray.py'
       - 'apps/backend/librephotos/macos_app.py'
+      - 'apps/backend/librephotos/macos_window.py'
+      - 'apps/backend/librephotos/app_window.py'
       - 'apps/backend/librephotos/release_layout.py'
       - 'apps/backend/api/updates/**'
       - '.github/workflows/standalone-macos.yml'
@@ -75,7 +103,7 @@ env:
 jobs:
   ffmpeg:
     if: github.event_name != 'release' || (!github.event.release.prerelease && !github.event.release.draft)
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v7
@@ -85,7 +113,7 @@ jobs:
         with:
           python-version: "3.14"
       - id: cache
-        uses: actions/cache@v5
+        uses: actions/cache@v6
         with:
           path: out/wheels
           key: ffmpeg-bin-macos-arm64-${{ hashFiles('apps/backend/scripts/ffmpeg/**', 'apps/backend/scripts/build_ffmpeg_wheel.py') }}
@@ -111,7 +139,7 @@ jobs:
 
   from-source:
     needs: ffmpeg
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
@@ -125,7 +153,6 @@ jobs:
             apps/backend/requirements.txt
             apps/backend/requirements.nodeps.txt
             apps/backend/requirements.standalone.txt
-            apps/backend/requirements.unified.txt
       - uses: actions/download-artifact@v8
         with:
           name: ffmpeg-bin-macos-arm64
@@ -141,6 +168,12 @@ jobs:
           for tool in (["ffmpeg", "-hide_banner", "-version"], ["ffprobe", "-hide_banner", "-version"], ["exiftool", "-ver"]):
               print(subprocess.run(tool, capture_output=True, text=True, check=True).stdout.splitlines()[0])
           PY
+      - name: Open the port for other devices next to this computer's own
+        working-directory: apps/backend
+        run: python scripts/smoke_home_network.py
+      - name: Find out whether this Mac could ask who is using it
+        working-directory: apps/backend
+        run: python -c "from librephotos import macos_owner; print('It can ask:', macos_owner.can_ask())"
       - name: Smoke test from source
         working-directory: apps/backend
         run: python scripts/smoke_standalone.py --from-source --work-dir "$RUNNER_TEMP/librephotos-source-smoke"
@@ -153,7 +186,7 @@ jobs:
 
   build:
     needs: ffmpeg
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 300
     env:
       GH_TOKEN: ${{ github.token }}
@@ -186,7 +219,7 @@ jobs:
       - uses: actions/setup-node@v7
         if: env.REUSE_BUILD_FROM_RUN == ''
         with:
-          node-version: 24
+          node-version: 26
           cache: yarn
           cache-dependency-path: apps/frontend/yarn.lock
       - uses: actions/setup-python@v7
@@ -198,7 +231,6 @@ jobs:
             apps/backend/requirements.txt
             apps/backend/requirements.nodeps.txt
             apps/backend/requirements.standalone.txt
-            apps/backend/requirements.unified.txt
       - uses: actions/download-artifact@v8
         if: env.REUSE_BUILD_FROM_RUN == ''
         with:
@@ -289,6 +321,7 @@ jobs:
           launcher="LibrePhotos Server.app/Contents/MacOS/LibrePhotos Server"
           "./$launcher" --help
           "./$launcher" --data-dir "$RUNNER_TEMP/librephotos-check" manage check
+          "./$launcher" --data-dir "$RUNNER_TEMP/librephotos-check" manage shell -c "from librephotos import macos_owner; print('It can ask who is using it:', macos_owner.can_ask())"
           codesign --display --verbose=2 "LibrePhotos Server.app"
           codesign --verify --deep --strict --verbose=2 "LibrePhotos Server.app"
           spctl --assess --type execute --verbose "LibrePhotos Server.app" || echo "::notice::Gatekeeper does not accept this build (expected without a Developer ID and notarization)"
@@ -305,7 +338,7 @@ jobs:
 
   smoke:
     needs: build
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 120
     env:
       GH_TOKEN: ${{ github.token }}
@@ -318,7 +351,7 @@ jobs:
           python-version: "3.14"
       - name: Install what the smoke test needs
         run: |
-          python -m pip install psutil==7.2.2 requests==2.34.2 Pillow==13.0.0 playwright==1.65.2
+          python -m pip install psutil==7.2.2 requests==2.34.2 Pillow==13.0.0 playwright==1.65.2 pyobjc-framework-Quartz==13.1
           python -m playwright install chromium
       - uses: actions/download-artifact@v8
         if: env.REUSE_BUILD_FROM_RUN == ''
@@ -352,12 +385,13 @@ jobs:
           path: |
             ${{ runner.temp }}/librephotos-macos-smoke/logs
             ~/Library/Application Support/LibrePhotos/logs
+            ~/Library/Logs/DiagnosticReports
           if-no-files-found: warn
 
   release:
     needs: [build, smoke]
     if: github.event_name == 'release' || (github.event_name == 'workflow_dispatch' && inputs.tag != '')
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
@@ -377,7 +411,7 @@ jobs:
   failure-alert:
     needs: [ffmpeg, build, smoke, release]
     if: failure() && (github.event_name == 'release' || (github.event_name == 'workflow_dispatch' && inputs.tag != ''))
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}

@@ -1,60 +1,24 @@
 import { userKeys, type User } from "@librephotos/api-client";
-import { Stack, Tabs, Title } from "@mantine/core";
+import { Stack } from "@mantine/core";
 import { useQueryClient } from "@tanstack/react-query";
 import React, { useEffect, useState } from "react";
-import { Trans, useTranslation } from "react-i18next";
+import { useTranslation } from "react-i18next";
 import { useAccessToken } from "../../api_client/auth";
 import { useApplyDateRules } from "../../api_client/jobs/hooks";
+import { useUserSettingDefaultsQuery } from "../../api_client/settings/hooks/useUserSettingDefaultsQuery";
 import { useFetchUserSelfDetailsQuery } from "../../api_client/user/hooks";
 import { PageHeader } from "../PageHeader";
 import { SettingsPageFrame } from "../SettingsPageFrame";
-import { ApplyDateRulesOffer } from "./ApplyDateRulesOffer";
-import { CaptionContextCard } from "./CaptionContextCard";
-import { ConfigBurstDetection } from "./ConfigBurstDetection";
-import { ConfigDateTime } from "./ConfigDateTime";
-import { DatabaseMaintenanceCard } from "./DatabaseMaintenanceCard";
-import { DuplicateDetectionCard } from "./DuplicateDetectionCard";
-import { ExperimentalOptionsCard } from "./ExperimentalOptionsCard";
-import { FaceOptionsCard } from "./FaceOptionsCard";
+import { AccountCard } from "./AccountCard";
+import { changedSettings } from "./changedSettings";
 import { InterfaceCard } from "./InterfaceCard";
-import { MetadataOptionsCard } from "./MetadataOptionsCard";
-import { OutOfLibraryCard } from "./OutOfLibraryCard";
-import { PublicGalleryCard } from "./PublicGalleryCard";
-import { PublicSharingDefaultsCard } from "./PublicSharingDefaultsCard";
-import { RightsDefaultCard } from "./RightsDefaultCard";
+import { PhotosArea } from "./PhotosArea";
+import { RecognitionArea } from "./RecognitionArea";
 import { SaveChangesDialog } from "./SaveChangesDialog";
-import { ScanOptionsCard } from "./ScanOptionsCard";
 import { SETTINGS_SECTIONS } from "./sectionIds";
-import { SettingsCard } from "./SettingsCard";
-import { SectionLink, SettingsSection } from "./SettingsSection";
-import { UserSharingCard } from "./UserSharingCard";
+import { SectionNav } from "./SectionNav";
+import { SharingArea } from "./SharingArea";
 import { useUserSettingsDraft } from "./useUserSettingsDraft";
-import { VideoPlaybackCard } from "./VideoPlaybackCard";
-
-type SettingsTab = "general" | "scan" | "faces" | "advanced";
-
-const SETTINGS_TABS: readonly SettingsTab[] = ["general", "scan", "faces", "advanced"];
-const isSettingsTab = (val: string | null): val is SettingsTab =>
-  val !== null && SETTINGS_TABS.some(tab => tab === val);
-
-const SECTION_TO_TAB: Record<string, SettingsTab> = {
-  [SETTINGS_SECTIONS.interface]: "general",
-  [SETTINGS_SECTIONS.video]: "general",
-  [SETTINGS_SECTIONS.sharing]: "general",
-  [SETTINGS_SECTIONS.scan]: "scan",
-  [SETTINGS_SECTIONS.duplicates]: "scan",
-  [SETTINGS_SECTIONS.burst]: "scan",
-  [SETTINGS_SECTIONS.faces]: "faces",
-  [SETTINGS_SECTIONS.captions]: "faces",
-  [SETTINGS_SECTIONS.metadata]: "advanced",
-  [SETTINGS_SECTIONS.datetime]: "advanced",
-};
-
-function initialTabFromHash(): SettingsTab {
-  if (typeof window === "undefined") return "general";
-  const id = window.location.hash.replace(/^#/, "");
-  return SECTION_TO_TAB[id] ?? "general";
-}
 
 export function Settings() {
   const { data: auth } = useAccessToken();
@@ -63,14 +27,14 @@ export function Settings() {
   const editedUserDetails = draft.user;
   const { t } = useTranslation();
   const queryClient = useQueryClient();
-  const [activeTab, setActiveTab] = useState<SettingsTab>(initialTabFromHash);
+  const { data: defaults } = useUserSettingDefaultsQuery();
   // Saved date rules only apply to new scans: offer to apply them to the library too (#437).
   const [dateRulesSaved, setDateRulesSaved] = useState(false);
   const applyDateRules = useApplyDateRules();
 
   useEffect(() => {
     if (auth?.access?.user_id) {
-      void queryClient.invalidateQueries({ queryKey: userKeys.selfDetails() });
+      queryClient.invalidateQueries({ queryKey: userKeys.selfDetails() });
     }
   }, [auth?.access?.user_id, queryClient]);
 
@@ -81,101 +45,37 @@ export function Settings() {
   const edit = (patch: Partial<User>) => draft.edit(user => ({ ...user, ...patch }));
   const cardProps = { user: editedUserDetails, onChange: edit };
 
+  const changed = changedSettings(editedUserDetails, defaults);
+  const changedLabels = (area: keyof typeof changed) => changed[area].map(label => t(label));
+
+  const sections = [
+    { id: SETTINGS_SECTIONS.interface, label: t("usersettings.look.title") },
+    { id: SETTINGS_SECTIONS.account, label: t("usersettings.account.title") },
+    { id: SETTINGS_SECTIONS.photos, label: t("usersettings.photos.title") },
+    { id: SETTINGS_SECTIONS.recognition, label: t("usersettings.recognition.title") },
+    { id: SETTINGS_SECTIONS.sharing, label: t("sidemenu.sharing") },
+  ];
+
   return (
-    <SettingsPageFrame header={<PageHeader title={t("settings.header")} />}>
-      <Tabs
-        value={activeTab}
-        onChange={val => {
-          if (isSettingsTab(val)) setActiveTab(val);
-        }}
-        variant="pills"
-        keepMounted
-      >
-        <Tabs.List mb="md">
-          <Tabs.Tab value="general">{t("settings.tabGeneral")}</Tabs.Tab>
-          <Tabs.Tab value="scan">{t("settings.tabScan")}</Tabs.Tab>
-          <Tabs.Tab value="faces">{t("settings.tabFaces")}</Tabs.Tab>
-          <Tabs.Tab value="advanced">{t("settings.tabAdvanced")}</Tabs.Tab>
-        </Tabs.List>
-
-        <Tabs.Panel value="general">
-          <Stack>
-            <SettingsSection id={SETTINGS_SECTIONS.interface}>
-              <InterfaceCard {...cardProps} />
-            </SettingsSection>
-            <SettingsSection id={SETTINGS_SECTIONS.video}>
-              <SettingsCard>
-                <Title order={4} mb={16}>
-                  <Trans i18nKey="settings.videoplayback" />
-                  <SectionLink />
-                </Title>
-                <VideoPlaybackCard {...cardProps} />
-              </SettingsCard>
-            </SettingsSection>
-            <SettingsSection id={SETTINGS_SECTIONS.sharing}>
-              <UserSharingCard {...cardProps} />
-              <PublicSharingDefaultsCard {...cardProps} />
-              <PublicGalleryCard {...cardProps} />
-            </SettingsSection>
-          </Stack>
-        </Tabs.Panel>
-
-        <Tabs.Panel value="scan">
-          <Stack>
-            <SettingsSection id={SETTINGS_SECTIONS.scan}>
-              <ScanOptionsCard {...cardProps} />
-            </SettingsSection>
-            <SettingsSection id={SETTINGS_SECTIONS.duplicates}>
-              <DuplicateDetectionCard {...cardProps} />
-            </SettingsSection>
-            <SettingsSection id={SETTINGS_SECTIONS.burst}>
-              <SettingsCard>
-                <ConfigBurstDetection
-                  value={editedUserDetails.burst_detection_rules}
-                  onChange={value => edit({ burst_detection_rules: value })}
-                />
-              </SettingsCard>
-            </SettingsSection>
-          </Stack>
-        </Tabs.Panel>
-
-        <Tabs.Panel value="faces">
-          <Stack>
-            <SettingsSection id={SETTINGS_SECTIONS.faces}>
-              <FaceOptionsCard {...cardProps} />
-            </SettingsSection>
-            <SettingsSection id={SETTINGS_SECTIONS.captions}>
-              <CaptionContextCard {...cardProps} />
-            </SettingsSection>
-          </Stack>
-        </Tabs.Panel>
-
-        <Tabs.Panel value="advanced">
-          <Stack>
-            <SettingsSection id={SETTINGS_SECTIONS.metadata}>
-              <MetadataOptionsCard {...cardProps} saved={userSelfDetails} />
-              <RightsDefaultCard {...cardProps} saved={userSelfDetails} />
-            </SettingsSection>
-            <SettingsSection id={SETTINGS_SECTIONS.datetime}>
-              <SettingsCard>
-                <ConfigDateTime
-                  value={editedUserDetails.datetime_rules}
-                  onChange={value => edit({ datetime_rules: value || "[]" })}
-                  notice={
-                    dateRulesSaved && (
-                      <ApplyDateRulesOffer onApply={applyDateRules.start} onClose={() => setDateRulesSaved(false)} />
-                    )
-                  }
-                />
-              </SettingsCard>
-            </SettingsSection>
-            <OutOfLibraryCard />
-            <DatabaseMaintenanceCard />
-            <ExperimentalOptionsCard {...cardProps} />
-          </Stack>
-        </Tabs.Panel>
-      </Tabs>
-
+    <SettingsPageFrame withSectionNav header={<PageHeader title={t("settings.header")} />}>
+      <SectionNav sections={sections}>
+        <Stack>
+          <InterfaceCard {...cardProps} />
+          <AccountCard user={userSelfDetails} />
+          <PhotosArea
+            {...cardProps}
+            saved={userSelfDetails}
+            changed={changedLabels("photos")}
+            dateRulesOffer={{
+              shown: dateRulesSaved,
+              onApply: applyDateRules.start,
+              onClose: () => setDateRulesSaved(false),
+            }}
+          />
+          <RecognitionArea {...cardProps} changed={changedLabels("recognition")} />
+          <SharingArea {...cardProps} changed={changedLabels("sharing")} />
+        </Stack>
+      </SectionNav>
       {/* A refused save keeps the edits and the prompt, so the edits can be fixed. */}
       <SaveChangesDialog
         opened={draft.pending}

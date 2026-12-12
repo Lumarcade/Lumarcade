@@ -160,7 +160,7 @@ const domains: Record<string, Domain> = {
   },
   folders: {
     queries: {
-      useFetchDirsQuery: { before: ["folders", "dirTree", "/data"], after: folderKeys.dirTree("/data") },
+      useTopFoldersQuery: { before: ["folders", "dirTree", ""], after: folderKeys.dirTree("") },
       useFetchNextcloudDirsQuery: { before: ["folders", "nextcloudDirs"], after: folderKeys.nextcloudDirs() },
     },
     refreshes: [
@@ -296,6 +296,7 @@ const domains: Record<string, Domain> = {
       },
       useFetchSharedPhotosByMeQuery: { before: ["photoGrid", "sharedByMe"], after: photoGridKeys.sharedByMe() },
       useFetchSharedPhotosWithMeQuery: { before: ["photoGrid", "sharedWithMe"], after: photoGridKeys.sharedWithMe() },
+      useTrashCountQuery: { before: ["photoGrid", "trashCount"], after: photoGridKeys.trashCount() },
     },
     refreshes: [
       {
@@ -323,6 +324,7 @@ const domains: Record<string, Domain> = {
           "useFetchMyPublicPhotosQuery",
           "useFetchSharedPhotosByMeQuery",
           "useFetchSharedPhotosWithMeQuery",
+          "useTrashCountQuery",
         ],
       },
       {
@@ -560,7 +562,7 @@ describe("photoGridKeys.all", () => {
       .filter(([, { before }]) => before[0] === "photoGrid")
       .map(([name]) => name);
     // One query per grid kind.
-    expect(grids).toHaveLength(16);
+    expect(grids).toHaveLength(17);
     expect(matched(photoGridKeys.all)).toEqual([...grids, ...raw.map(queryKey => hashKey(queryKey))].sort());
   });
 });

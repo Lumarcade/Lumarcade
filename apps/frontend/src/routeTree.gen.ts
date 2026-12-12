@@ -15,11 +15,11 @@ import { Route as ProtectedIndexRouteImport } from './routes/_protected/index'
 import { Route as ProtectedAdminRouteImport } from './routes/_protected/admin'
 import { Route as ProtectedArchivedRouteImport } from './routes/_protected/archived'
 import { Route as ProtectedDeletedRouteImport } from './routes/_protected/deleted'
+import { Route as ProtectedDevicesRouteImport } from './routes/_protected/devices'
 import { Route as ProtectedDocumentsRouteImport } from './routes/_protected/documents'
 import { Route as ProtectedFacesRouteImport } from './routes/_protected/faces'
 import { Route as ProtectedFavoritesRouteImport } from './routes/_protected/favorites'
 import { Route as ProtectedHiddenRouteImport } from './routes/_protected/hidden'
-import { Route as ProtectedLargeFilesRouteImport } from './routes/_protected/large-files'
 import { Route as ProtectedLibraryRouteImport } from './routes/_protected/library'
 import { Route as ProtectedMemoriesRouteImport } from './routes/_protected/memories'
 import { Route as ProtectedNoalbumRouteImport } from './routes/_protected/noalbum'
@@ -28,21 +28,17 @@ import { Route as ProtectedNotimestampRouteImport } from './routes/_protected/no
 import { Route as ProtectedPhotosRouteImport } from './routes/_protected/photos'
 import { Route as ProtectedProfileRouteImport } from './routes/_protected/profile'
 import { Route as ProtectedRecentRouteImport } from './routes/_protected/recent'
-import { Route as ProtectedReelsRouteImport } from './routes/_protected/reels'
-import { Route as ProtectedRoamRouteImport } from './routes/_protected/roam'
 import { Route as ProtectedScreenshotsRouteImport } from './routes/_protected/screenshots'
 import { Route as ProtectedSettingsRouteImport } from './routes/_protected/settings'
-import { Route as ProtectedShareTargetRouteImport } from './routes/_protected/share-target'
 import { Route as ProtectedStacksRouteImport } from './routes/_protected/stacks'
-import { Route as ProtectedVaultRouteImport } from './routes/_protected/vault'
 import { Route as ProtectedVideosRouteImport } from './routes/_protected/videos'
 import { Route as PasswordResetIndexRouteImport } from './routes/password-reset.index'
+import { Route as PasswordResetProgramRouteImport } from './routes/password-reset.program'
 import { Route as PublicIndexRouteImport } from './routes/public/index'
 import { Route as PublicUsersRouteImport } from './routes/public/$users'
 import { Route as ProtectedAdminIndexRouteImport } from './routes/_protected/admin/index'
 import { Route as ProtectedAdminErrorReportsRouteImport } from './routes/_protected/admin/error-reports'
 import { Route as ProtectedAlbumIndexRouteImport } from './routes/_protected/album/index'
-import { Route as ProtectedAlbumNamePeopleRouteImport } from './routes/_protected/album/name-people'
 import { Route as ProtectedJobsIndexRouteImport } from './routes/_protected/jobs/index'
 import { Route as ProtectedJobsIdRouteImport } from './routes/_protected/jobs/$id'
 import { Route as ProtectedOrganizingTabRouteImport } from './routes/_protected/organizing.$tab'
@@ -59,7 +55,6 @@ import { Route as ProtectedStatisticsPlacetreeRouteImport } from './routes/_prot
 import { Route as ProtectedStatisticsSocialgraphRouteImport } from './routes/_protected/statistics/socialgraph'
 import { Route as ProtectedStatisticsTimelineRouteImport } from './routes/_protected/statistics/timeline'
 import { Route as ProtectedStatisticsWordcloudsRouteImport } from './routes/_protected/statistics/wordclouds'
-import { Route as ProtectedUploadBackupRouteImport } from './routes/_protected/upload.backup'
 import { Route as PublicPSlugRouteImport } from './routes/public/p.$slug'
 import { Route as PublicSSlugRouteImport } from './routes/public/s.$slug'
 import { Route as ProtectedAdminJobIdRouteImport } from './routes/_protected/admin/job.$id'
@@ -125,6 +120,11 @@ const ProtectedDeletedRoute = ProtectedDeletedRouteImport.update({
   path: '/deleted',
   getParentRoute: () => ProtectedRouteRoute,
 } as any)
+const ProtectedDevicesRoute = ProtectedDevicesRouteImport.update({
+  id: '/devices',
+  path: '/devices',
+  getParentRoute: () => ProtectedRouteRoute,
+} as any)
 const ProtectedDocumentsRoute = ProtectedDocumentsRouteImport.update({
   id: '/documents',
   path: '/documents',
@@ -143,11 +143,6 @@ const ProtectedFavoritesRoute = ProtectedFavoritesRouteImport.update({
 const ProtectedHiddenRoute = ProtectedHiddenRouteImport.update({
   id: '/hidden',
   path: '/hidden',
-  getParentRoute: () => ProtectedRouteRoute,
-} as any)
-const ProtectedLargeFilesRoute = ProtectedLargeFilesRouteImport.update({
-  id: '/large-files',
-  path: '/large-files',
   getParentRoute: () => ProtectedRouteRoute,
 } as any)
 const ProtectedLibraryRoute = ProtectedLibraryRouteImport.update({
@@ -190,16 +185,6 @@ const ProtectedRecentRoute = ProtectedRecentRouteImport.update({
   path: '/recent',
   getParentRoute: () => ProtectedRouteRoute,
 } as any)
-const ProtectedReelsRoute = ProtectedReelsRouteImport.update({
-  id: '/reels',
-  path: '/reels',
-  getParentRoute: () => ProtectedRouteRoute,
-} as any)
-const ProtectedRoamRoute = ProtectedRoamRouteImport.update({
-  id: '/roam',
-  path: '/roam',
-  getParentRoute: () => ProtectedRouteRoute,
-} as any)
 const ProtectedScreenshotsRoute = ProtectedScreenshotsRouteImport.update({
   id: '/screenshots',
   path: '/screenshots',
@@ -210,19 +195,9 @@ const ProtectedSettingsRoute = ProtectedSettingsRouteImport.update({
   path: '/settings',
   getParentRoute: () => ProtectedRouteRoute,
 } as any)
-const ProtectedShareTargetRoute = ProtectedShareTargetRouteImport.update({
-  id: '/share-target',
-  path: '/share-target',
-  getParentRoute: () => ProtectedRouteRoute,
-} as any)
 const ProtectedStacksRoute = ProtectedStacksRouteImport.update({
   id: '/stacks',
   path: '/stacks',
-  getParentRoute: () => ProtectedRouteRoute,
-} as any)
-const ProtectedVaultRoute = ProtectedVaultRouteImport.update({
-  id: '/vault',
-  path: '/vault',
   getParentRoute: () => ProtectedRouteRoute,
 } as any)
 const ProtectedVideosRoute = ProtectedVideosRouteImport.update({
@@ -233,6 +208,11 @@ const ProtectedVideosRoute = ProtectedVideosRouteImport.update({
 const PasswordResetIndexRoute = PasswordResetIndexRouteImport.update({
   id: '/password-reset/',
   path: '/password-reset/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PasswordResetProgramRoute = PasswordResetProgramRouteImport.update({
+  id: '/password-reset/program',
+  path: '/password-reset/program',
   getParentRoute: () => rootRouteImport,
 } as any)
 const PublicIndexRoute = PublicIndexRouteImport.update({
@@ -261,12 +241,6 @@ const ProtectedAlbumIndexRoute = ProtectedAlbumIndexRouteImport.update({
   path: '/album/',
   getParentRoute: () => ProtectedRouteRoute,
 } as any)
-const ProtectedAlbumNamePeopleRoute =
-  ProtectedAlbumNamePeopleRouteImport.update({
-    id: '/album/name-people',
-    path: '/album/name-people',
-    getParentRoute: () => ProtectedRouteRoute,
-  } as any)
 const ProtectedJobsIndexRoute = ProtectedJobsIndexRouteImport.update({
   id: '/jobs/',
   path: '/jobs/',
@@ -354,11 +328,6 @@ const ProtectedStatisticsWordcloudsRoute =
     path: '/statistics/wordclouds',
     getParentRoute: () => ProtectedRouteRoute,
   } as any)
-const ProtectedUploadBackupRoute = ProtectedUploadBackupRouteImport.update({
-  id: '/upload/backup',
-  path: '/upload/backup',
-  getParentRoute: () => ProtectedRouteRoute,
-} as any)
 const PublicPSlugRoute = PublicPSlugRouteImport.update({
   id: '/p/$slug',
   path: '/p/$slug',
@@ -505,11 +474,11 @@ export interface FileRoutesByFullPath {
   '/admin': typeof ProtectedAdminRouteWithChildren
   '/archived': typeof ProtectedArchivedRoute
   '/deleted': typeof ProtectedDeletedRoute
+  '/devices': typeof ProtectedDevicesRoute
   '/documents': typeof ProtectedDocumentsRoute
   '/faces': typeof ProtectedFacesRoute
   '/favorites': typeof ProtectedFavoritesRoute
   '/hidden': typeof ProtectedHiddenRoute
-  '/large-files': typeof ProtectedLargeFilesRoute
   '/library': typeof ProtectedLibraryRoute
   '/memories': typeof ProtectedMemoriesRoute
   '/noalbum': typeof ProtectedNoalbumRoute
@@ -518,19 +487,15 @@ export interface FileRoutesByFullPath {
   '/photos': typeof ProtectedPhotosRoute
   '/profile': typeof ProtectedProfileRoute
   '/recent': typeof ProtectedRecentRoute
-  '/reels': typeof ProtectedReelsRoute
-  '/roam': typeof ProtectedRoamRoute
   '/screenshots': typeof ProtectedScreenshotsRoute
   '/settings': typeof ProtectedSettingsRoute
-  '/share-target': typeof ProtectedShareTargetRoute
   '/stacks': typeof ProtectedStacksRoute
-  '/vault': typeof ProtectedVaultRoute
   '/videos': typeof ProtectedVideosRoute
+  '/password-reset/program': typeof PasswordResetProgramRoute
   '/public/$users': typeof PublicUsersRoute
   '/password-reset/': typeof PasswordResetIndexRoute
   '/public/': typeof PublicIndexRoute
   '/admin/error-reports': typeof ProtectedAdminErrorReportsRoute
-  '/album/name-people': typeof ProtectedAlbumNamePeopleRoute
   '/jobs/$id': typeof ProtectedJobsIdRoute
   '/organizing/$tab': typeof ProtectedOrganizingTabRoute
   '/photo/$id': typeof ProtectedPhotoIdRoute
@@ -543,7 +508,6 @@ export interface FileRoutesByFullPath {
   '/statistics/socialgraph': typeof ProtectedStatisticsSocialgraphRoute
   '/statistics/timeline': typeof ProtectedStatisticsTimelineRoute
   '/statistics/wordclouds': typeof ProtectedStatisticsWordcloudsRoute
-  '/upload/backup': typeof ProtectedUploadBackupRoute
   '/public/p/$slug': typeof PublicPSlugRoute
   '/public/s/$slug': typeof PublicSSlugRoute
   '/admin/': typeof ProtectedAdminIndexRoute
@@ -581,11 +545,11 @@ export interface FileRoutesByTo {
   '/signup': typeof SignupRoute
   '/archived': typeof ProtectedArchivedRoute
   '/deleted': typeof ProtectedDeletedRoute
+  '/devices': typeof ProtectedDevicesRoute
   '/documents': typeof ProtectedDocumentsRoute
   '/faces': typeof ProtectedFacesRoute
   '/favorites': typeof ProtectedFavoritesRoute
   '/hidden': typeof ProtectedHiddenRoute
-  '/large-files': typeof ProtectedLargeFilesRoute
   '/library': typeof ProtectedLibraryRoute
   '/memories': typeof ProtectedMemoriesRoute
   '/noalbum': typeof ProtectedNoalbumRoute
@@ -594,20 +558,16 @@ export interface FileRoutesByTo {
   '/photos': typeof ProtectedPhotosRoute
   '/profile': typeof ProtectedProfileRoute
   '/recent': typeof ProtectedRecentRoute
-  '/reels': typeof ProtectedReelsRoute
-  '/roam': typeof ProtectedRoamRoute
   '/screenshots': typeof ProtectedScreenshotsRoute
   '/settings': typeof ProtectedSettingsRoute
-  '/share-target': typeof ProtectedShareTargetRoute
   '/stacks': typeof ProtectedStacksRoute
-  '/vault': typeof ProtectedVaultRoute
   '/videos': typeof ProtectedVideosRoute
+  '/password-reset/program': typeof PasswordResetProgramRoute
   '/public/$users': typeof PublicUsersRoute
   '/': typeof ProtectedIndexRoute
   '/password-reset': typeof PasswordResetIndexRoute
   '/public': typeof PublicIndexRoute
   '/admin/error-reports': typeof ProtectedAdminErrorReportsRoute
-  '/album/name-people': typeof ProtectedAlbumNamePeopleRoute
   '/jobs/$id': typeof ProtectedJobsIdRoute
   '/organizing/$tab': typeof ProtectedOrganizingTabRoute
   '/photo/$id': typeof ProtectedPhotoIdRoute
@@ -620,7 +580,6 @@ export interface FileRoutesByTo {
   '/statistics/socialgraph': typeof ProtectedStatisticsSocialgraphRoute
   '/statistics/timeline': typeof ProtectedStatisticsTimelineRoute
   '/statistics/wordclouds': typeof ProtectedStatisticsWordcloudsRoute
-  '/upload/backup': typeof ProtectedUploadBackupRoute
   '/public/p/$slug': typeof PublicPSlugRoute
   '/public/s/$slug': typeof PublicSSlugRoute
   '/admin': typeof ProtectedAdminIndexRoute
@@ -662,11 +621,11 @@ export interface FileRoutesById {
   '/_protected/admin': typeof ProtectedAdminRouteWithChildren
   '/_protected/archived': typeof ProtectedArchivedRoute
   '/_protected/deleted': typeof ProtectedDeletedRoute
+  '/_protected/devices': typeof ProtectedDevicesRoute
   '/_protected/documents': typeof ProtectedDocumentsRoute
   '/_protected/faces': typeof ProtectedFacesRoute
   '/_protected/favorites': typeof ProtectedFavoritesRoute
   '/_protected/hidden': typeof ProtectedHiddenRoute
-  '/_protected/large-files': typeof ProtectedLargeFilesRoute
   '/_protected/library': typeof ProtectedLibraryRoute
   '/_protected/memories': typeof ProtectedMemoriesRoute
   '/_protected/noalbum': typeof ProtectedNoalbumRoute
@@ -675,20 +634,16 @@ export interface FileRoutesById {
   '/_protected/photos': typeof ProtectedPhotosRoute
   '/_protected/profile': typeof ProtectedProfileRoute
   '/_protected/recent': typeof ProtectedRecentRoute
-  '/_protected/reels': typeof ProtectedReelsRoute
-  '/_protected/roam': typeof ProtectedRoamRoute
   '/_protected/screenshots': typeof ProtectedScreenshotsRoute
   '/_protected/settings': typeof ProtectedSettingsRoute
-  '/_protected/share-target': typeof ProtectedShareTargetRoute
   '/_protected/stacks': typeof ProtectedStacksRoute
-  '/_protected/vault': typeof ProtectedVaultRoute
   '/_protected/videos': typeof ProtectedVideosRoute
+  '/password-reset/program': typeof PasswordResetProgramRoute
   '/public/$users': typeof PublicUsersRoute
   '/_protected/': typeof ProtectedIndexRoute
   '/password-reset/': typeof PasswordResetIndexRoute
   '/public/': typeof PublicIndexRoute
   '/_protected/admin/error-reports': typeof ProtectedAdminErrorReportsRoute
-  '/_protected/album/name-people': typeof ProtectedAlbumNamePeopleRoute
   '/_protected/jobs/$id': typeof ProtectedJobsIdRoute
   '/_protected/organizing/$tab': typeof ProtectedOrganizingTabRoute
   '/_protected/photo/$id': typeof ProtectedPhotoIdRoute
@@ -701,7 +656,6 @@ export interface FileRoutesById {
   '/_protected/statistics/socialgraph': typeof ProtectedStatisticsSocialgraphRoute
   '/_protected/statistics/timeline': typeof ProtectedStatisticsTimelineRoute
   '/_protected/statistics/wordclouds': typeof ProtectedStatisticsWordcloudsRoute
-  '/_protected/upload/backup': typeof ProtectedUploadBackupRoute
   '/public/p/$slug': typeof PublicPSlugRoute
   '/public/s/$slug': typeof PublicSSlugRoute
   '/_protected/admin/': typeof ProtectedAdminIndexRoute
@@ -744,11 +698,11 @@ export interface FileRouteTypes {
     | '/admin'
     | '/archived'
     | '/deleted'
+    | '/devices'
     | '/documents'
     | '/faces'
     | '/favorites'
     | '/hidden'
-    | '/large-files'
     | '/library'
     | '/memories'
     | '/noalbum'
@@ -757,19 +711,15 @@ export interface FileRouteTypes {
     | '/photos'
     | '/profile'
     | '/recent'
-    | '/reels'
-    | '/roam'
     | '/screenshots'
     | '/settings'
-    | '/share-target'
     | '/stacks'
-    | '/vault'
     | '/videos'
+    | '/password-reset/program'
     | '/public/$users'
     | '/password-reset/'
     | '/public/'
     | '/admin/error-reports'
-    | '/album/name-people'
     | '/jobs/$id'
     | '/organizing/$tab'
     | '/photo/$id'
@@ -782,7 +732,6 @@ export interface FileRouteTypes {
     | '/statistics/socialgraph'
     | '/statistics/timeline'
     | '/statistics/wordclouds'
-    | '/upload/backup'
     | '/public/p/$slug'
     | '/public/s/$slug'
     | '/admin/'
@@ -820,11 +769,11 @@ export interface FileRouteTypes {
     | '/signup'
     | '/archived'
     | '/deleted'
+    | '/devices'
     | '/documents'
     | '/faces'
     | '/favorites'
     | '/hidden'
-    | '/large-files'
     | '/library'
     | '/memories'
     | '/noalbum'
@@ -833,20 +782,16 @@ export interface FileRouteTypes {
     | '/photos'
     | '/profile'
     | '/recent'
-    | '/reels'
-    | '/roam'
     | '/screenshots'
     | '/settings'
-    | '/share-target'
     | '/stacks'
-    | '/vault'
     | '/videos'
+    | '/password-reset/program'
     | '/public/$users'
     | '/'
     | '/password-reset'
     | '/public'
     | '/admin/error-reports'
-    | '/album/name-people'
     | '/jobs/$id'
     | '/organizing/$tab'
     | '/photo/$id'
@@ -859,7 +804,6 @@ export interface FileRouteTypes {
     | '/statistics/socialgraph'
     | '/statistics/timeline'
     | '/statistics/wordclouds'
-    | '/upload/backup'
     | '/public/p/$slug'
     | '/public/s/$slug'
     | '/admin'
@@ -900,11 +844,11 @@ export interface FileRouteTypes {
     | '/_protected/admin'
     | '/_protected/archived'
     | '/_protected/deleted'
+    | '/_protected/devices'
     | '/_protected/documents'
     | '/_protected/faces'
     | '/_protected/favorites'
     | '/_protected/hidden'
-    | '/_protected/large-files'
     | '/_protected/library'
     | '/_protected/memories'
     | '/_protected/noalbum'
@@ -913,20 +857,16 @@ export interface FileRouteTypes {
     | '/_protected/photos'
     | '/_protected/profile'
     | '/_protected/recent'
-    | '/_protected/reels'
-    | '/_protected/roam'
     | '/_protected/screenshots'
     | '/_protected/settings'
-    | '/_protected/share-target'
     | '/_protected/stacks'
-    | '/_protected/vault'
     | '/_protected/videos'
+    | '/password-reset/program'
     | '/public/$users'
     | '/_protected/'
     | '/password-reset/'
     | '/public/'
     | '/_protected/admin/error-reports'
-    | '/_protected/album/name-people'
     | '/_protected/jobs/$id'
     | '/_protected/organizing/$tab'
     | '/_protected/photo/$id'
@@ -939,7 +879,6 @@ export interface FileRouteTypes {
     | '/_protected/statistics/socialgraph'
     | '/_protected/statistics/timeline'
     | '/_protected/statistics/wordclouds'
-    | '/_protected/upload/backup'
     | '/public/p/$slug'
     | '/public/s/$slug'
     | '/_protected/admin/'
@@ -978,6 +917,7 @@ export interface RootRouteChildren {
   PublicRouteRoute: typeof PublicRouteRouteWithChildren
   LoginRoute: typeof LoginRoute
   SignupRoute: typeof SignupRoute
+  PasswordResetProgramRoute: typeof PasswordResetProgramRoute
   PasswordResetIndexRoute: typeof PasswordResetIndexRoute
   PasswordResetConfirmUidTokenRoute: typeof PasswordResetConfirmUidTokenRoute
 }
@@ -1040,6 +980,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ProtectedDeletedRouteImport
       parentRoute: typeof ProtectedRouteRoute
     }
+    '/_protected/devices': {
+      id: '/_protected/devices'
+      path: '/devices'
+      fullPath: '/devices'
+      preLoaderRoute: typeof ProtectedDevicesRouteImport
+      parentRoute: typeof ProtectedRouteRoute
+    }
     '/_protected/documents': {
       id: '/_protected/documents'
       path: '/documents'
@@ -1066,13 +1013,6 @@ declare module '@tanstack/react-router' {
       path: '/hidden'
       fullPath: '/hidden'
       preLoaderRoute: typeof ProtectedHiddenRouteImport
-      parentRoute: typeof ProtectedRouteRoute
-    }
-    '/_protected/large-files': {
-      id: '/_protected/large-files'
-      path: '/large-files'
-      fullPath: '/large-files'
-      preLoaderRoute: typeof ProtectedLargeFilesRouteImport
       parentRoute: typeof ProtectedRouteRoute
     }
     '/_protected/library': {
@@ -1131,20 +1071,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ProtectedRecentRouteImport
       parentRoute: typeof ProtectedRouteRoute
     }
-    '/_protected/reels': {
-      id: '/_protected/reels'
-      path: '/reels'
-      fullPath: '/reels'
-      preLoaderRoute: typeof ProtectedReelsRouteImport
-      parentRoute: typeof ProtectedRouteRoute
-    }
-    '/_protected/roam': {
-      id: '/_protected/roam'
-      path: '/roam'
-      fullPath: '/roam'
-      preLoaderRoute: typeof ProtectedRoamRouteImport
-      parentRoute: typeof ProtectedRouteRoute
-    }
     '/_protected/screenshots': {
       id: '/_protected/screenshots'
       path: '/screenshots'
@@ -1159,25 +1085,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ProtectedSettingsRouteImport
       parentRoute: typeof ProtectedRouteRoute
     }
-    '/_protected/share-target': {
-      id: '/_protected/share-target'
-      path: '/share-target'
-      fullPath: '/share-target'
-      preLoaderRoute: typeof ProtectedShareTargetRouteImport
-      parentRoute: typeof ProtectedRouteRoute
-    }
     '/_protected/stacks': {
       id: '/_protected/stacks'
       path: '/stacks'
       fullPath: '/stacks'
       preLoaderRoute: typeof ProtectedStacksRouteImport
-      parentRoute: typeof ProtectedRouteRoute
-    }
-    '/_protected/vault': {
-      id: '/_protected/vault'
-      path: '/vault'
-      fullPath: '/vault'
-      preLoaderRoute: typeof ProtectedVaultRouteImport
       parentRoute: typeof ProtectedRouteRoute
     }
     '/_protected/videos': {
@@ -1192,6 +1104,13 @@ declare module '@tanstack/react-router' {
       path: '/password-reset'
       fullPath: '/password-reset/'
       preLoaderRoute: typeof PasswordResetIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/password-reset/program': {
+      id: '/password-reset/program'
+      path: '/password-reset/program'
+      fullPath: '/password-reset/program'
+      preLoaderRoute: typeof PasswordResetProgramRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/public/': {
@@ -1227,13 +1146,6 @@ declare module '@tanstack/react-router' {
       path: '/album'
       fullPath: '/album/'
       preLoaderRoute: typeof ProtectedAlbumIndexRouteImport
-      parentRoute: typeof ProtectedRouteRoute
-    }
-    '/_protected/album/name-people': {
-      id: '/_protected/album/name-people'
-      path: '/album/name-people'
-      fullPath: '/album/name-people'
-      preLoaderRoute: typeof ProtectedAlbumNamePeopleRouteImport
       parentRoute: typeof ProtectedRouteRoute
     }
     '/_protected/jobs/': {
@@ -1346,13 +1258,6 @@ declare module '@tanstack/react-router' {
       path: '/statistics/wordclouds'
       fullPath: '/statistics/wordclouds'
       preLoaderRoute: typeof ProtectedStatisticsWordcloudsRouteImport
-      parentRoute: typeof ProtectedRouteRoute
-    }
-    '/_protected/upload/backup': {
-      id: '/_protected/upload/backup'
-      path: '/upload/backup'
-      fullPath: '/upload/backup'
-      preLoaderRoute: typeof ProtectedUploadBackupRouteImport
       parentRoute: typeof ProtectedRouteRoute
     }
     '/public/p/$slug': {
@@ -1553,11 +1458,11 @@ interface ProtectedRouteRouteChildren {
   ProtectedAdminRoute: typeof ProtectedAdminRouteWithChildren
   ProtectedArchivedRoute: typeof ProtectedArchivedRoute
   ProtectedDeletedRoute: typeof ProtectedDeletedRoute
+  ProtectedDevicesRoute: typeof ProtectedDevicesRoute
   ProtectedDocumentsRoute: typeof ProtectedDocumentsRoute
   ProtectedFacesRoute: typeof ProtectedFacesRoute
   ProtectedFavoritesRoute: typeof ProtectedFavoritesRoute
   ProtectedHiddenRoute: typeof ProtectedHiddenRoute
-  ProtectedLargeFilesRoute: typeof ProtectedLargeFilesRoute
   ProtectedLibraryRoute: typeof ProtectedLibraryRoute
   ProtectedMemoriesRoute: typeof ProtectedMemoriesRoute
   ProtectedNoalbumRoute: typeof ProtectedNoalbumRoute
@@ -1566,16 +1471,11 @@ interface ProtectedRouteRouteChildren {
   ProtectedPhotosRoute: typeof ProtectedPhotosRoute
   ProtectedProfileRoute: typeof ProtectedProfileRoute
   ProtectedRecentRoute: typeof ProtectedRecentRoute
-  ProtectedReelsRoute: typeof ProtectedReelsRoute
-  ProtectedRoamRoute: typeof ProtectedRoamRoute
   ProtectedScreenshotsRoute: typeof ProtectedScreenshotsRoute
   ProtectedSettingsRoute: typeof ProtectedSettingsRoute
-  ProtectedShareTargetRoute: typeof ProtectedShareTargetRoute
   ProtectedStacksRoute: typeof ProtectedStacksRoute
-  ProtectedVaultRoute: typeof ProtectedVaultRoute
   ProtectedVideosRoute: typeof ProtectedVideosRoute
   ProtectedIndexRoute: typeof ProtectedIndexRoute
-  ProtectedAlbumNamePeopleRoute: typeof ProtectedAlbumNamePeopleRoute
   ProtectedJobsIdRoute: typeof ProtectedJobsIdRoute
   ProtectedOrganizingTabRoute: typeof ProtectedOrganizingTabRoute
   ProtectedPhotoIdRoute: typeof ProtectedPhotoIdRoute
@@ -1588,7 +1488,6 @@ interface ProtectedRouteRouteChildren {
   ProtectedStatisticsSocialgraphRoute: typeof ProtectedStatisticsSocialgraphRoute
   ProtectedStatisticsTimelineRoute: typeof ProtectedStatisticsTimelineRoute
   ProtectedStatisticsWordcloudsRoute: typeof ProtectedStatisticsWordcloudsRoute
-  ProtectedUploadBackupRoute: typeof ProtectedUploadBackupRoute
   ProtectedAlbumIndexRoute: typeof ProtectedAlbumIndexRoute
   ProtectedJobsIndexRoute: typeof ProtectedJobsIndexRoute
   ProtectedSearchIndexRoute: typeof ProtectedSearchIndexRoute
@@ -1621,11 +1520,11 @@ const ProtectedRouteRouteChildren: ProtectedRouteRouteChildren = {
   ProtectedAdminRoute: ProtectedAdminRouteWithChildren,
   ProtectedArchivedRoute: ProtectedArchivedRoute,
   ProtectedDeletedRoute: ProtectedDeletedRoute,
+  ProtectedDevicesRoute: ProtectedDevicesRoute,
   ProtectedDocumentsRoute: ProtectedDocumentsRoute,
   ProtectedFacesRoute: ProtectedFacesRoute,
   ProtectedFavoritesRoute: ProtectedFavoritesRoute,
   ProtectedHiddenRoute: ProtectedHiddenRoute,
-  ProtectedLargeFilesRoute: ProtectedLargeFilesRoute,
   ProtectedLibraryRoute: ProtectedLibraryRoute,
   ProtectedMemoriesRoute: ProtectedMemoriesRoute,
   ProtectedNoalbumRoute: ProtectedNoalbumRoute,
@@ -1634,16 +1533,11 @@ const ProtectedRouteRouteChildren: ProtectedRouteRouteChildren = {
   ProtectedPhotosRoute: ProtectedPhotosRoute,
   ProtectedProfileRoute: ProtectedProfileRoute,
   ProtectedRecentRoute: ProtectedRecentRoute,
-  ProtectedReelsRoute: ProtectedReelsRoute,
-  ProtectedRoamRoute: ProtectedRoamRoute,
   ProtectedScreenshotsRoute: ProtectedScreenshotsRoute,
   ProtectedSettingsRoute: ProtectedSettingsRoute,
-  ProtectedShareTargetRoute: ProtectedShareTargetRoute,
   ProtectedStacksRoute: ProtectedStacksRoute,
-  ProtectedVaultRoute: ProtectedVaultRoute,
   ProtectedVideosRoute: ProtectedVideosRoute,
   ProtectedIndexRoute: ProtectedIndexRoute,
-  ProtectedAlbumNamePeopleRoute: ProtectedAlbumNamePeopleRoute,
   ProtectedJobsIdRoute: ProtectedJobsIdRoute,
   ProtectedOrganizingTabRoute: ProtectedOrganizingTabRoute,
   ProtectedPhotoIdRoute: ProtectedPhotoIdRoute,
@@ -1656,7 +1550,6 @@ const ProtectedRouteRouteChildren: ProtectedRouteRouteChildren = {
   ProtectedStatisticsSocialgraphRoute: ProtectedStatisticsSocialgraphRoute,
   ProtectedStatisticsTimelineRoute: ProtectedStatisticsTimelineRoute,
   ProtectedStatisticsWordcloudsRoute: ProtectedStatisticsWordcloudsRoute,
-  ProtectedUploadBackupRoute: ProtectedUploadBackupRoute,
   ProtectedAlbumIndexRoute: ProtectedAlbumIndexRoute,
   ProtectedJobsIndexRoute: ProtectedJobsIndexRoute,
   ProtectedSearchIndexRoute: ProtectedSearchIndexRoute,
@@ -1715,6 +1608,7 @@ const rootRouteChildren: RootRouteChildren = {
   PublicRouteRoute: PublicRouteRouteWithChildren,
   LoginRoute: LoginRoute,
   SignupRoute: SignupRoute,
+  PasswordResetProgramRoute: PasswordResetProgramRoute,
   PasswordResetIndexRoute: PasswordResetIndexRoute,
   PasswordResetConfirmUidTokenRoute: PasswordResetConfirmUidTokenRoute,
 }

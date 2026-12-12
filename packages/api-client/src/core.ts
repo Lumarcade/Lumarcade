@@ -8,13 +8,16 @@ export type {
   DateTimeChange,
   MapBounds,
   PhotoCategory,
+  PurgeBound,
   SearchFilters,
   SelectAllPhotos,
   SharedGroupKind,
   SyncPullParams,
+  TrashSnapshot,
   UserAlbumOptions,
   UserPlaceCircle,
   UserPlaceFields,
 } from "./endpoints";
+export * from "./answers";
 export * from "./media";
-export { ResponseParseError, type ParsedEntries } from "./util/parse";
+export { ForeignAnswerError, ResponseParseError, type ParsedEntries } from "./util/parse";

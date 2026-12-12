@@ -11,6 +11,8 @@ import datetime
 import uuid
 from unittest.mock import patch
 
+from django.db import connection
+from django.db.migrations.recorder import MigrationRecorder
 from django.test import TestCase
 from django.utils import timezone
 from rest_framework.test import APIClient
@@ -44,11 +46,6 @@ PHOTOS_URL = "/api/sync/photos/"
 
 
 def sync_pull(client, url, cursor=None, page_size=None):
-    """Drive the pull loop to quiescence.
-
-    Returns ``(items, tombstones, durable_cursor)`` where ``durable_cursor`` is
-    the last non-null ``next_cursor`` (safe to resume from later).
-    """
     items, tombstones = [], []
     durable = cursor
     loop_cursor = cursor
@@ -64,10 +61,10 @@ def sync_pull(client, url, cursor=None, page_size=None):
         items.extend(data["items"])
         tombstones.extend(data["tombstones"])
         nxt = data["next_cursor"]
+        durable = data["resume_cursor"]
         if nxt is None:
             break
         loop_cursor = nxt
-        durable = nxt
     return items, tombstones, durable
 
 
@@ -107,13 +104,13 @@ class SyncPhotosCursorTest(TestCase):
         create_test_photos(number_of_photos=3, owner=self.user)
         resp = self.client.get(PHOTOS_URL)
         data = resp.json()
-        self.assertEqual(data["v"], 1)
+        self.assertEqual(data["v"], 2)
         self.assertEqual(data["total"], 3)
         self.assertIn("server_time", data)
         self.assertEqual(data["tombstones"], [])
 
         # A cursored (non-seed) request omits `total`.
-        resp2 = self.client.get(PHOTOS_URL, {"cursor": data["next_cursor"]})
+        resp2 = self.client.get(PHOTOS_URL, {"cursor": data["resume_cursor"]})
         self.assertNotIn("total", resp2.json())
 
     def test_page_size_capped(self):
@@ -495,6 +492,24 @@ class SyncCountsTest(TestCase):
         self.assertEqual(data["tags"], 1)
         self.assertEqual(data["persons"], 1)
 
+    def test_counts_name_the_database_so_a_reinstall_is_noticed(self):
+        first = self.client.get("/api/sync/counts/").json()["database_id"]
+        self.assertRegex(first, r"^[0-9a-f]{16}$")
+        self.assertEqual(
+            self.client.get("/api/sync/counts/").json()["database_id"], first
+        )
+
+        recorder = MigrationRecorder(connection).migration_qs
+        oldest = recorder.order_by("id").first()
+        assert oldest is not None
+        recorder.filter(pk=oldest.pk).update(
+            applied=oldest.applied + datetime.timedelta(days=1)
+        )
+
+        self.assertNotEqual(
+            self.client.get("/api/sync/counts/").json()["database_id"], first
+        )
+
 
 class SyncOtherFeedsTest(TestCase):
     def setUp(self):
@@ -529,7 +544,7 @@ class SyncOtherFeedsTest(TestCase):
             resp = self.client.get(url)
             self.assertEqual(resp.status_code, 200, url)
             data = resp.json()
-            self.assertEqual(data["v"], 1, url)
+            self.assertEqual(data["v"], 2, url)
             self.assertIn("items", data)
             self.assertIn("next_cursor", data)
             self.assertIn("total", data)

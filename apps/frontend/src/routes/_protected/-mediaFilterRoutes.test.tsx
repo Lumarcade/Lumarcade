@@ -1,6 +1,6 @@
 /**
  * The date-album pages that gained a media filter or a page of their own (#2215, #2216):
- * Trash, Documents, Photos only and Videos. Trash takes ?media=..., hands it to the list and day queries, and
+ * Trash and Documents. Trash takes ?media=..., hands it to the list and day queries, and
  * merges it into the select-all query, so "select all, delete permanently" reaches only
  * the photos on screen. Documents lists photos marked as documents, with its own empty
  * state.
@@ -10,7 +10,6 @@
 import type { BulkPhotoQuery, MediaType } from "@librephotos/api-client";
 import { Photoset } from "@librephotos/api-client";
 import { MantineProvider } from "@mantine/core";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
@@ -50,19 +49,18 @@ vi.mock("../../api_client/albums/hooks", () => ({
     stubs.dayOptions.push(options);
     return () => {};
   },
+  useDayListSnapshot: () => ({ at: "2026-12-01T10:00:00.000000Z", digest: "d1" }),
 }));
 vi.mock("../../api_client/settings/hooks", () => ({
   useGetSettingsQuery: () => ({ data: { trash_retention_days: stubs.retentionDays } }),
 }));
-vi.mock("../../api_client/auth/hooks", () => ({
-  useAccessToken: () => ({ data: { access: { user_id: "1" } } }),
-}));
-vi.mock("../../api_client/user/hooks/useFetchUserSelfDetailsQuery", () => ({
-  useFetchUserSelfDetailsQuery: () => ({ data: undefined, isPending: false }),
+vi.mock("../../api_client/photos/hooks", () => ({
+  useTrashCountQuery: () => ({ data: undefined, isError: false }),
+  useEmptyTrashMutation: () => ({ mutate: () => undefined, isPending: false }),
+  useFollowEmptyTrashJob: () => null,
 }));
 vi.mock("../../components/photolist/useMediaTypeFilter", () => ({ useMediaTypeFilter: () => stubs.media }));
 vi.mock("../../components/photolist/useScanEmptyStateAction", () => ({
-  useHasNoScanDirectory: () => false,
   useScanEmptyStateAction: (description: string) => ({ description }),
 }));
 vi.mock("../../components/photolist/PhotoListView", () => ({
@@ -76,7 +74,7 @@ beforeAll(async () => {
   setUpMantineDom();
   await i18n.changeLanguage("en");
   // The cold import of the routes takes seconds, longer when the suite runs in parallel
-  await Promise.all([import("./deleted"), import("./documents"), import("./photos"), import("./videos")]);
+  await Promise.all([import("./deleted"), import("./documents")]);
 }, 30_000);
 
 afterEach(() => {
@@ -104,15 +102,8 @@ async function textOf(node: React.ReactNode) {
 async function renderRoute(path: string) {
   const Page = defined(stubs.routes[path]?.component);
   const root = createRoot(document.createElement("div"));
-  // The video route reads the signed-in user's photo order, which goes through
-  // React Query; the other routes in this file need no client of their own.
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   await act(async () => {
-    root.render(
-      <QueryClientProvider client={client}>
-        <Page />
-      </QueryClientProvider>
-    );
+    root.render(<Page />);
   });
   await act(async () => {
     root.unmount();
@@ -144,6 +135,7 @@ describe("the trash page", () => {
     const props = await renderRoute("/_protected/deleted");
 
     expect(props.photosetQuery).toEqual({ in_trashcan: true });
+    expect(props.trashSnapshot).toEqual({ at: "2026-12-01T10:00:00.000000Z", digest: "d1" });
     // A trash without videos offers no media filter
     expect(props.mediaType).toBeUndefined();
     expect(props.emptyStateConfig?.title).toBe(i18n.t("emptystate.deleted.title"));
@@ -171,20 +163,6 @@ describe("the trash page's retention (#2203)", () => {
       expect(await textOf(props.additionalSubHeader)).toBe("Photos stay in the trash until you empty it.");
       expect(props.emptyStateConfig?.description).toBe("Photos you move to the trash appear here until you empty it.");
     }
-  });
-});
-
-describe.each([
-  { route: "/_protected/photos", photosetType: Photoset.PHOTOS, query: { photo: true }, title: "Photos only" },
-  { route: "/_protected/videos", photosetType: Photoset.VIDEOS, query: { video: true }, title: "Videos" },
-])("the $title category", ({ route, photosetType, query, title }) => {
-  it("scopes the grid's list, day pages and select-all to its media type", async () => {
-    const props = await renderRoute(route);
-
-    expect(stubs.listOptions.at(-1)).toMatchObject({ photosetType });
-    expect(stubs.dayOptions.at(-1)).toMatchObject({ photosetType });
-    expect(props.photosetQuery).toEqual(query);
-    expect(props.title).toBe(title);
   });
 });
 

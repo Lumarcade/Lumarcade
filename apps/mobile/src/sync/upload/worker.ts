@@ -30,21 +30,37 @@
  */
 import {
   BACKOFF_BASE_MS,
+  beginSelectedUpload,
+  forgetUploadProgress,
+  HASH_STATE_ICLOUD,
+  holdUploadForAlbum,
+  isUploadSelected,
   markDone,
   markFailed,
   markSkipped,
+  MAX_ATTEMPTS,
   nextEligible,
   QUEUE_ITEM_COLUMNS,
+  refuseUpload,
+  rememberUploadedHash,
   setQueueState,
+  setUploadProgress,
+  settleUnchangedUpload,
+  uploadedHashOf,
+  uploadResumeOf,
+  withdrawUnselectedUpload,
   type AppDatabase,
   type QueueItem,
   type SyncLogEntry,
 } from "@librephotos/local-db";
+import { isNetworkFailure, judgeFailure, type Failure } from "@librephotos/api-client";
 import { sql } from "drizzle-orm";
+import { untilStopped } from "@/lib/requests";
 import { storeHash } from "@/sync/device/hasher";
 import type { AssetMaterializer } from "@/sync/device/types";
 import type { UploadGate } from "./gate";
-import { rawMd5, type UploadTransport } from "./transport";
+import type { ExcludedAlbumCheck } from "./selection";
+import { HttpError, rawMd5, uploadIsStale, type UploadResult, type UploadResume, type UploadTransport } from "./transport";
 
 export class UploadAbortedError extends Error {
   constructor() {
@@ -53,10 +69,16 @@ export class UploadAbortedError extends Error {
   }
 }
 
+class AlbumUnknownError extends Error {}
+
+export const SERVER_UNREACHABLE = "server unreachable";
+
 export type WorkerOptions = {
   userId: number;
   transport: UploadTransport;
   gate?: UploadGate;
+  inExcludedAlbum?: ExcludedAlbumCheck;
+  serverAnswers?: () => Promise<boolean>;
   /**
    * Fetches an iCloud-only original and checksums it in one go. Absent, an
    * unhashed item fails with a message the Backup screen can show rather than
@@ -79,8 +101,11 @@ export type WorkerResult = {
   uploaded: number;
   skipped: number;
   failed: number;
+  gated?: string;
+  outage?: string;
+  held: number;
   /** Set when the run stopped because the gate blocked (not drained). */
-  stoppedReason?: "gated" | "aborted" | "drained" | "budget";
+  stoppedReason?: "gated" | "aborted" | "drained" | "budget" | "outage";
   gateReason?: string;
   /** Message of the most recent per-item failure, for the caller to surface. */
   lastError?: string;
@@ -90,7 +115,7 @@ export async function runUploadQueue(db: AppDatabase, opts: WorkerOptions): Prom
   const now = opts.now ?? Date.now;
   const maxItems = opts.maxItems ?? 50;
   const base = opts.backoffBase ?? BACKOFF_BASE_MS;
-  const res: WorkerResult = { uploaded: 0, skipped: 0, failed: 0 };
+  const res: WorkerResult = { uploaded: 0, skipped: 0, failed: 0, held: 0 };
   let processed = 0;
 
   for (;;) {
@@ -118,6 +143,10 @@ export async function runUploadQueue(db: AppDatabase, opts: WorkerOptions): Prom
     }
     processed += 1;
     await processItem(db, item, opts, now, base, res);
+    if (res.outage) {
+      res.stoppedReason = "outage";
+      break;
+    }
   }
 
   opts.log?.({
@@ -150,6 +179,7 @@ export async function runUploadItem(
   skipped: boolean;
   failed: boolean;
   gated?: string;
+  held?: boolean;
   /** Why it failed — the caller turns this into a *failed job*, not a note. */
   error?: string;
 }> {
@@ -172,15 +202,44 @@ export async function runUploadItem(
   if (item.state === "done" || item.state === "skipped_exists") {
     return { uploaded: false, skipped: true, failed: false };
   }
+  if (item.state === "failed" && item.attempts >= MAX_ATTEMPTS) {
+    return { uploaded: false, skipped: false, failed: false };
+  }
 
-  const res: WorkerResult = { uploaded: 0, skipped: 0, failed: 0 };
+  const res: WorkerResult = { uploaded: 0, skipped: 0, failed: 0, held: 0 };
   await processItem(db, item, opts, now, base, res);
+  const waitsFor = res.gated ?? res.outage;
+  if (waitsFor) return { uploaded: false, skipped: false, failed: false, gated: waitsFor };
+  if (res.held > 0) return { uploaded: false, skipped: false, failed: false, held: true };
   return {
     uploaded: res.uploaded > 0,
     skipped: res.skipped > 0,
     failed: res.failed > 0,
     error: res.lastError,
   };
+}
+
+async function stillSelected(db: AppDatabase, assetId: string, opts: WorkerOptions): Promise<boolean> {
+  if (!(await isUploadSelected(db, assetId))) return false;
+  try {
+    return !(await opts.inExcludedAlbum?.(assetId));
+  } catch (err) {
+    throw new AlbumUnknownError(err instanceof Error ? err.message : String(err));
+  }
+}
+
+async function withdraw(db: AppDatabase, assetId: string): Promise<void> {
+  if (!(await withdrawUnselectedUpload(db, assetId))) await setQueueState(db, assetId, "pending", 0);
+}
+
+async function judgeUploadFailure(
+  err: unknown,
+  answered: boolean,
+  serverAnswers?: () => Promise<boolean>
+): Promise<Failure> {
+  const failure = await judgeFailure(err, serverAnswers ?? (async () => true));
+  if (failure !== "outage" || !answered || !serverAnswers || !isNetworkFailure(err)) return failure;
+  return (await serverAnswers()) ? "counted" : "outage";
 }
 
 async function processItem(
@@ -198,7 +257,10 @@ async function processItem(
     res.lastError = "asset missing uri";
     return;
   }
+  let answered = false;
   try {
+    if (!(await stillSelected(db, assetId, opts))) return await withdraw(db, assetId);
+
     // 0. The iCloud case: no hash because the bytes are not here yet. Fetch them
     //    once — this single download feeds the hash, the dedupe check and the
     //    upload below, which all read `hash`/`readableUri`/`fetchedMd5` from here.
@@ -213,15 +275,16 @@ async function processItem(
         return;
       }
       await setQueueState(db, assetId, "checking");
-      const fetched = await opts.materialize({
-        id: assetId,
-        uri,
-        type: item.type === "video" ? "video" : "image",
-      });
+      const { materialize } = opts;
+      const fetched = await untilStopped(opts.signal, (signal) =>
+        materialize({ id: assetId, uri, type: item.type === "video" ? "video" : "image" }, signal)
+      );
       if (!fetched) {
-        await markFailed(db, assetId, "could not download the original from iCloud", now(), base);
+        const error =
+          item.hash_state === HASH_STATE_ICLOUD ? "could not download the original from iCloud" : "could not read the file";
+        await markFailed(db, assetId, error, now(), base);
         res.failed += 1;
-        res.lastError = "could not download the original from iCloud";
+        res.lastError = error;
         return;
       }
       readableUri = fetched.uri;
@@ -232,45 +295,128 @@ async function processItem(
       await storeHash(db, assetId, fetched.md5, opts.userId, now());
     }
 
+    if ((await uploadedHashOf(db, assetId)) === hash) {
+      await settleUnchangedUpload(db, assetId, now());
+      res.skipped += 1;
+      return;
+    }
+
     // 1. Dedup check — a server row will arrive via delta; the join absorbs it.
     await setQueueState(db, assetId, "checking");
-    if (await opts.transport.exists(hash)) {
+    const checked = hash;
+    const known = await untilStopped(opts.signal, (signal) => opts.transport.exists(checked, signal));
+    answered = true;
+    if (known) {
+      await rememberUploadedHash(db, assetId, hash);
       await markSkipped(db, assetId);
       res.skipped += 1;
       return;
     }
 
-    // 2. Chunked upload of the bytes.
-    await setQueueState(db, assetId, "uploading", 0);
-    const filename = name ?? assetId;
-    const { uploadId, md5: uploadedMd5 } = await opts.transport.uploadFile(
-      { assetId, uri: readableUri, filename, type: item.type, hash, userId: opts.userId, md5: fetchedMd5 },
-      (p) => {
-        if (p.total > 0) setQueueState(db, assetId, "uploading", p.sent / p.total).catch(() => undefined);
-        opts.onProgress?.(assetId, p.sent, p.total);
+    if (opts.gate) {
+      const decision = await opts.gate.check();
+      if (!decision.allowed) {
+        await setQueueState(db, assetId, "pending");
+        res.gated = decision.reason;
+        return;
       }
-    );
+    }
+    if (!(await stillSelected(db, assetId, opts)) || !(await beginSelectedUpload(db, assetId))) {
+      return await withdraw(db, assetId);
+    }
+    const filename = name ?? assetId;
+    const transfer = new AbortController();
+    let blockedBy: string | undefined;
+    const unwatch = opts.gate?.watch?.((reason) => {
+      blockedBy = reason;
+      transfer.abort();
+    });
+    let uploaded: UploadResult | undefined;
+    try {
+      const input = {
+        assetId,
+        uri: readableUri,
+        filename,
+        type: item.type,
+        hash,
+        userId: opts.userId,
+        md5: fetchedMd5,
+        resume: await uploadResumeOf(db, assetId),
+        onChunk: (saved: UploadResume) => {
+          answered = true;
+          return setUploadProgress(db, assetId, saved);
+        },
+        signal: transfer.signal,
+      };
+      uploaded = await untilStopped(opts.signal, (stop) => {
+        stop.addEventListener("abort", () => transfer.abort(), { once: true });
+        return opts.transport.uploadFile(input, (p) => {
+          if (stop.aborted) return;
+          if (p.total > 0) setQueueState(db, assetId, "uploading", p.sent / p.total).catch(() => undefined);
+          opts.onProgress?.(assetId, p.sent, p.total);
+        });
+      });
+    } catch (err) {
+      if (opts.signal?.aborted) throw err;
+      if (blockedBy === undefined && opts.gate) {
+        const decision = await opts.gate.check();
+        if (!decision.allowed) blockedBy = decision.reason;
+      }
+      if (blockedBy === undefined) throw err;
+    } finally {
+      unwatch?.();
+    }
+    if (!uploaded) {
+      await setQueueState(db, assetId, "pending", 0);
+      res.gated = blockedBy;
+      return;
+    }
+    const { uploadId, md5: uploadedMd5 } = uploaded;
 
-    // 3. Finalize with device-timestamp fallback (issue #614). The checksum is
-    // the one the transport measured on the bytes it just sent; the stored hash
-    // is only a fallback, because a hash recorded during the hash pass can be
-    // stale by the time the bytes go out and the server rejects the mismatch
-    // with a permanent 400 (see UploadResult.md5).
-    const completed = await opts.transport.complete({
-      uploadId,
-      filename,
-      md5: uploadedMd5 ?? fetchedMd5 ?? rawMd5(hash, opts.userId),
-      userId: opts.userId,
-      deviceCreatedAt: item.created_at ?? null,
-      deviceModifiedAt: item.modified_at ?? null,
+    const sentMd5 = uploadedMd5 ?? fetchedMd5 ?? rawMd5(hash, opts.userId);
+    const completed = await untilStopped(opts.signal, (signal) =>
+      opts.transport.complete({
+        uploadId,
+        filename,
+        md5: sentMd5,
+        userId: opts.userId,
+        deviceCreatedAt: item.created_at ?? null,
+        deviceModifiedAt: item.modified_at ?? null,
+        signal,
+      })
+    ).catch(async (err: unknown) => {
+      if (uploadIsStale(err)) await forgetUploadProgress(db, assetId);
+      throw err;
     });
 
+    await rememberUploadedHash(db, assetId, sentMd5 + String(opts.userId));
     await markDone(db, assetId, completed.photoId);
     res.uploaded += 1;
     opts.onUploaded?.(assetId);
   } catch (err) {
-    if (opts.signal?.aborted) throw new UploadAbortedError();
+    if (opts.signal?.aborted) {
+      await setQueueState(db, assetId, "pending", 0);
+      throw new UploadAbortedError();
+    }
+    if (err instanceof AlbumUnknownError) {
+      await holdUploadForAlbum(db, assetId, now());
+      opts.log?.({ op: "upload", level: "warn", message: `held ${assetId}: album unknown (${err.message})` });
+      res.held += 1;
+      return;
+    }
     const message = err instanceof Error ? err.message : String(err);
+    if (err instanceof HttpError && err.status === 413) {
+      await refuseUpload(db, assetId);
+      res.failed += 1;
+      res.lastError = message;
+      return;
+    }
+    if ((await judgeUploadFailure(err, answered, opts.serverAnswers)) === "outage") {
+      await setQueueState(db, assetId, "pending", 0);
+      opts.log?.({ op: "upload", level: "warn", message: `server unreachable, ${assetId} waits: ${message}` });
+      res.outage = SERVER_UNREACHABLE;
+      return;
+    }
     await markFailed(db, assetId, message, now(), base);
     res.failed += 1;
     res.lastError = message;

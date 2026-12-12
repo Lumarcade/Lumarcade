@@ -1,4 +1,4 @@
-[project]
+﻿[project]
 name = "librephotos-backend"
 version = "0"
 requires-python = ">=3.14,<3.15"
@@ -127,6 +127,8 @@ allow-star-arg-any = true
 "librephotos/updater.py" = ["TID251"]
 "librephotos/move_to_installed.py" = ["TID251"]
 "librephotos/macos_app.py" = ["TID251"]
+"librephotos/app_window.py" = ["TID251"]
+"librephotos/macos_window.py" = ["PLR0913"]
 "librephotos/login_item.py" = ["TID251"]
 "librephotos/root_watch.py" = ["TID251"]
 # They pick DJANGO_SETTINGS_MODULE from DEBUG before any settings exist.
@@ -162,9 +164,8 @@ enable_error_code = ["ignore-without-code", "truthy-bool", "redundant-expr"]
 module = ["allauth.*", "constance.*",
           "geopy.*", "onnxruntime.*", "onnxruntime_ep_webgpu",
           "pyclipper.*", "pystray.*", "pyvips.*", "tokenizers.*",
-          "AppKit", "Foundation", "objc", "PyObjCTools.*",
-          "lfm2_vl", "openclip.*", "ppocr.*", "retrieval_index", "utils", "vulture",
-          "flashraw"]
+          "AppKit", "Foundation", "LocalAuthentication", "objc", "PyObjCTools.*", "WebKit",
+          "lfm2_vl", "openclip.*", "ppocr.*", "retrieval_index", "utils", "vulture", "flashraw"]
 ignore_missing_imports = true
 
 [[tool.mypy.overrides]]          # strict modules: this list only grows, and each entry names a checked module (scripts/typecheck.py enforces both)

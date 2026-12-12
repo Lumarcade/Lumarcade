@@ -1,40 +1,23 @@
-"""The daily check for a newer Lumarcade release (#2311).
-
-Once a day (a django-q schedule, ``start_cleaning_service``) the backend asks
-GitHub for the repository's releases: one plain, unauthenticated GET, with no
-cookie, token or anything else about this server. It keeps the newest release
-in ``UPDATE_CHECK_RESULT``; the Admin page, the sidebar and the Windows tray
-read that, never GitHub.
-
-"Newest" is worked out here, not taken from GitHub's "latest" flag: a release
-is created with ``make_latest=false`` and only marked latest once its Windows
-zip is attached, hours later. Drafts, pre-releases and tags that are not
-versions are left out, and the Windows app is offered only a release whose
-assets include its zip, so it is never told to update while the zip builds.
-
-The check is off while the ``UPDATE_CHECK`` site setting is off, for good while
-the ``UPDATE_CHECK`` environment variable is false (``UPDATE_CHECK_ALLOWED``),
-for development builds (``dev``, no tag) and for local fork builds
-(``X.Y.Z.N``, see ``librephotos.versioning``): they have no official release to
-compare. A failed check is stored with its reason and never raised; the release
-found before stays known.
-"""
-
 from __future__ import annotations
 
 import dataclasses
 import datetime
 import json
 import logging
+import re
+import uuid
+from collections.abc import Mapping
 from typing import TypedDict
 
 import requests
 from constance import config as site_config
 from django.conf import settings
+from django.db import transaction
 from django.utils import timezone
 
+from api.runtime.db_locks import hold_until_commit
+from api.runtime.site_settings_backend import replace_setting
 from librephotos import release_layout
-from librephotos.versioning import is_local_build
 
 from .install import InstallState, install_state
 from .versions import Version, is_newer, parse_version
@@ -44,6 +27,9 @@ logger = logging.getLogger(__name__)
 # The django-q schedule's function (start_cleaning_service).
 SCHEDULED_CHECK = "api.updates.check.check_for_updates"
 RELEASES_URL = "https://api.github.com/repos/LibrePhotos/librephotos/releases"
+COUNT_URL = "https://stats.librephotos.app/api/releases"
+INSTANCE_ID_SETTING = "UPDATE_CHECK_ID"
+INSTANCE_ID = re.compile(r"[0-9a-f]{32}")
 # Enough to reach past the pre-releases (windows-wheels-*) to the newest release.
 RELEASES_PER_PAGE = 30
 REQUEST_TIMEOUT_SECONDS = 10
@@ -66,13 +52,12 @@ HOW_TO_UPDATE_URLS = {
 # How long closing the Update available card hides it.
 SNOOZE = datetime.timedelta(days=7)
 
+RESULT_LOCK_KEY = 0x4C505543
+
 # What the status says, for the line under the site setting.
 LOCKED = "locked"
 OFF = "off"
 DEVELOPMENT = "development"
-# A local fork build (X.Y.Z.N): its version is deliberately not semver, so the
-# official check stays off, and the UI says "local" instead of "development".
-LOCAL = "local"
 NOT_CHECKED = "not_checked"
 FAILED = "failed"
 UP_TO_DATE = "up_to_date"
@@ -151,6 +136,30 @@ def update_check_enabled() -> bool:
     return not update_check_locked() and bool(site_config.UPDATE_CHECK)
 
 
+def update_check_count_locked() -> bool:
+    return update_check_locked() or not settings.UPDATE_CHECK_COUNT_ALLOWED
+
+
+def update_check_counts() -> bool:
+    return not update_check_count_locked() and bool(site_config.UPDATE_CHECK_COUNT)
+
+
+def instance_id() -> str:
+    stored = str(site_config.UPDATE_CHECK_ID)
+    if INSTANCE_ID.fullmatch(stored):
+        return stored
+    replace_setting(INSTANCE_ID_SETTING, stored, uuid.uuid4().hex)
+    return str(site_config.UPDATE_CHECK_ID)
+
+
+def count_params() -> dict[str, str]:
+    return {
+        "instance": instance_id(),
+        "version": current_version(),
+        "install": install_type(),
+    }
+
+
 def _has_asset(item: dict[str, object], name: str) -> bool:
     assets = item.get("assets")
     return isinstance(assets, list) and any(
@@ -191,12 +200,13 @@ def _release_version(release: CheckResult) -> Version:
     return parse_version(release.latest or "") or (0, 0, 0, 0)
 
 
-def fetch_releases(session: requests.Session) -> list[object]:
-    """GitHub's newest releases, raw. Raises CheckFailedError."""
+def fetch_releases(
+    session: requests.Session, url: str, params: Mapping[str, str | int]
+) -> list[object]:
     try:
         response = session.get(
-            RELEASES_URL,
-            params={"per_page": RELEASES_PER_PAGE},
+            url,
+            params=params,
             headers={"Accept": "application/vnd.github+json"},
             timeout=REQUEST_TIMEOUT_SECONDS,
         )
@@ -215,6 +225,20 @@ def fetch_releases(session: requests.Session) -> list[object]:
     return releases
 
 
+def fetch_from_github(session: requests.Session) -> list[object]:
+    return fetch_releases(session, RELEASES_URL, {"per_page": RELEASES_PER_PAGE})
+
+
+def fetch_counted(session: requests.Session) -> list[object]:
+    if not update_check_counts():
+        return fetch_from_github(session)
+    try:
+        return fetch_releases(session, COUNT_URL, count_params())
+    except CheckFailedError as failure:
+        logger.info("Update check: stats.librephotos.app failed (%s)", failure.code)
+        return fetch_from_github(session)
+
+
 def stored_result() -> CheckResult | None:
     return CheckResult.from_json(str(site_config.UPDATE_CHECK_RESULT))
 
@@ -222,11 +246,10 @@ def stored_result() -> CheckResult | None:
 def _run_check(session: requests.Session) -> CheckResult:
     checked_at = timezone.now().isoformat()
     try:
-        releases = fetch_releases(session)
+        releases = fetch_counted(session)
     except CheckFailedError as failure:
         logger.warning("Update check: GitHub did not answer (%s)", failure.code)
-        previous = stored_result() or CheckResult(checked_at=checked_at)
-        return dataclasses.replace(previous, checked_at=checked_at, error=failure.code)
+        return CheckResult(checked_at=checked_at, error=failure.code)
     newest = newest_release(releases, STANDALONE_ASSETS.get(install_type()))
     if newest is None:
         return CheckResult(checked_at=checked_at)
@@ -238,15 +261,23 @@ def _run_check_in_new_session() -> CheckResult:
         return _run_check(session)
 
 
-def check_for_updates(session: requests.Session | None = None) -> UpdateStatus:
-    """Ask GitHub for the newest release now and keep the answer.
+def _keep_result(found: CheckResult) -> CheckResult:
+    with transaction.atomic():
+        hold_until_commit(RESULT_LOCK_KEY)
+        previous = stored_result() if found.error is not None else None
+        if previous is not None:
+            found = dataclasses.replace(
+                previous, checked_at=found.checked_at, error=found.error
+            )
+        site_config.UPDATE_CHECK_RESULT = found.to_json()
+    return found
 
-    The daily schedule's task and the tray's Check for updates. Sends nothing
-    while the check is off or this is a development build.
-    """
+
+def check_for_updates(session: requests.Session | None = None) -> UpdateStatus:
     if update_check_enabled() and parse_version(current_version()) is not None:
-        result = _run_check(session) if session else _run_check_in_new_session()
-        site_config.UPDATE_CHECK_RESULT = result.to_json()
+        result = _keep_result(
+            _run_check(session) if session else _run_check_in_new_session()
+        )
         if result.error is None:
             logger.info("Update check: newest release %s", result.latest or "none")
     return update_status()
@@ -267,9 +298,7 @@ def _blocked_state(enabled: bool, current: str) -> str | None:
         return LOCKED
     if not enabled:
         return OFF
-    if parse_version(current) is not None:
-        return None
-    return LOCAL if is_local_build(current) else DEVELOPMENT
+    return DEVELOPMENT if parse_version(current) is None else None
 
 
 def _result_state(result: CheckResult | None, available: bool, skipped: bool) -> str:

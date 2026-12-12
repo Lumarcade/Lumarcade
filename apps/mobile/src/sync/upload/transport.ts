@@ -12,6 +12,7 @@
  *                                    { job_id, photo_id } (a duplicate:
  *                                    { detail, photo_id })
  */
+import { ApiError, ForeignAnswerError } from "@librephotos/api-client";
 import { isRecord, parseJson } from "@/lib/guards";
 
 export type UploadFileInput = {
@@ -30,7 +31,30 @@ export type UploadFileInput = {
    * skip a second full read of the same file; absent, it measures its own.
    */
   md5?: string;
+  resume?: UploadResume | null;
+  onChunk?: (saved: UploadResume) => Promise<void>;
+  signal?: AbortSignal;
 };
+
+export type UploadResume = { uploadId: string; offset: number };
+
+export class HttpError extends ApiError {
+  readonly detail: string;
+
+  constructor(message: string, status: number, detail = "", endpoint = "/upload/", body?: unknown) {
+    super(status, endpoint, message, body);
+    this.name = "HttpError";
+    this.detail = detail;
+  }
+}
+
+const STALE_UPLOAD_DETAILS = ["md5 checksum does not match", "already been marked as complete"];
+
+export function uploadIsStale(err: unknown): boolean {
+  if (!(err instanceof HttpError)) return false;
+  if (err.status === 404 || err.status === 410) return true;
+  return err.status === 400 && STALE_UPLOAD_DETAILS.some((detail) => err.detail.includes(detail));
+}
 
 export type UploadCompleteInput = {
   uploadId: string;
@@ -41,6 +65,7 @@ export type UploadCompleteInput = {
   /** Device capture time (ms epoch) — EXIF-less date fallback (issue #614). */
   deviceCreatedAt: number | null;
   deviceModifiedAt: number | null;
+  signal?: AbortSignal;
 };
 
 export type UploadProgress = { sent: number; total: number };
@@ -74,21 +99,20 @@ export type UploadCompleteResult = {
   photoId: string | null;
 };
 
-/** Read `photo_id` from a `/api/upload/complete/` body; null for anything else. */
 export function parseCompleteResponse(body: string): UploadCompleteResult {
   let parsed: unknown = null;
   try {
     parsed = parseJson(body);
   } catch {
-    // An empty or non-JSON body still means the upload completed.
+    parsed = null;
   }
-  const photoId = isRecord(parsed) ? parsed.photo_id : null;
-  return { photoId: typeof photoId === "string" && photoId ? photoId : null };
+  if (!isRecord(parsed)) throw new ForeignAnswerError("complete", "the answer is not LibrePhotos'");
+  return { photoId: typeof parsed.photo_id === "string" && parsed.photo_id ? parsed.photo_id : null };
 }
 
 export interface UploadTransport {
   /** GET /api/exists/{hash} */
-  exists(hash: string): Promise<boolean>;
+  exists(hash: string, signal?: AbortSignal): Promise<boolean>;
   /** POST /api/upload/ (one or more chunks). Resolves with the upload_id. */
   uploadFile(input: UploadFileInput, onProgress?: (p: UploadProgress) => void): Promise<UploadResult>;
   /** POST /api/upload/complete/ with device-timestamp fallback. */

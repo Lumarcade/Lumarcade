@@ -20,10 +20,11 @@ from rest_framework_simplejwt.tokens import AccessToken
 
 from api.models import LongRunningJob, Photo, Thumbnail
 from api.models.long_running_job import JobCancelledError
-from api.models.thumbnail import GRID_SQUARE_DIR
 from api.runtime.features import forget_site_switches
 from api.serializers.photos import PhotoSummarySerializer, with_photo_summary_relations
 from api.serializers.simple import PhotoSimpleSerializer, has_video_poster
+from api.tests.photos.staged_writer import placeholder_writer
+from api.tests.photos.static_thumbnails import fake_clip
 from api.tests.utils import create_test_job, create_test_photo, create_test_user
 from api.thumbnails import posters, render
 
@@ -49,7 +50,7 @@ class _MediaRootTestCase(TestCase):
         overrider = override_settings(MEDIA_ROOT=self.media_root)
         overrider.enable()
         self.addCleanup(overrider.disable)
-        for directory in ("thumbnails_big", SQUARE, GRID_SQUARE_DIR):
+        for directory in ("thumbnails_big", SQUARE):
             os.makedirs(os.path.join(self.media_root, directory))
         forget_site_switches()
         self.addCleanup(forget_site_switches)
@@ -182,7 +183,9 @@ class PosterFlagTest(TestCase):
 class PosterRenderTest(_MediaRootTestCase):
     def test_a_photo_is_not_marked(self):
         photo = create_test_photo(owner=self.user)
-        with mock.patch.object(render, "create_static_thumbnails"):
+        with mock.patch.object(
+            render, "_write_static_thumbnails", side_effect=placeholder_writer()
+        ):
             with self.captureOnCommitCallbacks(execute=True):
                 render.generate_thumbnail(photo.thumbnail)
         photo.thumbnail.refresh_from_db()
@@ -191,24 +194,18 @@ class PosterRenderTest(_MediaRootTestCase):
     def test_stills_already_there_are_only_marked(self):
         video = create_test_photo(owner=self.user, video=True)
         self._write(SQUARE, video, ".webp", _whole_webp())
-        self._write(GRID_SQUARE_DIR, video, ".webp", _whole_webp())
-        with mock.patch.object(render, "create_static_thumbnails") as stills:
+        with mock.patch.object(render, "_write_static_thumbnails") as stills:
             render.create_video_posters(video.thumbnail)
         stills.assert_not_called()
         self.assertTrue(video.thumbnail.video_poster)
-
-    def test_a_500px_poster_also_gets_its_250px_still(self):
-        video = create_test_photo(owner=self.user, video=True)
-        self._write(SQUARE, video, ".webp", _whole_webp())
-        with mock.patch.object(render, "create_static_thumbnails") as stills:
-            render.create_video_posters(video.thumbnail)
-        self.assertEqual(stills.call_args.kwargs["output_paths"], [GRID_SQUARE_DIR])
 
     def test_a_poster_that_cannot_be_made_leaves_the_clips(self):
         """The poster is extra with the animated previews on: the tile plays the clip."""
         video = create_test_photo(owner=self.user, video=True)
         self._write("thumbnails_big", video, ".webp", _whole_webp())
-        with mock.patch.object(render, "create_animated_thumbnail") as clip:
+        with mock.patch.object(
+            render, "create_animated_thumbnail", side_effect=fake_clip
+        ) as clip:
             with self.captureOnCommitCallbacks(execute=True):
                 render.generate_thumbnail(video.thumbnail)
 
@@ -266,15 +263,15 @@ class MakeVideoPostersTest(_MediaRootTestCase):
     def test_a_failed_render_is_an_error_and_the_rest_go_on(self):
         broken = self._video()
         good = self._video()
-        real = render.create_static_thumbnails
+        real = render._write_static_thumbnails
 
-        def fail_for_broken(**kwargs):
-            if kwargs["hash"] == broken.image_hash:
+        def fail_for_broken(input_path, *args):
+            if broken.image_hash in input_path:
                 raise pyvips.Error("decode failed")
-            real(**kwargs)
+            real(input_path, *args)
 
         with mock.patch.object(
-            render, "create_static_thumbnails", side_effect=fail_for_broken
+            render, "_write_static_thumbnails", side_effect=fail_for_broken
         ):
             result = posters.make_video_posters()
 

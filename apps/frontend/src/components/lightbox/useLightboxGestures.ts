@@ -7,6 +7,7 @@ import {
   MIN_KEPT_SCALE,
   panView,
   pinchView,
+  steppedScale,
   swipeTarget,
   toggledView,
   UNZOOMED,
@@ -76,6 +77,7 @@ export function useLightboxGestures(args: Args) {
   const gesture = useRef<Gesture>(null);
   const leaving = useRef<string | null>(null);
   const wheelTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const closed = useRef(false);
   const [swipedTo, setSwipedTo] = useState<string | null>(null);
 
   useEffect(() => {
@@ -93,12 +95,13 @@ export function useLightboxGestures(args: Args) {
     writeSwipe(track.current, 0, false);
   }, [mainSrc, track]);
 
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    closed.current = false;
+    return () => {
+      closed.current = true;
       if (wheelTimer.current) clearTimeout(wheelTimer.current);
-    },
-    []
-  );
+    };
+  }, []);
 
   const box = (): BoxSize => ({ width: media.current?.clientWidth ?? 0, height: media.current?.clientHeight ?? 0 });
   const content = (): BoxSize => {
@@ -120,6 +123,10 @@ export function useLightboxGestures(args: Args) {
     live.current = view;
     latest.current.zoom.setView(() => view);
   };
+  const stepZoom = (direction: 1 | -1) => {
+    const scale = steppedScale(live.current.scale, direction);
+    commit(scale < MIN_KEPT_SCALE ? UNZOOMED : zoomAround(live.current, scale, { x: 0, y: 0 }, box(), content()));
+  };
 
   const finishSwipe = (direction: -1 | 0 | 1) => {
     const { nextSrc, prevSrc, onMoveNextRequest, onMovePrevRequest } = latest.current;
@@ -134,6 +141,7 @@ export function useLightboxGestures(args: Args) {
       if (settled) return;
       settled = true;
       element?.removeEventListener("transitionend", onEnd);
+      if (closed.current) return;
       leaving.current = from;
       setSwipedTo(target);
       if (direction === 1) onMoveNextRequest();
@@ -222,5 +230,5 @@ export function useLightboxGestures(args: Args) {
     enabled
   );
 
-  return { swipedTo };
+  return { swipedTo, stepZoom };
 }

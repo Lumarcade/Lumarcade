@@ -1,10 +1,10 @@
 import type { ParseKeys, TFunction } from "i18next";
-import { intlLocale } from "../../util/formatCount";
+import { listWords } from "../../util/listWords";
 
 /** The choices of "Write edits to files" (`User.save_metadata_to_disk`). */
 export type WriteMode = "OFF" | "SIDECAR_FILE" | "MEDIA_FILE";
 
-/** The edits a user makes in Lumarcade that could reach the photo's file. */
+/** The edits a user makes in LibrePhotos that could reach the photo's file. */
 export type EditedField = "rating" | "date" | "rotation" | "caption" | "tags" | "location" | "rights";
 
 /**
@@ -39,7 +39,7 @@ export function writeModeOf(value: string): WriteMode {
   return value === "SIDECAR_FILE" || value === "MEDIA_FILE" ? value : "OFF";
 }
 
-/** Where an edit of `field` ends up besides Lumarcade' own database. */
+/** Where an edit of `field` ends up besides LibrePhotos' own database. */
 export type WriteDestination = "sidecar" | "file" | "none";
 
 export function writeDestination(field: EditedField, mode: WriteMode): WriteDestination {
@@ -49,11 +49,8 @@ export function writeDestination(field: EditedField, mode: WriteMode): WriteDest
 
 /** The fields as the language lists things: "ratings, dates, and rotations". */
 export function listFields(fields: readonly EditedField[], t: TFunction, language: string): string {
-  const names = fields.map(field => t(FIELD_NAME_KEYS[field]));
-  try {
-    return new Intl.ListFormat(intlLocale(language), { type: "conjunction" }).format(names);
-  } catch {
-    // An unknown language tag
-    return new Intl.ListFormat("en", { type: "conjunction" }).format(names);
-  }
+  return listWords(
+    fields.map(field => t(FIELD_NAME_KEYS[field])),
+    language
+  );
 }

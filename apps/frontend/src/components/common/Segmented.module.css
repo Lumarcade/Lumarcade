@@ -27,15 +27,22 @@
   gap: 6px;
 }
 
+.tabsRoot {
+  max-width: 100%;
+}
+
 .tabsList {
   display: inline-flex;
   flex-wrap: nowrap;
   gap: 0;
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
 }
 
 .tabsTab {
-  /* 34px (1.6.0.35): the tabs were 28px, too small for a finger on a phone. */
-  height: 34px;
+  height: 28px;
+  flex-shrink: 0;
   padding-inline: 14px;
   border-radius: 999px;
   font-size: var(--mantine-font-size-sm);

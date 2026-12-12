@@ -5,13 +5,15 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import i18n from "../../i18n";
 import { defined } from "../../util/defined.test-utils";
-import type { UploadQueue } from "../upload/useUploadQueue";
+import type { QueueState } from "../upload/uploadQueueState";
 import { FooterMenu } from "./FooterMenu";
 
 const stubs = vi.hoisted(() => ({
   logout: vi.fn<() => void>(),
-  queue: null as UploadQueue | null,
+  queue: { items: [], run: "idle" } as QueueState,
   openImports: [] as ImportJob[],
+  canQuit: false,
+  requestQuit: vi.fn<() => void>(),
 }));
 
 vi.mock("@tanstack/react-router", () => ({
@@ -19,29 +21,31 @@ vi.mock("@tanstack/react-router", () => ({
   useLocation: () => ({ pathname: "/" }),
   useNavigate: () => vi.fn<(options: { to: string }) => void>(),
 }));
-vi.mock("../../api_client/auth", () => ({ useLogoutMutation: () => ({ mutate: stubs.logout }) }));
-vi.mock("../../api_client/server", async importOriginal => ({
-  ...(await importOriginal<typeof import("../../api_client/server")>()),
-  useFetchImageTagQuery: () => ({ data: { image_tag: "1.7.0.23" }, isPending: false }),
+vi.mock("../desktopapp/useQuitDesktopApp", () => ({
+  useQuitDesktopApp: () => ({
+    canQuit: stubs.canQuit,
+    requestQuit: stubs.requestQuit,
+    modalProps: { opened: false, onClose: () => {}, onConfirm: () => {}, quitting: false, reason: "working" },
+  }),
 }));
+vi.mock("../../api_client/auth", () => ({ useLogoutMutation: () => ({ mutate: stubs.logout }) }));
 vi.mock("../../api_client/user/hooks/useCurrentUserSelfDetailsQuery", () => ({
   useCurrentUserSelfDetailsQuery: () => ({ data: { username: "admin", is_superuser: false } }),
 }));
 vi.mock("../../hooks/useAuth", () => ({ useAuth: () => ({ isAuthenticated: true }) }));
+vi.mock("../demo/useDemoSite", () => ({ useDemoSite: () => null }));
+vi.mock("../upload/uploadQueueStore", async importOriginal => ({
+  ...(await importOriginal<typeof import("../upload/uploadQueueStore")>()),
+  uploadQueueStore: { get: () => stubs.queue, dispatch: () => {}, subscribe: () => () => {} },
+}));
 vi.mock("../upload/UploadContext", async importOriginal => ({
   ...(await importOriginal<typeof import("../upload/UploadContext")>()),
-  useOptionalUpload: () => stubs.queue,
   useOptionalUploadProcessing: () => ({ openImports: stubs.openImports }),
 }));
 
-const queue = (isUploading: boolean): UploadQueue => ({
+const queue = (isUploading: boolean): QueueState => ({
   items: [{ id: "a", file: new File([], "a.jpg"), status: isUploading ? "uploading" : "done", progress: 0 }],
   run: isUploading ? "uploading" : "idle",
-  isUploading,
-  start: vi.fn<UploadQueue["start"]>(),
-  retry: vi.fn<UploadQueue["retry"]>(),
-  cancel: vi.fn<UploadQueue["cancel"]>(),
-  reset: vi.fn<UploadQueue["reset"]>(),
 });
 
 let root: Root;
@@ -61,12 +65,12 @@ const openMenu = async () => {
   );
 };
 
+const menuItem = (label: string) =>
+  [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(item => item.textContent?.includes(label));
+
 const logOutFromMenu = async () => {
   await openMenu();
-  const logout = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(el =>
-    el.textContent?.includes("Log out")
-  );
-  await act(async () => defined(logout).click());
+  await act(async () => defined(menuItem("Log out")).click());
 };
 
 beforeAll(async () => {
@@ -118,32 +122,16 @@ describe("FooterMenu log out", () => {
   });
 });
 
-describe("the phone bar (1.6.0.26)", () => {
-  it("keeps four sections plus the account, and reaches sharing and the private space from the sheet", async () => {
+describe("FooterMenu in the desktop program", () => {
+  it.each([true, false])("offers Quit LibrePhotos only there (%s)", async canQuit => {
     stubs.queue = queue(false);
-    await act(async () => {
-      root.render(
-        <MantineProvider env="test">
-          <FooterMenu />
-        </MantineProvider>
-      );
-    });
-    // The bar's four sections are links (Photos, Videos, Reels, Albums); the account button closes it.
-    expect(container.querySelectorAll("a")).toHaveLength(4);
-    expect(container.textContent).toContain(i18n.t("sidemenu.videos"));
-    expect(container.textContent).toContain(i18n.t("sidemenu.reels"));
-    expect(container.querySelector('button[aria-label="Account menu"]')).not.toBeNull();
-    const privateSpace = i18n.t("sidemenu.privatespace");
-    const sharing = i18n.t("sidemenu.sharing");
-    expect(container.textContent).not.toContain(privateSpace);
-
-    // The sheet keeps the rare destinations.
-    await act(async () =>
-      defined(container.querySelector<HTMLButtonElement>('button[aria-label="Account menu"]')).click()
-    );
-    expect(document.body.textContent).toContain(privateSpace);
-    expect(document.body.textContent).toContain(sharing);
-    expect(document.body.textContent).toContain(i18n.t("photos.deleted"));
+    stubs.canQuit = canQuit;
+    await openMenu();
+    const quit = menuItem("Quit LibrePhotos");
+    expect(quit !== undefined).toBe(canQuit);
+    await act(async () => quit?.click());
+    expect(stubs.requestQuit).toHaveBeenCalledTimes(canQuit ? 1 : 0);
+    stubs.canQuit = false;
   });
 });
 

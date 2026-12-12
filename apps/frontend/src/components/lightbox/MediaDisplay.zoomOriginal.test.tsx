@@ -46,6 +46,8 @@ type Options = {
   isPublic?: boolean;
   faceLocation?: FaceLocationType;
   imageCacheKey?: number;
+  turnedSinceDetails?: boolean;
+  drawingFace?: boolean;
 };
 
 let container: HTMLDivElement;
@@ -70,11 +72,13 @@ beforeEach(() => {
   FakeImage.instances = [];
   vi.stubGlobal("Image", FakeImage);
   container = document.createElement("div");
+  document.body.appendChild(container);
   root = createRoot(container);
 });
 
 afterEach(async () => {
   await act(async () => root.unmount());
+  document.body.innerHTML = "";
   vi.unstubAllGlobals();
 });
 
@@ -84,6 +88,8 @@ async function render({
   isPublic = false,
   faceLocation = null,
   imageCacheKey = 0,
+  turnedSinceDetails = false,
+  drawingFace = false,
 }: Options) {
   await act(async () => {
     root.render(
@@ -99,6 +105,8 @@ async function render({
           isPublic={isPublic}
           scale={scale}
           imageCacheKey={imageCacheKey}
+          turnedSinceDetails={turnedSinceDetails}
+          drawingFace={drawingFace}
         />
       </MantineProvider>
     );
@@ -121,6 +129,13 @@ async function imgLoaded(width: number, height: number) {
 
 function chipText(): string | null {
   return container.querySelector('[role="status"]')?.textContent ?? null;
+}
+
+async function whyText(): Promise<string> {
+  await act(async () =>
+    container.querySelector<HTMLButtonElement>('button[aria-label="lightbox.original.why"]')?.click()
+  );
+  return document.body.textContent ?? "";
 }
 
 describe("MediaDisplay loads the original when zoomed", () => {
@@ -164,7 +179,7 @@ describe("MediaDisplay loads the original when zoomed", () => {
     await act(async () => defined(FakeImage.instances[0]).finish(6000, 4000));
     await imgLoaded(6000, 4000);
 
-    const box = defined(container.querySelector<HTMLElement>("img ~ div"));
+    const box = defined(container.querySelector<HTMLElement>("img ~ div > div"));
     expect(box.style.left).toBe("10%");
     expect(box.style.top).toBe("10%");
     expect(box.style.width).toBe("10%");
@@ -190,8 +205,9 @@ describe("MediaDisplay loads the original when zoomed", () => {
 
     expect(FakeImage.instances).toHaveLength(0);
     expect(photo().getAttribute("src")).toBe(THUMBNAIL);
-    expect(chipText()).toContain("lightbox.original.reason.raw");
-    expect(container.querySelector("a")?.getAttribute("href")).toBe(ORIGINAL);
+    expect(chipText()).toBe("lightbox.original.preview");
+    expect(await whyText()).toContain("lightbox.original.reason.raw");
+    expect(document.querySelector("a[download]")?.getAttribute("href")).toBe(ORIGINAL);
   });
 
   it("versions every picture of an edit by its rendition too, and calls the full size Edited", async () => {
@@ -203,9 +219,9 @@ describe("MediaDisplay loads the original when zoomed", () => {
     // The thumbnails are made again when the rendition turns ready (a tight crop): a new URL then.
     expect(photo().getAttribute("src")).toBe(`${THUMBNAIL}?v=e3-pending`);
     await render({ scale: 2, photoDetails: pending });
-    expect(chipText()).toContain("lightbox.original.reason.rendering");
+    expect(await whyText()).toContain("lightbox.original.reason.rendering");
     // No link to the original that would say "Original" on an edited photo.
-    expect(container.querySelector("a")).toBeNull();
+    expect(document.querySelector("a[download]")).toBeNull();
 
     const ready: MediaDisplayDetails = {
       ...pending,
@@ -220,12 +236,38 @@ describe("MediaDisplay loads the original when zoomed", () => {
     expect(chipText()).toBe("lightbox.original.edited.shownsize");
   });
 
+  it("loads the preview once, also when the details say it was made again before", async () => {
+    await render({ photoDetails: {} });
+    expect(photo().getAttribute("src")).toBe(THUMBNAIL);
+
+    await render({ photoDetails: { ...JPEG, thumbnail_revision: 2 } });
+
+    expect(photo().getAttribute("src")).toBe(THUMBNAIL);
+  });
+
+  it("draws a face on the picture the details are about, and shows a newer one afterwards", async () => {
+    await render({ photoDetails: { ...JPEG, thumbnail_revision: 2 }, drawingFace: true });
+    expect(photo().getAttribute("src")).toBe(`${THUMBNAIL}?v=r2`);
+
+    await render({ photoDetails: { ...JPEG, thumbnail_revision: 2 } });
+    expect(photo().getAttribute("src")).toBe(`${THUMBNAIL}?v=r2`);
+
+    await render({ photoDetails: { ...JPEG, thumbnail_revision: 3 } });
+    expect(photo().getAttribute("src")).toBe(`${THUMBNAIL}?v=r3`);
+  });
+
   it("keeps the preview after a rotation, before the details say so", async () => {
-    await render({ scale: 2, imageCacheKey: 42 });
+    await render({ scale: 2, imageCacheKey: 42, turnedSinceDetails: true });
 
     expect(FakeImage.instances).toHaveLength(0);
     expect(photo().getAttribute("src")).toBe(`${THUMBNAIL}?v=42`);
-    expect(chipText()).toContain("lightbox.original.reason.rotated");
+    expect(await whyText()).toContain("lightbox.original.reason.rotated");
+  });
+
+  it("loads the original of a photo turned here and back again, once the details are in", async () => {
+    await render({ scale: 2, imageCacheKey: 42 });
+
+    expect(FakeImage.instances.map(image => image.src)).toEqual([`${ORIGINAL}?v=42`]);
   });
 
   it("loads nothing for a photo no bigger than its thumbnail", async () => {

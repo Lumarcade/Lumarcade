@@ -88,8 +88,8 @@ FATE_SAMPLES = {
     "dnxhd/dnxhd100_cid1260.mov": "e0f38194b223b85264c2bfb95ab72cb839229803bce11a59f37166e63b5c3a9a",
 }
 
-SUBTITLES_NOT_DECODED = "a subtitle codec; Lumarcade never decodes subtitles"
-NETWORK = "a network stream; Lumarcade reads local files only"
+SUBTITLES_NOT_DECODED = "a subtitle codec; LibrePhotos never decodes subtitles"
+NETWORK = "a network stream; LibrePhotos reads local files only"
 EXPECTED_LOST_CODECS = {
     "arib_caption": SUBTITLES_NOT_DECODED,
     "dvb_teletext": SUBTITLES_NOT_DECODED,
@@ -572,14 +572,12 @@ def with_editlist_retry(args: list[str], output: Path) -> str:
     return video_shape(output)
 
 
-def thumbnail_args(
-    source: Path, output: Path, transfer: str | None, seconds: float = 0.0
-) -> list[str]:
+def thumbnail_args(source: Path, output: Path, transfer: str | None) -> list[str]:
     args = [
         "-y",
         *ffmpeg_budget.thumbnail_threads(),
         "-ss",
-        f"{seconds:.3f}",
+        "00:00:00.000",
         "-i",
         str(source),
         "-vframes",
@@ -897,7 +895,7 @@ def markdown(report: dict, rows: list[tuple[str, dict[str, dict[str, str]]]]) ->
 
 def main() -> None:
     parser = argparse.ArgumentParser(
-        description="Compare two ffmpeg builds on a clip corpus through Lumarcade's own ffmpeg pipelines."
+        description="Compare two ffmpeg builds on a clip corpus through LibrePhotos' own ffmpeg pipelines."
     )
     commands = parser.add_subparsers(dest="command", required=True)
     corpus_parser = commands.add_parser("corpus")

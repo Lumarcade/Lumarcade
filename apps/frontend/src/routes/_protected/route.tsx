@@ -1,15 +1,18 @@
 import { AppShell } from "@mantine/core";
 import { createFileRoute, Navigate, Outlet, useLocation } from "@tanstack/react-router";
 import React from "react";
-import { useIsAuthenticatedQuery } from "../../api_client/auth";
+import { useIsAuthenticatedQuery, usePendingSetup } from "../../api_client/auth";
 import { PhoneNotices } from "../../components/common/PhoneNotices";
+import { DesktopAppExtras } from "../../components/desktopapp/DesktopAppExtras";
 import { ErrorReportingPrompt } from "../../components/errorReports/ErrorReportingPrompt";
 import { LoggedOutHome } from "../../components/gallery/LoggedOutHome";
 import { LibraryOfflineBanner } from "../../components/libraryfolders/LibraryOfflineBanner";
+import { PhotoDriveNotice } from "../../components/libraryfolders/PhotoDriveNotice";
 import shellClasses from "../../components/menubars/AppShellChrome.module.css";
 import { FooterMenu } from "../../components/menubars/FooterMenu";
 import { SideMenuNarrow } from "../../components/menubars/SideMenuNarrow";
 import { TopMenu } from "../../components/menubars/TopMenu";
+import { LibraryRefresher } from "../../components/preparation/LibraryRefresher";
 import { PromptQueueProvider } from "../../components/prompts/PromptQueueProvider";
 import { KeyboardShortcuts } from "../../components/shortcuts/KeyboardShortcuts";
 import { SpotlightProvider } from "../../components/spotlight";
@@ -29,6 +32,7 @@ function AppShellProtected() {
   const location = useLocation();
   const onPhotoPage = location.pathname.startsWith("/photo/");
   const onReelsPage = location.pathname.startsWith("/reels");
+  const { step: pendingSetupStep } = usePendingSetup();
   // Keep the query string too, so the login can return to exactly this view.
   const { pathname, search } = window.location;
 
@@ -38,15 +42,20 @@ function AppShellProtected() {
     return <Navigate to="/login" search={{ redirect: pathname + search }} replace />;
   }
 
+  if (pendingSetupStep !== null) return <Navigate to="/login" replace />;
+
   return (
     <UploadProvider>
+      <LibraryRefresher />
       {/* Here, not in __root: its search queries need a session, and login,
           signup and public pages have none (each fired 401s on load). */}
       <SpotlightProvider />
       {/* One dialog of the prompts below at a time, none opening by itself while files upload. */}
       <PromptQueueProvider>
+        <DesktopAppExtras />
         {/* Asks an admin once about error reporting (#2938). */}
         <ErrorReportingPrompt />
+        <PhotoDriveNotice />
         {/* The What's new card after an update, and the dialog the account menu opens (#2305). */}
         <WhatsNewProvider>
           {/* The thank-you dialog once the first library is processed, and Rewind around Christmas. */}

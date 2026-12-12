@@ -1,23 +1,18 @@
-import { Skeleton, Stack } from "@mantine/core";
-import { IconAlbum, IconFolder, IconSettingsAutomation, IconTag, IconTags } from "@tabler/icons-react";
+import { Skeleton, Stack, Text } from "@mantine/core";
+import { IconFolder, IconSettingsAutomation, IconTag, IconTags } from "@tabler/icons-react";
 import { createFileRoute } from "@tanstack/react-router";
 import clsx from "clsx";
 import React from "react";
 import { useTranslation } from "react-i18next";
 import {
   useAllFolderSubfolders,
-  useFetchAutoAlbumsPreviewQuery,
+  useFetchAutoAlbumsQuery,
   useFetchPeopleAlbumsQuery,
-  useFetchThingsAlbumsPreviewQuery,
+  useFetchThingsAlbumsQuery,
   useFetchUserAlbumsQuery,
 } from "../../../api_client/albums/hooks";
 import { useFetchTagsQuery } from "../../../api_client/tags/hooks";
-import {
-  AlbumSection,
-  AlbumSectionHeading,
-  HUB_CARD_WIDTH,
-  SectionEmpty,
-} from "../../../components/album/AlbumSection";
+import { AlbumSection, AlbumSectionHeading, HUB_CARD_WIDTH } from "../../../components/album/AlbumSection";
 import classes from "../../../components/album/AlbumSection.module.css";
 import { HubPeopleRow } from "../../../components/album/HubPeopleRow";
 import { PlacesMapCard } from "../../../components/album/PlacesMapCard";
@@ -48,20 +43,18 @@ function AlbumExplore() {
   const peopleQuery = useFetchPeopleAlbumsQuery();
   const { data: peopleAlbums, isLoading: isLoadingPeople } = peopleQuery;
   const peopleFailure = useListFailure(peopleQuery);
-  // Only the first page: the hub shows six of the 218 things, and counting them is the envelope's job (1.6.0.47).
-  const { data: thingsPage, isLoading: isLoadingThings } = useFetchThingsAlbumsPreviewQuery();
+  const { data: thingsAlbums, isLoading: isLoadingThings } = useFetchThingsAlbumsQuery();
   const userAlbumsQuery = useFetchUserAlbumsQuery();
   const { data: userAlbums, isLoading: isLoadingUser } = userAlbumsQuery;
   const userAlbumsFailure = useListFailure(userAlbumsQuery);
   // Every page of them, so the card counts all top-level folders, not the first 100
-  const { subfolders: folders, isLoading: isLoadingFolders } = useAllFolderSubfolders();
-  const { data: autoPage, isLoading: isLoadingAuto } = useFetchAutoAlbumsPreviewQuery();
+  const { subfolders: folders, isLoading: isLoadingFolders, query: foldersQuery } = useAllFolderSubfolders();
+  const foldersFailure = useListFailure(foldersQuery);
+  const { data: autoAlbums, isLoading: isLoadingAuto } = useFetchAutoAlbumsQuery();
   const { data: tags, isLoading: isLoadingTags } = useFetchTagsQuery();
 
   // Transform albums to AlbumPreview format
-  const thingsAlbums = thingsPage?.items ?? [];
-  const autoAlbums = autoPage?.items ?? [];
-  const thingsPreview = thingsAlbums.map(album => ({
+  const thingsPreview = (thingsAlbums ?? []).map(album => ({
     id: album.id,
     title: album.title,
     photoCount: album.photo_count,
@@ -89,7 +82,7 @@ function AlbumExplore() {
     linkTo: `/album/tags/${tag.id}`,
   }));
 
-  const autoAlbumsPreview = autoAlbums.map(album => ({
+  const autoAlbumsPreview = (autoAlbums ?? []).map(album => ({
     id: album.id,
     title: eventTitle(album),
     photoCount: album.photo_count,
@@ -122,12 +115,15 @@ function AlbumExplore() {
             ) : userAlbumsFailure ? (
               <ErrorState failure={userAlbumsFailure} compact />
             ) : !userAlbums || userAlbums.length === 0 ? (
-              <SectionEmpty
-                icon={<IconAlbum size={20} stroke={1.5} />}
-                title={t("explore.noAlbums")}
-                // How to make one: there is no "new album" button
-                description={t("emptystate.useralbums.description")}
-              />
+              <div className={classes.emptyState}>
+                <Stack gap={4} align="center">
+                  <Text c="dimmed">{t("explore.noAlbums")}</Text>
+                  {/* How to make one: there is no "new album" button */}
+                  <Text c="dimmed" size="sm" ta="center">
+                    {t("emptystate.useralbums.description")}
+                  </Text>
+                </Stack>
+              </div>
             ) : (
               // The same grid as the Collections under it, first line only: one card width on the hub
               // (a phone scrolls the row sideways through more of them)
@@ -159,13 +155,12 @@ function AlbumExplore() {
             <div className={classes.hubGrid}>
               <AlbumSection
                 title={t("sidemenu.things")}
-                translateTitles
                 icon={<IconTags size={20} stroke={1.5} />}
                 albums={thingsPreview}
                 viewAllLink="/album/things"
                 isLoading={isLoadingThings}
-                count={thingsPage?.count}
-                countLabel={t("explore.thingCount", { count: thingsPage?.count ?? 0 })}
+                count={thingsAlbums?.length}
+                countLabel={t("explore.thingCount", { count: thingsAlbums?.length ?? 0 })}
                 variant="card"
               />
               <AlbumSection
@@ -185,8 +180,8 @@ function AlbumExplore() {
                 albums={autoAlbumsPreview}
                 viewAllLink="/album/events"
                 isLoading={isLoadingAuto}
-                count={autoPage?.count}
-                countLabel={t("explore.eventCount", { count: autoPage?.count ?? 0 })}
+                count={autoAlbums?.length}
+                countLabel={t("explore.eventCount", { count: autoAlbums?.length ?? 0 })}
                 variant="card"
               />
               <AlbumSection
@@ -195,6 +190,7 @@ function AlbumExplore() {
                 albums={foldersPreview}
                 viewAllLink="/album/folder"
                 isLoading={isLoadingFolders}
+                error={foldersFailure}
                 count={folders.length}
                 countLabel={t("explore.folderCount", { count: folders.length })}
                 variant="card"

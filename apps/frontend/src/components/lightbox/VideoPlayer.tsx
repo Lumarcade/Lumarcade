@@ -1,23 +1,21 @@
-import type { MediaDiagnostics } from "@librephotos/api-client";
 import { ActionIcon, Alert, Button, Center, Code, Group, Loader, Stack, Text, Tooltip } from "@mantine/core";
 import { IconCopy as CopyIcon } from "@tabler/icons-react";
-import type { TFunction } from "i18next";
 import React, { memo, useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useAccessToken } from "../../api_client/auth/hooks";
 import { useMediaDiagnosticsQuery } from "../../api_client/media";
 import { probeMedia } from "../../api_client/media/mediaUrl";
-import { previewStop } from "../../hooks/useVideoHoverPreview";
 import { copyText } from "../../util/util";
-import { PlaybackResumeNote } from "./PlaybackResumeNote";
-import { useVideoShortcuts } from "./playPause";
-import { useVideoPlayback, useVideoPlaybackState } from "./useVideoPlayback";
+import type { FaceSpot } from "./lightbox.types";
+import { useAutoplay } from "./useAutoplay";
+import { useSeekShortcut } from "./useSeekShortcut";
+import { useVideoPlayback } from "./useVideoPlayback";
 import { useVideoStart } from "./useVideoStart";
+import { VideoFaceSpot } from "./VideoFaceSpot";
 import type { DiagnosticFact, VideoErrorKind } from "./videoFailure";
-import { classifyVideoFailure, factToText, REMEDY_KEYS } from "./videoFailure";
+import { classifyVideoFailure, factToText, formatSeekDistance, REMEDY_KEYS, VIDEO_ERROR_TITLES } from "./videoFailure";
 import { shownError } from "./videoPlayback";
 import classes from "./VideoPlayer.module.css";
-import { PlaybackMenu, SeekHintOverlay } from "./VideoPlayerOverlays";
 import type { VideoStart } from "./videoStart";
 import { VideoStartNote } from "./VideoStartNote";
 
@@ -39,8 +37,8 @@ type VideoPlayerProps = {
   controls: boolean;
   playing: boolean;
   mediaHash?: string;
+  onPlaying?: () => void;
   onEnded?: () => void;
-  /** The video turned out not to play at all (the error panel is up), so it will never end. */
   onUnplayable?: () => void;
   /**
    * Whether the server can convert this clip at all. A motion photo's clip is
@@ -49,52 +47,39 @@ type VideoPlayerProps = {
   convertible?: boolean;
   /** Start at a face's moment instead of 0:00 (#2762); a note says so. */
   start?: VideoStart;
-  /**
-   * The photo's own id: whose stored position this video reports and offers to
-   * continue from (1.6.0.33). Absent where positions are not kept (a public
-   * page, an embedded clip) or when the caller has none.
-   */
-  photoId?: string;
-  muted?: boolean;
-  onMutedChange?: (muted: boolean) => void;
+  face?: FaceSpot;
 };
 
-/**
- * The facts a diagnosis says, as the report and the screen both show them.
- * Module-level so the component below stays within its line budget: it is a
- * pure fold of the diagnostics answer into labelled facts.
- */
-function diagnosticFactsOf(t: TFunction, diagnostics: MediaDiagnostics | undefined): DiagnosticFact[] {
-  if (!diagnostics) return [];
-  const { blocking, webserver, mount, remedies } = diagnostics;
-  const facts: DiagnosticFact[] = [];
-  if (blocking) {
-    facts.push({
-      label:
-        blocking.kind === "directory"
-          ? t("lightbox.videoerror.blockeddirectory")
-          : t("lightbox.videoerror.blockedfile"),
-      code: blocking.path,
-      suffix: blocking.mode
-        ? t("lightbox.videoerror.modeandowner", {
-            mode: blocking.mode,
-            uid: blocking.uid,
-            gid: blocking.gid,
-          })
-        : undefined,
-    });
-  }
-  if (webserver) {
-    facts.push({ label: t("lightbox.videoerror.webserverids", { uid: webserver.uid, gid: webserver.gid }) });
-  }
-  if (mount) {
-    facts.push({ label: t("lightbox.videoerror.filesystem", { type: mount.type, point: mount.point }) });
-  }
-  remedies
-    .map(remedy => REMEDY_KEYS[remedy])
-    .filter(key => key !== undefined)
-    .forEach(key => facts.push({ label: t(key) }));
-  return facts;
+function LoadingCover({ posterUrl, converting }: Readonly<{ posterUrl?: string; converting: boolean }>) {
+  const { t } = useTranslation();
+  return (
+    <Center
+      style={{
+        position: "absolute",
+        inset: 0,
+        zIndex: 1,
+        backgroundImage: posterUrl ? `url(${posterUrl})` : undefined,
+        backgroundSize: "contain",
+        backgroundPosition: "center",
+        backgroundRepeat: "no-repeat",
+        borderRadius: "8px",
+      }}
+    >
+      <Stack align="center" gap="sm">
+        <Loader color="white" size="lg" />
+        {converting && (
+          <Text
+            size="sm"
+            c="white"
+            ta="center"
+            style={{ background: "var(--app-scrim-black-65)", borderRadius: 8, padding: "4px 12px" }}
+          >
+            {t("lightbox.video.converting")}
+          </Text>
+        )}
+      </Stack>
+    </Center>
+  );
 }
 
 /**
@@ -119,26 +104,25 @@ export const VideoPlayer = memo(function VideoPlayer({
   controls,
   playing,
   mediaHash,
+  onPlaying,
   onEnded,
   onUnplayable,
   convertible = true,
   start,
-  photoId,
-  muted,
-  onMutedChange,
+  face,
 }: VideoPlayerProps) {
   const { t } = useTranslation();
   const { data: auth } = useAccessToken();
   const isAdmin = !!auth?.access?.is_admin;
   const videoRef = useRef<HTMLVideoElement | null>(null);
-  const [playback, dispatch] = useVideoPlaybackState(url);
+  const [playback, dispatch] = useVideoPlayback(url);
   const [copied, setCopied] = useState(false);
   const usingFallback = playback.source === "conversion";
   const src = usingFallback && fallbackUrl ? fallbackUrl : url;
+  const videoKey = `${url}|${src}-${playback.attempt}`;
   const videoStart = useVideoStart(videoRef, start, src);
-  const resumePlayback = useVideoPlayback(videoRef, photoId);
   const copiedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const seekHint = useVideoShortcuts(videoRef, url, controls);
+  const seekHint = useSeekShortcut(videoRef, url);
 
   const shown = shownError(playback);
   const errorKind = shown?.kind ?? null;
@@ -151,17 +135,6 @@ export const VideoPlayer = memo(function VideoPlayer({
   // may see it: the answer is made of absolute paths, ownership and mode bits,
   // which are no use to someone who cannot act on them.
   const { data: diagnostics } = useMediaDiagnosticsQuery(mediaHash, errorKind === "permission" && isAdmin);
-
-  useEffect(() => {
-    const video = videoRef.current;
-    if (!video || !ready) return;
-    if (playing) {
-      previewStop();
-      video.play().catch(() => {});
-    } else {
-      video.pause();
-    }
-  }, [playing, ready]);
 
   useEffect(
     () => () => {
@@ -204,44 +177,29 @@ export const VideoPlayer = memo(function VideoPlayer({
   useEffect(() => {
     if (failed) reportUnplayable();
   }, [failed]);
+  useAutoplay(videoRef, playing, ready, onUnplayable);
 
   const handleCanPlay = useCallback(() => dispatch({ type: "canPlay" }), [dispatch]);
   const handleError = useCallback(() => dispatch({ type: "error", hasConversion }), [dispatch, hasConversion]);
   const handleRetry = useCallback(() => dispatch({ type: "retry" }), [dispatch]);
 
-  const errorTitle = () => {
-    switch (errorKind) {
-      case "permission":
-        return t("lightbox.videoerror.permissiontitle");
-      case "missing":
-        return t("lightbox.videoerror.missingtitle");
-      case "format":
-        return t("lightbox.videoerror.formattitle");
-      case "server":
-        return t("lightbox.videoerror.servertitle");
-      case "session":
-        return t("lightbox.videoerror.sessiontitle");
-      case "unknown":
-      case null:
-        return t("lightbox.videoerror.unknowntitle");
-    }
-  };
+  const errorTitle = () => t(VIDEO_ERROR_TITLES[errorKind ?? "unknown"]);
 
   const errorBody = () => {
     switch (errorKind) {
       case "permission":
         return isAdmin ? t("lightbox.videoerror.permissionadmin") : t("lightbox.videoerror.permissionuser");
+      case "driveaway":
+      case "anotherdrive":
       case "missing":
-        return t("lightbox.videoerror.missing");
+        return t(`lightbox.videoerror.${errorKind}`);
       case "format":
         // Nothing converts this clip for this viewer: a motion photo's clip is
         // served as it is, and a visitor without an account always gets the
         // original (any ?transcode=1 is ignored), so neither the setting nor
         // "the conversion failed" applies.
         if (!convertible || !auth?.access) return t("lightbox.videoerror.formatnoconversion");
-        // Already converted and still refused: advising a conversion would
-        // send the user to a switch that cannot help.
-        return src.includes("transcode=1") ? t("lightbox.videoerror.formatconverted") : t("lightbox.videoerror.format");
+        return t(`lightbox.videoerror.${src.includes("transcode=1") ? "formatconverted" : "formatconvert"}`);
       case "server":
         return t("lightbox.videoerror.server", { status: errorStatus ?? "" });
       case "session":
@@ -252,7 +210,38 @@ export const VideoPlayer = memo(function VideoPlayer({
     }
   };
 
-  const diagnosticFacts = (): DiagnosticFact[] => diagnosticFactsOf(t, diagnostics);
+  const diagnosticFacts = (): DiagnosticFact[] => {
+    if (!diagnostics) return [];
+    const { blocking, webserver, mount, remedies } = diagnostics;
+    const facts: DiagnosticFact[] = [];
+    if (blocking) {
+      facts.push({
+        label:
+          blocking.kind === "directory"
+            ? t("lightbox.videoerror.blockeddirectory")
+            : t("lightbox.videoerror.blockedfile"),
+        code: blocking.path,
+        suffix: blocking.mode
+          ? t("lightbox.videoerror.modeandowner", {
+              mode: blocking.mode,
+              uid: blocking.uid,
+              gid: blocking.gid,
+            })
+          : undefined,
+      });
+    }
+    if (webserver) {
+      facts.push({ label: t("lightbox.videoerror.webserverids", { uid: webserver.uid, gid: webserver.gid }) });
+    }
+    if (mount) {
+      facts.push({ label: t("lightbox.videoerror.filesystem", { type: mount.type, point: mount.point }) });
+    }
+    remedies
+      .map(remedy => REMEDY_KEYS[remedy])
+      .filter(key => key !== undefined)
+      .forEach(key => facts.push({ label: t(key) }));
+    return facts;
+  };
 
   /** The whole diagnosis as plain text, ready to paste into a terminal or an
    * issue. Everything here is meant to leave the browser -- a path to chmod, a
@@ -300,6 +289,7 @@ export const VideoPlayer = memo(function VideoPlayer({
   };
 
   if (hasError) {
+    const color = errorKind === "driveaway" || errorKind === "anotherdrive" ? "orange" : "red";
     return (
       <div
         style={{
@@ -316,14 +306,14 @@ export const VideoPlayer = memo(function VideoPlayer({
         }}
       >
         <Alert
-          color="red"
+          color={color}
           title={errorTitle()}
           style={{ maxWidth: 560, backdropFilter: "blur(8px)", background: "var(--app-scrim-black-75)" }}
           // The box is dark in both colour schemes, but the light scheme colours
           // the message black.
           styles={{
             message: { color: "var(--mantine-color-white)" },
-            title: { color: "var(--mantine-color-red-4)" },
+            title: { color: `var(--mantine-color-${color}-4)` },
           }}
         >
           {probing ? (
@@ -338,7 +328,7 @@ export const VideoPlayer = memo(function VideoPlayer({
             </>
           )}
           <Group gap="xs" mt="sm">
-            <Button variant="light" color="red" size="xs" onClick={handleRetry}>
+            <Button variant="light" color={color} size="xs" onClick={handleRetry}>
               {t("lightbox.videoerror.retry")}
             </Button>
             {!probing && (
@@ -348,7 +338,7 @@ export const VideoPlayer = memo(function VideoPlayer({
               >
                 <ActionIcon
                   variant="light"
-                  color="red"
+                  color={color}
                   size="sm"
                   aria-label={t("lightbox.videoerror.copy")}
                   onClick={handleCopy}
@@ -365,62 +355,33 @@ export const VideoPlayer = memo(function VideoPlayer({
 
   return (
     <div style={{ position: "relative", width: "100%", height }}>
-      {loading && (
-        <Center
-          style={{
-            position: "absolute",
-            inset: 0,
-            zIndex: 1,
-            background: "var(--app-scrim-black-25)",
-            borderRadius: "8px",
-          }}
-        >
-          <Stack align="center" gap="sm">
-            <Loader color="white" size="lg" />
-            {src.includes("transcode=1") && (
-              <Text
-                size="sm"
-                c="white"
-                ta="center"
-                style={{ background: "var(--app-scrim-black-65)", borderRadius: 8, padding: "4px 12px" }}
-              >
-                {t("lightbox.video.converting")}
-              </Text>
-            )}
-          </Stack>
+      {loading && <LoadingCover posterUrl={posterUrl} converting={src.includes("transcode=1")} />}
+      {face && <VideoFaceSpot key={`face|${videoKey}`} videoRef={videoRef} face={face} posterUrl={posterUrl} />}
+      {seekHint !== null && (
+        <Center style={{ position: "absolute", inset: 0, zIndex: 2, pointerEvents: "none" }}>
+          <Text
+            size="xl"
+            fw={600}
+            c="white"
+            style={{ background: "var(--app-scrim-black-65)", borderRadius: 8, padding: "8px 16px" }}
+          >
+            {seekHint === "unavailable" ? t("lightbox.video.seekunavailable") : formatSeekDistance(seekHint.seconds)}
+          </Text>
         </Center>
       )}
-      <SeekHintOverlay hint={seekHint} />
       <VideoStartNote notice={videoStart.notice} onPlayFromStart={videoStart.playFromStart} />
-      {controls && !hasError && <PlaybackMenu videoRef={videoRef} />}
-      {resumePlayback.resume && (
-        <PlaybackResumeNote seconds={resumePlayback.resume.seconds} onContinue={resumePlayback.continueFrom} />
-      )}
       <video
         ref={videoRef}
-        // `url` too: when it changes to the stream already playing (the details
-        // arrived after the fallback picked it), the player starts loading again,
-        // and only a fresh element fires canplay again.
-        key={`${url}|${src}-${playback.attempt}`}
+        key={videoKey}
         src={src}
         poster={posterUrl}
         controls={controls}
         autoPlay={playing}
-        muted={muted}
-        onVolumeChange={
-          onMutedChange
-            ? event => onMutedChange(event.currentTarget.muted || event.currentTarget.volume === 0)
-            : undefined
-        }
         onCanPlay={handleCanPlay}
         onLoadedMetadata={videoStart.onLoadedMetadata}
-        onTimeUpdate={resumePlayback.onTimeUpdate}
-        onPause={resumePlayback.onPause}
         onError={handleError}
-        onEnded={() => {
-          resumePlayback.onEnded();
-          onEnded?.();
-        }}
+        onPlaying={onPlaying}
+        onEnded={onEnded}
         crossOrigin="use-credentials"
         controlsList="nodownload"
         playsInline

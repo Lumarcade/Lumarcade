@@ -1,5 +1,5 @@
 export * from "./useCreateFolderMutation";
-export * from "./useFetchDirsQuery";
+export * from "./useFolderTreeQueries";
 export * from "./useFetchNextcloudDirsQuery";
 export * from "./useLibraryDiskUsage";
 export * from "./useMoveFoldersQuery";

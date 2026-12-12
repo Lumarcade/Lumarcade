@@ -15,12 +15,10 @@ temporary folder, deleted when the scan of the video is done.
 
 from __future__ import annotations
 
-import concurrent.futures
 import logging
 import os
 import tempfile
 import time
-from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
@@ -30,6 +28,7 @@ from api.faces import extractor
 from api.faces.geometry import box_in_picture, min_face_height
 from api.lazy_import import LazyModule
 from api.models.cluster import unit_length
+from api.photos.right_drive import on_wrong_drive
 from api.video import frames
 
 if TYPE_CHECKING:
@@ -46,9 +45,7 @@ else:
 logger = logging.getLogger(__name__)
 
 # Frames read per video, on top of the first one the big thumbnail shows.
-MAX_FRAMES = 16
-# Parallel workers per video for frame extraction + face detection.
-FRAME_WORKERS = 4
+MAX_FRAMES = 8
 # A shorter video is read on its first frame only, as before.
 MIN_VIDEO_SECONDS = 2.0
 # The frames are spread from 5 % to 95 % of the video: its very start is the
@@ -84,50 +81,14 @@ class FrameFace:
 def video_seconds(video_length: str | None) -> float | None:
     """The length of a video in seconds from ``Photo.video_length``, or None.
 
-    Accepts plain seconds (``"12.5"``) as well as ``MM:SS`` / ``HH:MM:SS`` strings.
+    The scan stores what ExifTool read (a number of seconds); a video it
+    could not read has none.
     """
-    raw = (video_length or "").strip()
-    if not raw:
-        return None
     try:
-        seconds = float(raw)
-        return seconds if seconds > 0 else None
+        seconds = float(video_length or "")
     except ValueError:
-        pass
-    parts = raw.split(":")
-    if len(parts) in (2, 3):
-        try:
-            nums = [float(p) for p in parts]
-        except ValueError:
-            return None
-        total = nums[0] * 60 + nums[1] if len(nums) == 2 else nums[0] * 3600 + nums[1] * 60 + nums[2]
-        return total if total > 0 else None
-    return None
-
-
-def _probe_video_seconds(path: str) -> float | None:
-    """Fallback duration lookup via ffprobe when Photo.video_length was not populated."""
-    import subprocess
-
-    try:
-        out = subprocess.check_output(
-            [
-                "ffprobe",
-                "-v",
-                "error",
-                "-show_entries",
-                "format=duration",
-                "-of",
-                "default=noprint_wrappers=1:nokey=1",
-                path,
-            ],
-            stderr=subprocess.DEVNULL,
-            timeout=10,
-            text=True,
-        ).strip()
-        return video_seconds(out)
-    except Exception:
         return None
+    return seconds if seconds > 0 else None
 
 
 def frame_times(seconds: float | None) -> list[float]:
@@ -147,26 +108,13 @@ def frame_times(seconds: float | None) -> list[float]:
     return [round(first + index * step, 3) for index in range(count)]
 
 
-def frame_faces(
-    photo: Photo, known_encodings: Iterable[npt.NDArray[float64]]
-) -> list[FrameFace]:
-    """One face per person found in the video's frames and not among ``known_encodings``.
-
-    ``known_encodings`` are those of the faces the video has already (its
-    first frame's, and those an earlier scan found in its frames). A
-    face-service error is raised, as for a photo; a frame ffmpeg cannot
-    grab is skipped.
-    """
-    if photo.main_file is None:
+def frame_faces(photo: Photo) -> list[FrameFace]:
+    times = frame_times(video_seconds(photo.video_length))
+    if not times or photo.main_file is None:
         return []
-    duration = video_seconds(photo.video_length)
-    if duration is None and os.path.exists(photo.main_file.path):
-        duration = _probe_video_seconds(photo.main_file.path)
-    times = frame_times(duration)
-    if not times:
+    if on_wrong_drive(photo.owner_id, photo.main_file.path):
         return []
-    candidates = _faces_in_frames(photo, times)
-    return distinct_people(candidates, [unit_length(e) for e in known_encodings])
+    return _faces_in_frames(photo, times)
 
 
 def distinct_people(
@@ -204,46 +152,12 @@ def _same_person_as_any(
 
 
 def _faces_in_frames(photo: Photo, times: list[float]) -> list[FrameFace]:
-    """Extract video frames in parallel with ffmpeg, then scan them for faces until ``TIME_BUDGET_SECONDS``."""
+    """The faces of the frames at ``times``, until ``TIME_BUDGET_SECONDS`` is spent."""
     assert photo.main_file is not None
     deadline = time.monotonic() + TIME_BUDGET_SECONDS
-    main_path = photo.main_file.path
-    transfer = photo.video_color_transfer
-
+    found: list[FrameFace] = []
     with tempfile.TemporaryDirectory(prefix="librephotos-frames-") as folder:
-        def _grab_one(index: int, seconds: float) -> tuple[int, float, str] | None:
-            if time.monotonic() > deadline:
-                return None
-            frame_path = os.path.join(folder, f"{index}-frame.jpg")
-            try:
-                frames.grab_frame(main_path, seconds, frame_path, transfer)
-            except frames.FrameError as error:
-                logger.warning(
-                    "video %s: no frame at %.1f s: %s", photo.image_hash, seconds, error
-                )
-                return None
-            return (index, seconds, frame_path)
-
-        workers = max(1, min(FRAME_WORKERS, len(times)))
-        grabbed: list[tuple[int, float, str]] = []
-        if workers == 1:
-            if times:
-                one = _grab_one(0, times[0])
-                if one is not None:
-                    grabbed.append(one)
-        else:
-            with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
-                futures = [
-                    pool.submit(_grab_one, idx, secs)
-                    for idx, secs in enumerate(times)
-                ]
-                for future in futures:
-                    result = future.result()
-                    if result is not None:
-                        grabbed.append(result)
-
-        found: list[FrameFace] = []
-        for index, seconds, frame_path in sorted(grabbed, key=lambda item: item[0]):
+        for index, seconds in enumerate(times):
             if time.monotonic() > deadline:
                 logger.warning(
                     "video %s: frame scan stopped after %d of %d frames",
@@ -252,8 +166,21 @@ def _faces_in_frames(photo: Photo, times: list[float]) -> list[FrameFace]:
                     len(times),
                 )
                 break
+            frame_path = os.path.join(folder, f"{index}-frame.jpg")
+            try:
+                frames.grab_frame(
+                    photo.main_file.path,
+                    seconds,
+                    frame_path,
+                    photo.video_color_transfer,
+                )
+            except frames.FrameError as error:
+                logger.warning(
+                    "video %s: no frame at %.1f s: %s", photo.image_hash, seconds, error
+                )
+                continue
             found += _faces_in_frame(photo, seconds, frame_path)
-        return found
+    return found
 
 
 def _faces_in_frame(photo: Photo, seconds: float, frame_path: str) -> list[FrameFace]:

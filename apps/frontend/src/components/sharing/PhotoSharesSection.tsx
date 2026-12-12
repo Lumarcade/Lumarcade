@@ -30,6 +30,7 @@ import { isLinkExpired, linkExpiryCaption } from "./linkExpiry";
 import { PhotoShareLinkModal } from "./PhotoShareLinkModal";
 import classes from "./PhotoSharesSection.module.css";
 import { QrLinkButton } from "./QrLinkButton";
+import { ShareReachNote } from "./ShareReachNote";
 
 const THUMBNAIL_SIZE = 36;
 
@@ -135,7 +136,7 @@ function PhotoShareRow({ share, onEditExpiry }: Readonly<{ share: PhotoShareLink
 export function PhotoSharesSection() {
   const { t } = useTranslation();
   const { data: shares, isLoading } = useFetchPhotoSharesQuery();
-  const [expiryPhotoId, setExpiryPhotoId] = useState<string | null>(null);
+  const [editing, setEditing] = useState<PhotoShareLink | null>(null);
 
   if (isLoading || !shares || shares.length === 0) {
     return null;
@@ -151,13 +152,14 @@ export function PhotoSharesSection() {
         <Text size="sm" c="dimmed">
           {t("sharing.photoLinksExplanation")}
         </Text>
+        <ShareReachNote link={shareAddress} subject="links" />
         <Stack gap="md">
           {shares.map(share => (
-            <PhotoShareRow key={share.photo_id} share={share} onEditExpiry={() => setExpiryPhotoId(share.photo_id)} />
+            <PhotoShareRow key={share.photo_id} share={share} onEditExpiry={() => setEditing(share)} />
           ))}
         </Stack>
       </Stack>
-      <PhotoShareLinkModal photoId={expiryPhotoId} onClose={() => setExpiryPhotoId(null)} />
+      <PhotoShareLinkModal photoId={editing?.photo_id ?? null} link={editing} onClose={() => setEditing(null)} />
     </Panel>
   );
 }

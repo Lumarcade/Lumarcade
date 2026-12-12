@@ -66,7 +66,9 @@ bundle. Nothing at run time writes into the bundle either: no process-name hard 
 (`named_executable`), no `.pyc` files (`sys.dont_write_bytecode`), and the prepared-update marker lives
 next to the prepared app. The smoke test checks `codesign --verify --deep --strict` after running.
 
-The build fails when the Nuitka folder contains symbolic links, since the updater refuses links in a zip.
+The updater refuses links in a zip, so the build replaces each symbolic link Nuitka leaves in the folder,
+such as a versioned library alias like `libzstd.1.dylib`, with a copy of its file, and fails on any link
+without a file behind it.
 
 ## Signing and notarization
 
@@ -109,15 +111,76 @@ main thread to `macos_app.MainThread`: it runs queued work until the icon starts
 and every later change to the icon goes there with `AppHelper.callAfter`. uvicorn skips its signal handlers
 off the main thread, and Python runs a signal handler only once the main thread runs Python again, which
 it does not while AppKit's run loop waits. `macos_app.quit_on_signal` therefore lets the C-level handler
-write SIGTERM and SIGINT to a wakeup pipe (`signal.set_wakeup_fd`) that a thread reads.
+write SIGTERM and SIGINT to a wakeup pipe (`signal.set_wakeup_fd`) that a thread reads. Only that thread
+quits. The Python handler does nothing: it runs on the main thread at some point of whatever that does next,
+such as the click handler that holds the lock quitting needs.
 `macos_app.install_quit_handlers` answers the quit Apple Event (`applicationShouldTerminate:` answers
-`NSTerminateLater` and replies once the server stopped). Both work like **Quit LibrePhotos**. Dialogs and
+`NSTerminateLater` and replies once the server stopped). Both work like **Quit LibrePhotos**.
+<Since version="1.8.0" /> `macos_app.install_app_handlers` adds `applicationShouldHandleReopen:hasVisibleWindows:`, which
+macOS calls when someone opens the app that already runs. It calls `Startup.open`: the browser opens at the
+address in use, or as soon as there is one, or, while the app quits or after a failed start, the app starts
+again once everything stopped. The icon stays with **Quitting...** until then, because AppKit has to run to
+receive that event. Dialogs and
 notifications are `osascript`, started without waiting so a failure never stops the server.
 
 Windows ends the children with a job object. macOS has none, so the root exports `LIBREPHOTOS_ROOT_PID`
 and every child (services, workers, start-up commands) watches it (`librephotos/root_watch.py`, started
 by `bootstrap_process` and by the services' `serve_forever`). When the root is gone, also after
 `kill -9`, a child ends its own children first (ExifTool's Perl) and then itself.
+
+<Since version="1.8.0" /> The children also hold the data folder. The root keeps its exclusive `flock` on
+`librephotos.lock` for its whole life, and every child takes a shared `flock` on a second file,
+`librephotos.members.lock` (`watch_root` calls `instance_lock.hold_shared`; a forked worker shares its parent's).
+`instance_lock.acquire`, once it has the main lock, try-locks the members file exclusively and lets go of both
+when that fails: a child of a dead root is still running. `_wait_for_other_instance` calls `acquire` again on
+each poll and starts once it succeeds. The lock is never converted: a `flock` conversion may release before it
+relocks, and two starts could then both get through. A child that cannot take its shared lock (a new start is
+checking the members file) exits at once. Right after taking its shared lock, `watch_root` checks that its root is
+still alive, before the child does anything else, and exits when it is not: a child the old root started just
+before it died would otherwise join a new instance's members after that start checked, and work until its
+root-watch thread noticed. Up to 1.7.0 only the root held a lock, so a start right after a `kill -9` of the root migrated while
+the old workers still wrote, for up to the half minute `root_watch` gives them. Model:
+`verification/platform/InstanceLock.tla`.
+
+## The window
+
+<Since version="1.8.0" /> `librephotos/app_window.py` decides where LibrePhotos opens. On macOS, with the menu bar
+running and WebKit importable, it is `macos_window.MacWindow`: one `NSWindow` with a `WKWebView` inside the AppKit
+process, built on the main thread through `MainThread.submit`. The first window switches the activation policy to
+Regular (Dock icon, main menu from `MAIN_MENU`), `windowWillClose_` switches it back to Accessory. The window is never
+released, so tray **Open my photos**, `applicationShouldHandleReopen:` and a second start (through the reopen event)
+show the same window: `present` loads only when the window shows no LibrePhotos page of the same origin or shows
+`/login`, so an open window keeps its place. After `Startup.quit`, `present` does nothing.
+
+The web view uses the default website data store (cookies survive restarts) and allows element full screen. Its
+delegates handle `target=_blank` and other websites (`NSWorkspace` opens them in the default browser), same-origin
+`/media/` links in a new window, `Content-Disposition: attachment` and types WebKit cannot show (all three become
+`WKDownload`s into `~/Downloads`, revealed in Finder), `<input type="file">` (`NSOpenPanel`) and `alert`, `confirm`
+and `prompt` (`NSAlert`). `Info.plist` sets `NSAllowsLocalNetworking`; a load refused by App Transport Security
+(-1022) and any exception while building the window fall back to the Chromium window below.
+
+PyObjC can call a WebKit completion handler only when it knows the block's signature, and the WebKit bindings do not
+name them for delegate methods written in Python: `register_block_arguments` registers them (`BLOCK_ARGUMENTS`) before
+the delegate class is made, and the class is a plain `NSObject` subclass: declared with the WebKit protocols, PyObjC
+took the handler's type from the protocol and dropped the block signature. Either way, the first navigation raised
+`cannot call block without a signature`, which AppKit turned into an uncaught exception that ended the app. Every delegate method runs through `CocoaScreen.safely`,
+so an exception there is logged and falls back to the browser instead of crossing into AppKit. A new delegate method
+with a handler gets its entry in `BLOCK_ARGUMENTS`.
+
+Elsewhere, and on macOS without WebKit, it is `app_window.ChromiumWindow`: Edge (App Paths in the registry, then the
+program folders), Chrome or Brave with `--app=<url> --user-data-dir=<data>/app-window --no-first-run
+--no-default-browser-check`, started detached (`CREATE_BREAKAWAY_FROM_JOB` on Windows, so the job object does not end
+it with LibrePhotos) and in the browser's own folder (a window that outlives a restart to update must not hold the program folder the update swaps). Chromium keeps one browser process per profile: a start while one runs hands its window over and
+exits within `HANDOVER_SECONDS`. Every started process is written to `app-window.json` at once (pid and start time),
+so a Quit right after a click still finds it; a click focuses a noted process with a window instead of starting
+another. `close` asks each noted process that is still the app window (same start time, same `--user-data-dir`) to
+close its windows (`WM_CLOSE`), and ends it after `CLOSE_SECONDS`. `Startup.quit` closes on its own thread,
+`Startup.close` closes again; only the program that holds the data folder's lock closes (`Startup.owns_window`), and without an Open of its own (a start with `--no-browser`) it closes the windows `app-window.json` names. A second start waits until its window settled before it exits, and a second start that raced a Quit asks again whether LibrePhotos runs and ends what
+it started. Without a browser, or with `run --browser-tab` or `LIBREPHOTOS_OPEN_IN=browser`, it is a tab through
+`webbrowser.open`. **Open in browser** in the tray always opens a tab. The start-up page names and serves `/favicon.ico` and
+`/icons/icon-192x192.png` from the web app's files (`startup_page.read_icons`, `img-src 'self'`), and Django serves
+`/icons/` too, so the title bar and the taskbar button show the LibrePhotos icon from the first page on. Models: `verification/platform/AppWindowMac.tla`
+and `AppWindowWindows.tla`.
 
 ## Updating an app bundle
 
@@ -130,9 +193,15 @@ app that Launch Services started (it sets `__CFBundleIdentifier`) is started aga
 is again the app macOS knows, with its privacy permissions; a start from Terminal is repeated as it was.
 The update check offers a Mac only releases that have `librephotos-macos-arm64.zip`.
 
+<Since version="1.8.0" /> `stage_release` writes the marker next to the prepared app
+(`LibrePhotos Server.app-<version>.librephotos-update.json`) before it renames the unpacked app to that
+name, and removes it again when the rename fails. Up to 1.7.0 it wrote the marker after the rename, so a
+quit between the two left a prepared app without a marker, which every later try refused as
+`folder_in_the_way`. Model: `verification/platform/StageMarker.tla`.
+
 The move to an installed version is a Windows matter (`Moves` stays off on macOS).
 
-## Open at Login
+## Start when the computer starts
 
 `librephotos/login_item.py` writes `~/Library/LaunchAgents/com.librephotos.server.plist`, which runs
 `open -g -a <app> --args run --no-browser` at login and names the bundle in `AssociatedBundleIdentifiers`
@@ -149,14 +218,28 @@ framework, works with an ad hoc signature, and `launchctl` can prove it in CI.
   checks the root was started by launchd, the data folder is `~/Library/Application Support/LibrePhotos`,
   every migration ran, creates the admin, checks every always-on service through the API and on its port,
   computes a perceptual hash, scans the three sample photos in `deploy/e2e/photos`, waits for their
-  thumbnails, lists them through the API, and verifies the signature again after running;
+  thumbnails, lists them through the API, shows one of them in Finder <Since version="1.8.0" /> (the runner's
+  screenshot `show-in-finder` is in the artifact), and verifies the signature again after running;
 - **update**: offers 98.0.1 with `UPDATE_RELEASE_SOURCE`, downloads it through `POST /api/updates/install/`,
   checks the prepared app's signature, restarts through `POST /api/updates/restart/`, and checks 98.0.1
   runs from the same path, `LibrePhotos Server.app-old` holds 98.0.0, both pass `codesign --verify --deep
   --strict`, the photos are unchanged and `update.log` ends with "the update is done";
 - **autostart**: off by default, `start-at-login on` writes the launch agent, `launchctl bootstrap` loads it
   without a second instance, `off` removes it;
-- **quit**: SIGTERM ends every process and uvicorn shuts down cleanly; the quit Apple Event (where the
+- **reopen** <Since version="1.8.0" />: opens the app again while it starts, while it runs and while it quits, and checks
+  with a recorded `BROWSER` which address each click opened and that one copy runs; then starts it through the
+  launch agent, checks that no browser came, clicks, and waits for a real browser to load the page;
+- **window** <Since version="1.8.0" />: a start without `LIBREPHOTOS_OPEN_IN` opens one `WKWebView` window of the root
+  (counted with `CGWindowListCopyWindowInfo`), which loads the web app; the screenshot `app-window` of that window is
+  in the artifact. A click on the running app keeps one copy and one window, and quitting leaves no window. The
+  scenarios before and after it set `LIBREPHOTOS_OPEN_IN=browser` with their recorded `BROWSER`;
+- **port** <Since version="1.8.0" />: another program holds port 8000, so the app must start, open and reopen on 8020, and
+  answer on both once 8000 is free;
+- **failure** <Since version="1.8.0" />: a start that fails shows the failure on its page, ends once the page was read, and
+  does not block the next start;
+- **quit**: SIGTERM ends every process and uvicorn shuts down cleanly; <Since version="1.8.0" /> so does **Quit
+  LibrePhotos** of the web app, which must know that the app is in the Applications folder and can turn the login item
+  on and off; the quit Apple Event (where the
   runner lets `osascript` send it); `kill -9` of the root ends its children;
 - **uninstall**: `uninstall.sh` quits the app and removes it, its rollback and the login item, and keeps the
   library;
@@ -180,6 +263,6 @@ on `dev` (`api/tests/infra/test_macos_app.py` checks).
   ExifTool's Perl, ffmpeg), and the GPL ffmpeg build cannot be distributed there. A sandboxed server is
   possible in principle (`com.apple.security.network.server`), but it would be a different product. The
   Viewer is the app that fits the store.
-- **Homebrew**: the cask is in the repository; publishing it needs a tap (or homebrew/cask, which wants
-  notarized apps) once the releases are notarized.
+- **Homebrew**: the cask is in the repository; publishing it needs a tap or homebrew/cask, which wants
+  notarized apps. The releases are notarized since 1.7.0.
 - **Docker data**: no importer; see [Coming from Docker](../../../installation/macos.md#coming-from-docker).

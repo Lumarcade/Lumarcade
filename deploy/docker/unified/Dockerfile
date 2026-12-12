@@ -5,9 +5,10 @@ ARG BASE_TAG=dev
 # First stage: build the frontend. The same stage as in
 # deploy/docker/frontend/Dockerfile; keep the two identical
 # (apps/backend/api/tests/infra/test_deploy_images.py).
-FROM node:24-slim as builder
+FROM node:26-slim as builder
 
 RUN npm config set fetch-retry-maxtimeout 60000
+RUN npm install -g yarn@1.22.22
 
 # Mirror the repo layout: the frontend compiles the shared API client from
 # ../../packages/api-client (vite.config.ts / tsconfig.json aliases).
@@ -43,9 +44,6 @@ WORKDIR /code
 COPY apps/backend/requirements*.txt /code/
 RUN pip install --break-system-packages --no-cache-dir -r requirements.txt
 RUN pip install --break-system-packages --no-cache-dir --no-deps -r requirements.nodeps.txt
-
-# WhiteNoise serves the frontend build; pinned in requirements.unified.txt
-RUN pip install --break-system-packages --no-cache-dir -r requirements.unified.txt
 
 RUN if [ "$DEBUG" = 1 ] ; then \
   pip install --break-system-packages -r requirements.dev.txt; \

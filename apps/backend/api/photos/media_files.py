@@ -9,13 +9,12 @@ answer from live in ``api.mime``.
 
 from __future__ import annotations
 
-import datetime
 import hashlib
 import logging
 import os
 
 from api.mime import (
-    HLS_EXTENSION,
+    AUDIO_EXTENSIONS,
     IMAGE_EXTENSIONS,
     METADATA_EXTENSIONS,
     RAW_EXTENSIONS,
@@ -25,6 +24,7 @@ from api.mime import (
 )
 from api.models.file import File, FileCopy
 from api.models.user import User
+from api.photos.paths import is_staged_for_deletion
 from api.runtime.features import feature_enabled
 
 logger = logging.getLogger(__name__)
@@ -34,24 +34,8 @@ logger = logging.getLogger(__name__)
 BUFFER_SIZE = 65536
 
 
-def file_size(path: str) -> int | None:
-    """The file's size on disk, or None when it cannot be read."""
-    try:
-        return os.path.getsize(path)
-    except OSError:
-        return None
-
-
-def modified_at(path: str) -> datetime.datetime | None:
-    """The file's modification time on disk as an aware UTC datetime, or None.
-
-    Stored on the photo so a video with no EXIF date still has a time to show
-    and order by (``Photo.file_modified``, 1.6.0.24).
-    """
-    try:
-        return datetime.datetime.fromtimestamp(os.stat(path).st_mtime, tz=datetime.UTC)
-    except OSError:
-        return None
+class StagedForDeletionError(ValueError):
+    pass
 
 
 def get_or_create_file(path: str, user: User, hash_value: str | None = None) -> File:
@@ -64,32 +48,23 @@ def get_or_create_file(path: str, user: User, hash_value: str | None = None) -> 
     bytes already have a row at another path is an exact copy: it gets that
     row, and a ``FileCopy`` so the next scan knows the path.
 
-    The row's ``size`` is refreshed from the file's stat when it is missing,
-    which is how a library indexed before the column got it one scan later.
-
     Args:
         path: The file system path to the file
         user: The user who owns this file (used for hash calculation)
         hash_value: ``calculate_hash(user, path)`` when the caller already
             has it; hashing reads the whole file, so it is done only once.
     """
+    if is_staged_for_deletion(path):
+        raise StagedForDeletionError("a file staged for deletion is never indexed")
     existing = File.objects.filter(path=path).first()
     if existing:
-        updates: list[str] = []
         if existing.missing and os.path.exists(path):
             existing.missing = False
-            updates.append("missing")
-        if existing.size is None:
-            size = file_size(path)
-            if size is not None:
-                existing.size = size
-                updates.append("size")
-        if updates:
-            existing.save(update_fields=updates)
+            existing.save(update_fields=["missing"])
         return existing
     hash_value = hash_value or calculate_hash(user, path)
     file = File.objects.filter(hash=hash_value).first() or File.create(
-        path, hash_value, detect_file_type(path), size=file_size(path)
+        path, hash_value, detect_file_type(path)
     )
     if file.path != path:
         return _as_copy(file, path)
@@ -124,29 +99,12 @@ def detect_file_type(path: str) -> int:
     return file_type
 
 
-def is_hls_segment(path: str) -> bool:
-    """Whether ``path`` is one of an HLS playlist's segments (1.7.0.02).
-
-    A ``.ts`` beside a playlist of the same stem is one slice of that stream,
-    not a video of its own: indexed on its own it becomes a library full of
-    five-second clips, and the playlist is the thing worth keeping.
-    """
-    if extension(path) != ".ts":
-        return False
-    folder, name = os.path.split(path)
-    stem = name[: -len(".ts")].rstrip("0123456789")
-    if not stem:
-        return False
-    return os.path.exists(os.path.join(folder, f"{stem}{HLS_EXTENSION}"))
-
-
 def is_video(path: str) -> bool:
+    if extension(path) in AUDIO_EXTENSIONS:
+        return False
     try:
-        # Sniffed only: a corrupt file with a video extension must not become a
-        # video. An HLS playlist is text, so its sniff is the one type that has
-        # to be read by extension too (1.7.0.02).
-        sniffe = sniffed_mime_type(path) or ""
-        return sniffe.startswith("video/") or extension(path) == HLS_EXTENSION
+        # Sniffed only: a corrupt file with a video extension must not become a video.
+        return (sniffed_mime_type(path) or "").find("video") != -1
     except OSError, TypeError, ValueError:
         # A file that cannot be read, or a path the sniffer refuses.
         logger.error("Error while checking if file is video: %s", path)
@@ -173,6 +131,8 @@ def looks_like_media(path: str) -> bool:
         return True
     if is_raw(path) or is_metadata(path):
         return True
+    if extension(path) in AUDIO_EXTENSIONS:
+        return False
     return (sniffed_mime_type(path) or "").startswith(("image/", "video/"))
 
 
@@ -188,8 +148,9 @@ def is_valid_media(path: str, user: User | None, name: str | None = None) -> boo
             the content: a RAW name is taken when LibRaw opens the file, and
             a sidecar name not at all (an upload is a photo or a video).
     """
-    if is_hls_segment(path):
-        logger.info("Skipping an HLS segment beside its playlist: %s", path)
+    if is_staged_for_deletion(path) or is_staged_for_deletion(name or ""):
+        return False
+    if extension(name or path) in AUDIO_EXTENSIONS or _is_empty(path):
         return False
     if is_video(path=path):
         # Once per file of a scan: feature_enabled caches the site switches.
@@ -202,6 +163,13 @@ def is_valid_media(path: str, user: User | None, name: str | None = None) -> boo
     if is_metadata(path=path) or is_raw(path=path):
         return True
     return _can_decode(path)
+
+
+def _is_empty(path: str) -> bool:
+    try:
+        return os.path.getsize(path) == 0
+    except OSError:
+        return False
 
 
 def _libraw_opens(path: str) -> bool:
@@ -235,12 +203,8 @@ def _can_decode(path: str) -> bool:
 
 
 def calculate_hash(user: User, path: str) -> str:
-    try:
-        hash_md5 = hashlib.md5()
-        with open(path, "rb") as f:
-            for chunk in iter(lambda: f.read(BUFFER_SIZE), b""):
-                hash_md5.update(chunk)
-        return hash_md5.hexdigest() + str(user.id)
-    except Exception as e:
-        logger.error("Could not calculate hash for file %s", path)
-        raise e
+    hash_md5 = hashlib.md5()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(BUFFER_SIZE), b""):
+            hash_md5.update(chunk)
+    return hash_md5.hexdigest() + str(user.id)

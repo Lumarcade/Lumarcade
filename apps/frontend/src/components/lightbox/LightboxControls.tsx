@@ -244,7 +244,9 @@ export function LightboxControls({
             fullscreenLabel={fullscreenLabel}
           />
         </div>
-        {!isPublic && <PhotoShareLinkModal photoId={actions.sharingPhotoId} onClose={actions.closeShareLink} />}
+        {!isPublic && (
+          <PhotoShareLinkModal photoId={actions.sharingPhotoId} photo={ownPhoto} onClose={actions.closeShareLink} />
+        )}
       </div>
       {compact && (
         <div className={classes.bottomBar}>

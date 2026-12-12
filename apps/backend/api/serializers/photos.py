@@ -42,6 +42,7 @@ from api.models.photo_ocr import PhotoOcr
 from api.models.photo_search import PhotoSearch
 from api.models.photo_stack import PhotoStack
 from api.models.thumbnail import Thumbnail
+from api.photos.turn_state import turn_state
 from api.search.similarity import search_similar_image
 from api.serializers.fields import (
     ShareExpiryField,
@@ -392,8 +393,9 @@ class SearchResultsSerializer(serializers.Serializer[None]):
     results = GroupedPhotosSerializer(many=True)
     count = serializers.IntegerField(
         required=False,
-        help_text="sort=largest or sort=smallest only: the number of all matches, "
-        "of which results holds the first ones",
+        help_text="With sort=largest or sort=smallest, and for filters without words "
+        "when results is a flat list: the number of all matches, of which results "
+        "holds the first ones",
     )
 
 
@@ -736,6 +738,10 @@ class PhotoSerializer(serializers.ModelSerializer):
     square_thumbnail_url = serializers.SerializerMethodField()
     big_thumbnail_url = serializers.SerializerMethodField()
     small_square_thumbnail_url = serializers.SerializerMethodField()
+    thumbnail_revision = serializers.SerializerMethodField(
+        help_text="How often the thumbnails were made again (a rotation, an edit, a "
+        "rebuild): what the big thumbnail shows changed when it did"
+    )
     similar_photos = serializers.SerializerMethodField()
     captions_json = serializers.SerializerMethodField()
     search_captions = serializers.SerializerMethodField()
@@ -758,6 +764,9 @@ class PhotoSerializer(serializers.ModelSerializer):
     ocr = serializers.SerializerMethodField()
     # The edited picture (``api.editing``): its version and size, owner only.
     edit = serializers.SerializerMethodField()
+    turn_state = serializers.SerializerMethodField(
+        help_text="Owner only: what a rotation names as from_turn_state"
+    )
     # What the video is, in the form the browser's canPlayType() takes, so the
     # frontend asks for a conversion only when this browser cannot play it.
     video_playback_type = serializers.SerializerMethodField()
@@ -814,6 +823,7 @@ class PhotoSerializer(serializers.ModelSerializer):
             "search_captions",
             "search_location",
             "big_thumbnail_url",
+            "thumbnail_revision",
             "square_thumbnail_url",
             "small_square_thumbnail_url",
             "geolocation_json",
@@ -865,6 +875,7 @@ class PhotoSerializer(serializers.ModelSerializer):
             "metadata",
             "ocr",
             "edit",
+            "turn_state",
             "local_orientation",
             "original_mime_type",
             # "equirectangular" for a 360° photo sphere the lightbox can open
@@ -1096,6 +1107,13 @@ class PhotoSerializer(serializers.ModelSerializer):
             return None
         return edit_summary(_edit_of(obj))
 
+    def get_turn_state(self, obj: Photo) -> str | None:
+        request = self.context.get("request")
+        if request is None or request.user != obj.owner:
+            return None
+        thumbnail = thumbnail_of(obj)
+        return turn_state(_edit_of(obj), thumbnail.render_version if thumbnail else 0)
+
     def get_similar_photos(self, obj: Photo) -> list:
         if isinstance(self.parent, serializers.ListSerializer):
             # A list is never asked for each photo's matches: the sidecar call is
@@ -1174,6 +1192,10 @@ class PhotoSerializer(serializers.ModelSerializer):
 
     def get_big_thumbnail_url(self, obj: Photo) -> str:
         return obj.thumbnail.thumbnail_big.url if obj.thumbnail.thumbnail_big else ""
+
+    def get_thumbnail_revision(self, obj: Photo) -> int:
+        thumbnail = thumbnail_of(obj)
+        return thumbnail.revision if thumbnail else 0
 
     def get_people(self, obj: Photo) -> list:
         """The faces on the photo the requester may see (``faces_shown_to``).
@@ -1620,6 +1642,35 @@ class PhotoSelectionRequest(serializers.Serializer[None]):
         return attrs
 
 
+class PurgePhotosRequest(PhotoSelectionRequest):
+    expected_count = serializers.IntegerField(
+        min_value=0,
+        required=False,
+        help_text=(
+            "With select_all: the number of photos the user confirmed. When the "
+            "query matches another number, nothing is deleted (409 "
+            "selection_changed, whose entry carries the current count, snapshot_at "
+            "and snapshot_digest)."
+        ),
+    )
+    trashed_before = serializers.DateTimeField(
+        required=False,
+        help_text=(
+            "With select_all: the snapshot_at of the trash listing the user selected "
+            "in. Only photos trashed at or before it are counted and deleted."
+        ),
+    )
+    expected_digest = serializers.CharField(
+        required=False,
+        help_text=(
+            "With select_all: the snapshot_digest of the trash listing the user "
+            "selected in. When the photos trashed at or before trashed_before are "
+            "others than the listed ones, nothing is deleted (409 selection_changed, "
+            "whose entry carries a new snapshot_digest)."
+        ),
+    )
+
+
 class SetPhotosDeletedRequest(PhotoSelectionRequest):
     deleted = JsonBooleanField(help_text="true moves to the trash, false restores")
 
@@ -1651,6 +1702,28 @@ class SetPhotosPublicRequest(PhotoSelectionRequest):
 
 class SetPhotosRatingRequest(PhotoSelectionRequest):
     rating = JsonIntegerField(min_value=0, max_value=5, help_text="0 (none) to 5")
+
+
+class RestorePhotoRatingsRequest(serializers.Serializer[None]):
+    ratings = serializers.DictField(
+        child=JsonIntegerField(min_value=-(2**31), max_value=2**31 - 1),
+        help_text=(
+            "The previous_ratings of a change of favorites: the rating each photo "
+            "had, by its hash or id. A file can hold another one than 0 to 5, such "
+            "as -1 for a rejected photo"
+        ),
+    )
+    rated_as = JsonIntegerField(
+        help_text=(
+            "The new_rating of that change. A photo with another rating by now was "
+            "rated again and is left alone"
+        ),
+    )
+
+    def validate_ratings(self, value: dict[str, int]) -> dict[str, int]:
+        for name in value:
+            JsonStringField().run_validation(name)
+        return value
 
 
 class SetPhotosCategoryRequest(PhotoSelectionRequest):
@@ -1730,6 +1803,17 @@ class RotatePhotoRequest(serializers.Serializer[None]):
         ),
     )
     flip_horizontal = serializers.BooleanField(default=False)
+    from_turn_state = serializers.CharField(
+        default=None,
+        allow_null=True,
+        max_length=64,
+        help_text=(
+            "The photo's turn_state as the client saw it. When the photo was "
+            "turned, edited or rendered again since, nothing is turned and the "
+            "answer is 409 turn_moved_on, so a request sent again after a lost "
+            "answer does not turn the photo twice. Without it every request turns"
+        ),
+    )
 
 
 class RotatePhotoResponse(serializers.Serializer[None]):
@@ -1742,6 +1826,19 @@ class RotatePhotoResponse(serializers.Serializer[None]):
             "The new orientation code, 1 to 8. Numbered like EXIF Orientation, "
             "but 6 and 8 render swapped: 6 is a quarter turn counter-clockwise, "
             "8 clockwise"
+        )
+    )
+    turn_state = serializers.CharField(
+        help_text="The photo's turn_state now, for the next from_turn_state"
+    )
+    thumbnail_revision = serializers.IntegerField(
+        help_text="The thumbnail_revision of the picture published now"
+    )
+    picture_pending = serializers.BooleanField(
+        help_text=(
+            "Whether a newer picture is still being rendered, for example for a "
+            "turn made elsewhere meanwhile: thumbnail_revision moves on once it is "
+            "there"
         )
     )
     last_modified = serializers.DateTimeField()
@@ -1779,6 +1876,16 @@ class BulkPhotoMutationResponse(serializers.Serializer[None]):
         help_text="The photos that already had the value; for image_hashes, "
         "not for select_all or sharing",
     )
+    previous_ratings = serializers.DictField(
+        child=serializers.IntegerField(),
+        required=False,
+        help_text="The star rating each changed photo had, by its key in "
+        "updated_hashes; for /api/photosedit/favorite/ with image_hashes only",
+    )
+    new_rating = serializers.IntegerField(
+        required=False,
+        help_text="The star rating the changed photos got; with previous_ratings",
+    )
     results = serializers.ListField(
         child=serializers.CharField(),
         required=False,
@@ -1812,6 +1919,14 @@ class DeletePhotosResponse(serializers.Serializer[None]):
     failed_count = serializers.IntegerField(
         required=False,
         help_text="select_all only: the photos whose files could not be removed",
+    )
+    drive_away_count = serializers.IntegerField(
+        help_text="The photos kept in the trash because the drive with their files"
+        " is not connected",
+    )
+    unrecognised_count = serializers.IntegerField(
+        help_text="The photos kept in the trash because the files at their paths are"
+        " not the ones LibrePhotos knows",
     )
 
 
@@ -1869,6 +1984,13 @@ class SetPhotoShareRequest(serializers.Serializer[None]):
         required=False,
         allow_null=True,
         help_text="When the link expires; null or blank clears it, absent keeps it",
+    )
+    only_if_open = serializers.BooleanField(
+        default=False,
+        help_text=(
+            "Change the link only while it is open: a link revoked meanwhile stays "
+            "revoked and the answer is 409 link_closed"
+        ),
     )
 
     def validate_photo_id(self, value: str) -> str:

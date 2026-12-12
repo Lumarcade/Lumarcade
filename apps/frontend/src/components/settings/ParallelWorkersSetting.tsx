@@ -1,15 +1,10 @@
 import type { ParallelWorkers, WorkerIntention, WorkerPlan } from "@librephotos/api-client";
 import { Alert, SegmentedControl, Stack, Text } from "@mantine/core";
 import { IconAlertTriangle } from "@tabler/icons-react";
-import React, { useEffect } from "react";
+import React from "react";
 import { useTranslation } from "react-i18next";
 import { useParallelWorkersQuery, useSetWorkerIntentionMutation } from "../../api_client/server";
 import { ICON_SIZE } from "../../uiConstants";
-import {
-  setStoredPerformanceTier,
-  uploadChunkMbForTier,
-  vaultUploadConcurrencyForTier,
-} from "../../util/performanceTier";
 import { FaceServicesLines, FaceServicesRunning } from "./FaceServicesLines";
 
 const INTENTIONS: readonly WorkerIntention[] = ["gentle", "balanced", "fast"];
@@ -75,21 +70,14 @@ function RunningLine({ status }: Readonly<{ status: ParallelWorkers }>) {
   );
 }
 
-export function ParallelWorkersSetting({ showRunning = true }: Readonly<{ showRunning?: boolean }>) {
+export function ParallelWorkersSetting() {
   const { t } = useTranslation();
   const { data: status } = useParallelWorkersQuery({ enabled: true });
   const setIntention = useSetWorkerIntentionMutation();
-  const chosen = status && isIntention(status.intention) ? status.intention : "balanced";
-
-  useEffect(() => {
-    if (status) setStoredPerformanceTier(chosen);
-  }, [status, chosen]);
-
   if (!status) return null;
+  const chosen = isIntention(status.intention) ? status.intention : "balanced";
   const plan = status.plans.find(candidate => candidate.intention === chosen);
   const source = sourceKey(status.capacity.ram_source);
-  const chunkMb = uploadChunkMbForTier(chosen);
-  const uploadConcurrency = vaultUploadConcurrencyForTier(chosen);
   return (
     <Stack gap="xs">
       <Text fz="sm" fw={500} id="parallel-workers-label">
@@ -110,10 +98,7 @@ export function ParallelWorkersSetting({ showRunning = true }: Readonly<{ showRu
         aria-labelledby="parallel-workers-label"
         value={chosen}
         onChange={value => {
-          if (isIntention(value)) {
-            setStoredPerformanceTier(value);
-            setIntention.mutate(value);
-          }
+          if (isIntention(value)) setIntention.mutate(value);
         }}
         disabled={setIntention.isPending}
         data={INTENTIONS.map(intention => ({ value: intention, label: t(`sitesettings.workers_${intention}`) }))}
@@ -122,11 +107,8 @@ export function ParallelWorkersSetting({ showRunning = true }: Readonly<{ showRu
         {t(`sitesettings.workers_${chosen}_description`)}
       </Text>
       {plan ? <PlanLines plan={plan} status={status} /> : null}
-      <Text fz="xs" c="dimmed">
-        {t("sitesettings.workers_upload_profile", { chunkMb, concurrency: uploadConcurrency })}
-      </Text>
-      {showRunning ? <RunningLine status={status} /> : null}
-      {showRunning ? <FaceServicesRunning status={status} /> : null}
+      <RunningLine status={status} />
+      <FaceServicesRunning status={status} />
     </Stack>
   );
 }

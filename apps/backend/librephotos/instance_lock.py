@@ -1,4 +1,4 @@
-"""One running standalone Lumarcade per data folder (#2316).
+"""One running standalone LibrePhotos per data folder (#2316).
 
 A second double-click used to start a second full instance while the first
 was still migrating: it truncated the first one's console.log, ran migrate on
@@ -16,73 +16,17 @@ given another ``--port``.
 
 from __future__ import annotations
 
-import hashlib
 import json
-import logging
 import os
 import sys
-import tempfile
-import time
 from typing import IO
 
-logger = logging.getLogger(__name__)
-
 LOCK_NAME = "librephotos.lock"
+MEMBERS_NAME = "librephotos.members.lock"
 # Windows file locks are mandatory: a locked byte cannot be read by anyone
 # else. The lock covers one byte far past the content, so the URL stays
 # readable for the second start.
 _LOCKED_OFFSET = 1 << 20
-# Windows refuses the open while another process still holds the file, or a
-# scanner is looking at it, and says so as ERROR_ACCESS_DENIED ("[Errno 13]
-# Permission denied"). A start that was never going to work pays three short
-# waits; one that raced a shutdown or a virus scan goes on.
-LOCK_ATTEMPTS = 3
-LOCK_RETRY_SECONDS = 0.25
-
-
-class InstanceLockError(RuntimeError):
-    """The lock file could not be opened, though nothing of ours holds it.
-
-    The message box gets a sentence naming the file instead of a traceback:
-    the usual causes are a Lumarcade that has not finished exiting and a
-    security tool scanning the data folder.
-    """
-
-    def __init__(self, path: str) -> None:
-        super().__init__(f"cannot open the instance lock file {path}")
-        self.path = path
-
-
-def lock_failure_message(path: str) -> str:
-    return (
-        "Lumarcade could not open its instance lock file:\n"
-        f"{path}\n\n"
-        "Another Lumarcade may still be running, or a security tool is "
-        "scanning that file.\n"
-        "End any leftover librephotos.exe and try again."
-    )
-
-
-def lock_failure_message_zh(path: str) -> str:
-    return (
-        "无法打开 Lumarcade 的实例锁文件：\n"
-        f"{path}\n\n"
-        "可能还有一个 Lumarcade 在运行，或安全软件正在扫描该文件。\n"
-        "请结束残留的 librephotos.exe 后重试。"
-    )
-
-
-def _open_lock_file(path: str) -> IO[bytes]:
-    """The lock file, opened for the process's life; see LOCK_ATTEMPTS."""
-    last: PermissionError | None = None
-    for attempt in range(LOCK_ATTEMPTS):
-        try:
-            return open(path, "a+b")  # noqa: SIM115 - held for the process's life
-        except PermissionError as error:
-            last = error
-            if attempt + 1 < LOCK_ATTEMPTS:
-                time.sleep(LOCK_RETRY_SECONDS * (attempt + 1))
-    raise InstanceLockError(path) from last
 
 
 def lock_path(data_dir: str) -> str:
@@ -110,66 +54,82 @@ def try_lock(handle: IO[bytes]) -> bool:
     return True
 
 
+def flock_now(descriptor: int, *, shared: bool) -> bool:
+    if sys.platform == "win32":
+        return True
+    import fcntl
+
+    mode = fcntl.LOCK_SH if shared else fcntl.LOCK_EX
+    try:
+        fcntl.flock(descriptor, mode | fcntl.LOCK_NB)
+    except OSError:
+        return False
+    return True
+
+
+def members_path(data_dir: str) -> str:
+    return os.path.join(data_dir, MEMBERS_NAME)
+
+
+def open_members(data_dir: str) -> int:
+    return os.open(members_path(data_dir), os.O_RDWR | os.O_CREAT, 0o600)
+
+
+def no_members_left(data_dir: str) -> bool:
+    if sys.platform == "win32":
+        return True
+    descriptor = open_members(data_dir)
+    try:
+        return flock_now(descriptor, shared=False)
+    finally:
+        os.close(descriptor)
+
+
+_shared: list[int] = []
+
+
+def hold_shared(data_dir: str) -> bool:
+    if sys.platform == "win32" or _shared or not data_dir:
+        return True
+    try:
+        descriptor = open_members(data_dir)
+    except OSError:
+        return True
+    if not flock_now(descriptor, shared=True):
+        os.close(descriptor)
+        return False
+    _shared.append(descriptor)
+    return True
+
+
 class InstanceLock:
     """The held lock; released when the process ends, or by ``release``."""
 
-    def __init__(self, handle: IO[bytes] | None) -> None:
+    def __init__(self, handle: IO[bytes]) -> None:
         self._handle = handle
 
+    def publish(self, url: str) -> None:
+        self._handle.seek(0)
+        self._handle.truncate()
+        record = {"url": url, "pid": os.getpid()}
+        self._handle.write(json.dumps(record).encode("utf-8"))
+        self._handle.flush()
+
     def release(self) -> None:
-        # Closing the handle drops the lock on every platform. None when the
-        # process runs without single-instance protection at all.
-        if self._handle is not None:
-            self._handle.close()
+        # Closing the handle drops the lock on every platform.
+        self._handle.close()
 
 
-def _fallback_lock_path(data_dir: str) -> str:
-    """A lock in the temporary folder for a data folder that refuses its own."""
-    digest = hashlib.sha256(os.path.abspath(data_dir).encode("utf-8")).hexdigest()[:16]
-    return os.path.join(tempfile.gettempdir(), f"librephotos-{digest}.lock")
-
-
-def _acquire_fallback(data_dir: str, url: str) -> InstanceLock | None:
-    try:
-        handle = _open_lock_file(_fallback_lock_path(data_dir))
-    except InstanceLockError:
-        # Nothing writable anywhere: starting unprotected beats not starting at
-        # all, and the server's port check still catches a second instance once
-        # the first one answers.
-        logger.warning("No instance lock file is writable; starting without one")
-        return InstanceLock(None)
-    return _hold(handle, url) or InstanceLock(None)
-
-
-def _hold(handle: IO[bytes], url: str) -> InstanceLock | None:
-    if not try_lock(handle):
-        handle.close()
-        return None
-    handle.seek(0)
-    handle.truncate()
-    handle.write(json.dumps({"url": url, "pid": os.getpid()}).encode("utf-8"))
-    handle.flush()
-    return InstanceLock(handle)
-
-
-def acquire(data_dir: str, url: str) -> InstanceLock | None:
-    """Take the data folder's lock and record ``url`` in it, or return None
-    when another process holds it. Writes nothing in that case.
-
-    A data folder whose lock cannot be opened (a security tool holding it, a
-    folder without write access) gets its lock in the temporary folder
-    instead, and starts without one if that fails too: never being able to
-    start is the worse outcome."""
+def acquire(data_dir: str) -> InstanceLock | None:
     os.makedirs(data_dir, exist_ok=True)
     # "a+b": opening must not truncate what the holder wrote.
-    try:
-        handle = _open_lock_file(lock_path(data_dir))
-    except InstanceLockError:
-        logger.warning(
-            "Cannot open the lock in %s; using the temporary folder", data_dir
-        )
-        return _acquire_fallback(data_dir, url)
-    return _hold(handle, url)
+    handle = open(lock_path(data_dir), "a+b")  # noqa: SIM115 - held for the process's life
+    if not try_lock(handle) or not no_members_left(data_dir):
+        handle.close()
+        return None
+    lock = InstanceLock(handle)
+    lock.publish("")
+    return lock
 
 
 def holder_url(data_dir: str) -> str | None:

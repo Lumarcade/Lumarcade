@@ -1,7 +1,7 @@
 import { Switch, Title } from "@mantine/core";
 import React from "react";
-import { Trans, useTranslation } from "react-i18next";
-import { SettingsCard } from "./SettingsCard";
+import { useTranslation } from "react-i18next";
+import { SettingsPart } from "./SettingsPart";
 import { SectionLink } from "./SettingsSection";
 import type { UserSettingsCardProps } from "./userSettingsCard";
 
@@ -9,17 +9,17 @@ export function ExperimentalOptionsCard({ user, onChange }: UserSettingsCardProp
   const { t } = useTranslation();
 
   return (
-    <SettingsCard>
-      <Title order={4} mb={16}>
-        <Trans i18nKey="settings.experimentaloptions" />
+    <SettingsPart>
+      <Title order={5} mb={16}>
+        {t("usersettings.photos.videos")}
         <SectionLink />
       </Title>
       <Switch
-        label={t("settings.transcodevideo")}
+        label={t("usersettings.photos.convertvideos")}
         description={t("settings.transcodevideodescription")}
         checked={user.transcode_videos}
         onChange={event => onChange({ transcode_videos: event.currentTarget.checked })}
       />
-    </SettingsCard>
+    </SettingsPart>
   );
 }

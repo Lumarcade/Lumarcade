@@ -19,7 +19,9 @@ from rest_framework.permissions import (
 from rest_framework.request import Request
 from rest_framework.response import Response
 
+from api.accounts.usernames import active_account_named
 from api.albums.collections import set_album_collections
+from api.albums.merging import delete_user_albums, merge_user_albums
 from api.drf.pagination import (
     DefaultPagination,
     WholeListPagination,
@@ -27,8 +29,9 @@ from api.drf.pagination import (
 from api.drf.params import parse_body, parse_query
 from api.drf.request_user import request_user
 from api.faces.groups import set_person_groups
-from api.faces.labels import relabel_faces
+from api.faces.labels import PersonGoneError, relabel_faces
 from api.faces.merge import merge_people
+from api.faces.people import delete_people
 from api.models import (
     AlbumCollection,
     AlbumPlace,
@@ -56,9 +59,13 @@ from api.serializers.album_thing import (
     GroupedThingPhotosSerializer,
 )
 from api.serializers.album_user import (
+    AlbumUserBulkDeleteRequest,
+    AlbumUserBulkDeleteResponseSerializer,
     AlbumUserEditSerializer,
     AlbumUserListQuery,
     AlbumUserListSerializer,
+    AlbumUserMergeRequest,
+    AlbumUserMergeResponseSerializer,
     AlbumUserPublicSerializer,
     AlbumUserQuery,
     AlbumUserSerializer,
@@ -137,6 +144,9 @@ class PersonViewSet(
                 qs = qs.in_group(user, group)
         return qs
 
+    def perform_destroy(self, instance: Person) -> None:
+        delete_people(Person.objects.filter(pk=instance.pk))
+
     @extend_schema(
         description=(
             "Put the person in exactly the listed groups of the requester "
@@ -202,7 +212,10 @@ class PersonViewSet(
                 {"person": "A person cannot be merged into themselves"},
                 code="self_merge",
             )
-        result = merge_people(user, source, target)
+        try:
+            result = merge_people(user, source, target)
+        except PersonGoneError:
+            raise NotFound() from None
         return Response(
             {
                 "moved": result.moved,
@@ -414,7 +427,7 @@ class AlbumUserViewSet(
                 AlbumUserShare.active_q("share__"), share__slug=query["slug"]
             )
             if username:
-                base_qs = base_qs.filter(owner__username=username)
+                base_qs = base_qs.owned_by(active_account_named(username))
             return base_qs.order_by("-id")
 
         user = self.request.user
@@ -466,6 +479,29 @@ class AlbumUserViewSet(
         album = self.get_object()
         chosen = parse_body(request, UserAlbumCollectionsRequest)["collection_ids"]
         return Response({"collection_ids": set_album_collections(album, chosen)})
+
+    @extend_schema(
+        request=AlbumUserMergeRequest,
+        responses={200: AlbumUserMergeResponseSerializer},
+    )
+    @action(detail=False, methods=["post"], url_path="merge")
+    def merge(self, request: Request) -> Response:
+        user = request_user(request)
+        data = parse_body(request, AlbumUserMergeRequest)
+        result = merge_user_albums(
+            user, data["target_album_id"], data["source_album_ids"]
+        )
+        return Response(result)
+
+    @extend_schema(
+        request=AlbumUserBulkDeleteRequest,
+        responses={200: AlbumUserBulkDeleteResponseSerializer},
+    )
+    @action(detail=False, methods=["post"], url_path="bulk-delete")
+    def bulk_delete(self, request: Request) -> Response:
+        user = request_user(request)
+        data = parse_body(request, AlbumUserBulkDeleteRequest)
+        return Response({"deleted": delete_user_albums(user, data["album_ids"])})
 
 
 # To-Do: Could be the list command in AlbumUserViewSet

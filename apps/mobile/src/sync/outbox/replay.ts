@@ -3,8 +3,6 @@
  * executor. Drains the `outbox` FIFO through an injected {@link OutboxExecutor}:
  *
  *   - success            → delete the row (next delta pull restores server truth)
- *   - 4xx (client error) → drop the row + log + push a toast (mutation invalid)
- *   - network / 5xx      → keep + backoff, and STOP the pass (server unreachable)
  *
  * Crash-safety: a pass first reclaims rows stuck `inflight` past the stale
  * threshold. The orchestrator sequences this step BEFORE the delta pull, so a
@@ -13,10 +11,11 @@
  * The app wiring (real api-client executor + toast store) lives in ./executor;
  * this module imports nothing from expo, so it stays in the Node test project.
  */
-import { sql } from "drizzle-orm";
-import { ApiError } from "@librephotos/api-client";
-import type { AppDatabase, SyncLogEntry } from "@librephotos/local-db";
-import { isRecord, parseJson } from "@/lib/guards";
+import { sql, type SQL } from "drizzle-orm";
+import { ZodError } from "zod";
+import { ApiError, isNetworkFailure, judgeFailure, type Failure } from "@librephotos/api-client";
+import { runBatch, type AppDatabase, type SyncEntity, type SyncLogEntry } from "@librephotos/local-db";
+import { parseJson } from "@/lib/guards";
 import {
   AlbumAddPayload,
   AlbumCoverPayload,
@@ -38,10 +37,14 @@ import {
   deleteOutboxRow,
   dropOutboxRow,
   failOutboxRow,
+  MAX_ATTEMPTS,
   markInflight,
   nextOutboxRow,
+  outboxAlbumIdIs,
+  outboxWaitsUntil,
   pendingOutboxCount,
   reclaimStaleInflight,
+  releaseOutboxRow,
 } from "@/mutations/outbox";
 
 export { pendingOutboxCount };
@@ -54,7 +57,7 @@ export interface OutboxExecutor {
   archive(p: { imageHashes: string[]; archived: boolean }): Promise<void>;
   rating(p: { imageHash: string; rating: number }): Promise<void>;
   caption(p: { imageHash: string; caption: string }): Promise<void>;
-  albumAdd(p: { albumId: number; title: string; photoIds: string[] }): Promise<void>;
+  albumAdd(p: { albumId: number; photoIds: string[] }): Promise<void>;
   albumRemove(p: { albumId: number; imageHashes: string[] }): Promise<void>;
   /** Returns the server-assigned album id, for temp-id reconciliation. */
   albumCreate(p: { title: string; photoIds: string[] }): Promise<{ id: number }>;
@@ -63,6 +66,7 @@ export interface OutboxExecutor {
   /** `photoId` null resets the album to its automatic cover. */
   albumCover(p: { albumId: number; photoId: string | null }): Promise<void>;
   personRename(p: { personId: number; name: string }): Promise<void>;
+  serverAnswers(): Promise<boolean>;
 }
 
 export type ReplayToast = { level: "error"; kind: OutboxKind; message: string };
@@ -77,14 +81,21 @@ export type DrainOptions = {
   maxRows?: number;
 };
 
-export type OutboxReplayResult = { replayed: number; dropped: number; remaining: number };
+export type OutboxReplayResult = {
+  replayed: number;
+  dropped: number;
+  remaining: number;
+  dueAt?: number;
+  reread?: SyncEntity[];
+};
 
-/** True for a hard client error we should NOT retry (drop the row). */
-function isPermanent(err: unknown): boolean {
-  if (!(err instanceof ApiError)) return false;
-  // 408/429 are retryable despite being 4xx; everything else 4xx is permanent.
-  if (err.status === 408 || err.status === 429) return false;
-  return err.status >= 400 && err.status < 500;
+function isSignedOut(err: unknown): boolean {
+  return err instanceof ApiError && err.status === 401 && err.sessionEnded;
+}
+
+async function judge(err: unknown, executor: OutboxExecutor): Promise<Failure> {
+  if (err instanceof ZodError || err instanceof SyntaxError) return "refused";
+  return await judgeFailure(err, () => executor.serverAnswers());
 }
 
 /**
@@ -92,95 +103,83 @@ function isPermanent(err: unknown): boolean {
  * mirror rows AND rewrite any still-pending outbox payloads that reference the
  * temp id, so chained offline edits (add/remove/rename) target the real album.
  */
-export async function reconcileTempAlbum(db: AppDatabase, tempId: number, realId: number): Promise<void> {
-  if (tempId === realId) return;
-  const temp = await db.get<{ title: string; owner_id: number | null; shared: number; favorited: number; cover_hash: string | null; created_on: number | null; last_modified: number | null; } | undefined>(
-    sql`SELECT title, owner_id, shared, favorited, cover_hash, created_on, last_modified
-        FROM user_album WHERE id = ${tempId}`
-  );
-
-  if (temp) {
-    // Upsert the album row under the real id (merge onto an already-synced row).
-    await db.run(
-      sql`INSERT INTO user_album (id, title, owner_id, shared, favorited, cover_hash, photo_count, created_on, last_modified)
-          VALUES (${realId}, ${temp.title}, ${temp.owner_id}, ${temp.shared}, ${temp.favorited},
-                  ${temp.cover_hash}, 0, ${temp.created_on}, ${temp.last_modified})
-          ON CONFLICT(id) DO NOTHING`
-    );
-    // Move membership across, then drop the temp album.
-    await db.run(
-      sql`INSERT OR IGNORE INTO user_album_photo (album_id, photo_id, ordering)
-          SELECT ${realId}, photo_id, ordering FROM user_album_photo WHERE album_id = ${tempId}`
-    );
-    await db.run(sql`DELETE FROM user_album_photo WHERE album_id = ${tempId}`);
-    await db.run(sql`DELETE FROM user_album WHERE id = ${tempId}`);
-    await db.run(
-      sql`UPDATE user_album SET photo_count = (SELECT COUNT(*) FROM user_album_photo WHERE album_id = ${realId})
-          WHERE id = ${realId}`
-    );
-  }
-
-  // Rewrite pending outbox rows still pointing at the temp album.
-  const rows = await db.all<{ id: number; kind: string; payload: string }>(
-    sql`SELECT id, kind, payload FROM outbox
+export function reconcileTempAlbumSql(tempId: number, realId: number): SQL[] {
+  if (tempId === realId) return [];
+  const tempExists = sql`EXISTS (SELECT 1 FROM user_album WHERE id = ${tempId})`;
+  return [
+    sql`INSERT INTO user_album (id, title, owner_id, shared, favorited, cover_hash, photo_count, created_on, last_modified)
+        SELECT ${realId}, title, owner_id, shared, favorited, cover_hash, 0, created_on, last_modified
+        FROM user_album WHERE id = ${tempId}
+        ON CONFLICT(id) DO NOTHING`,
+    sql`INSERT OR IGNORE INTO user_album_photo (album_id, photo_id, ordering)
+        SELECT ${realId}, photo_id, ordering FROM user_album_photo WHERE album_id = ${tempId}`,
+    sql`UPDATE user_album SET photo_count = (SELECT COUNT(*) FROM user_album_photo WHERE album_id = ${realId})
+        WHERE id = ${realId} AND ${tempExists}`,
+    sql`DELETE FROM user_album_photo WHERE album_id = ${tempId}`,
+    sql`DELETE FROM user_album WHERE id = ${tempId}`,
+    sql`UPDATE outbox SET payload = json_set(payload, '$.albumId', ${realId})
         WHERE kind IN ('album_add', 'album_remove', 'album_rename', 'album_delete', 'album_cover')
-          AND payload IS NOT NULL`
-  );
-  for (const r of rows) {
-    try {
-      const p = parseJson(r.payload);
-      if (isRecord(p) && p.albumId === tempId) {
-        await db.run(sql`UPDATE outbox SET payload = ${JSON.stringify({ ...p, albumId: realId })} WHERE id = ${r.id}`);
-      }
-    } catch {
-      // Unparseable payload — skip; replay will drop it as a 4xx later.
-    }
-  }
+          AND ${outboxAlbumIdIs(tempId)}`,
+  ];
 }
 
-/** Parse + dispatch one row to the executor. `albumCreate` reconciles the id. */
-async function execRow(db: AppDatabase, executor: OutboxExecutor, row: OutboxRow): Promise<void> {
+export async function reconcileTempAlbum(db: AppDatabase, tempId: number, realId: number): Promise<void> {
+  await runBatch(db, reconcileTempAlbumSql(tempId, realId));
+}
+
+async function execRow(executor: OutboxExecutor, row: OutboxRow): Promise<readonly SQL[]> {
   const raw = row.payload ? parseJson(row.payload) : {};
   switch (row.kind as OutboxKind) {
     case "favorite":
-      return executor.favorite(FavoritePayload.parse(raw));
+      await executor.favorite(FavoritePayload.parse(raw));
+      return [];
     case "hide":
-      return executor.hide(HidePayload.parse(raw));
+      await executor.hide(HidePayload.parse(raw));
+      return [];
     case "trash":
-      return executor.trash(TrashPayload.parse(raw));
+      await executor.trash(TrashPayload.parse(raw));
+      return [];
     case "archive":
-      return executor.archive(ArchivePayload.parse(raw));
+      await executor.archive(ArchivePayload.parse(raw));
+      return [];
     case "rating":
-      return executor.rating(RatingPayload.parse(raw));
+      await executor.rating(RatingPayload.parse(raw));
+      return [];
     case "caption":
-      return executor.caption(CaptionPayload.parse(raw));
+      await executor.caption(CaptionPayload.parse(raw));
+      return [];
     case "album_add": {
       const p = AlbumAddPayload.parse(raw);
-      return executor.albumAdd({ albumId: p.albumId, title: p.title, photoIds: p.photoIds });
+      await executor.albumAdd({ albumId: p.albumId, photoIds: p.photoIds });
+      return [];
     }
     case "album_remove": {
       const p = AlbumRemovePayload.parse(raw);
-      return executor.albumRemove({ albumId: p.albumId, imageHashes: p.imageHashes });
+      await executor.albumRemove({ albumId: p.albumId, imageHashes: p.imageHashes });
+      return [];
     }
     case "album_create": {
       const p = AlbumCreatePayload.parse(raw);
       const { id } = await executor.albumCreate({ title: p.title, photoIds: p.photoIds });
-      await reconcileTempAlbum(db, p.tempId, id);
-      return;
+      return reconcileTempAlbumSql(p.tempId, id);
     }
     case "album_rename": {
       const p = AlbumRenamePayload.parse(raw);
-      return executor.albumRename(p);
+      await executor.albumRename(p);
+      return [];
     }
     case "album_delete":
-      return executor.albumDelete(AlbumDeletePayload.parse(raw));
+      await executor.albumDelete(AlbumDeletePayload.parse(raw));
+      return [];
     case "album_cover": {
       const p = AlbumCoverPayload.parse(raw);
-      return executor.albumCover({ albumId: p.albumId, photoId: p.photoId });
+      await executor.albumCover({ albumId: p.albumId, photoId: p.photoId });
+      return [];
     }
     case "person_rename": {
       const p = PersonRenamePayload.parse(raw);
-      return executor.personRename(p);
+      await executor.personRename(p);
+      return [];
     }
   }
 }
@@ -199,6 +198,7 @@ export async function drainOutbox(
   const maxRows = opts.maxRows ?? Infinity;
   let replayed = 0;
   let dropped = 0;
+  const reread = new Set<SyncEntity>();
 
   await reclaimStaleInflight(db, now());
 
@@ -211,30 +211,48 @@ export async function drainOutbox(
     processed += 1;
     await markInflight(db, row.id, now());
     try {
-      await execRow(db, executor, row);
-      await deleteOutboxRow(db, row.id);
+      const settle = await execRow(executor, row);
+      await deleteOutboxRow(db, row.id, now(), settle);
       replayed += 1;
     } catch (err) {
-      if (isPermanent(err)) {
-        await dropOutboxRow(db, row.id);
-        dropped += 1;
-        const message = err instanceof Error ? err.message : String(err);
-        opts.log?.({ op: "replay", entity: row.kind, level: "error", message: `dropped: ${message}` });
-        opts.onToast?.({ level: "error", kind: row.kind as OutboxKind, message });
-      } else {
-        // Transient (network / 5xx): keep + backoff, and stop — the rest will
-        // fail the same way until connectivity returns.
-        const message = err instanceof Error ? err.message : String(err);
-        await failOutboxRow(db, row.id, message, now());
-        opts.log?.({ op: "replay", entity: row.kind, level: "warn", message: `retry: ${message}` });
+      if (isSignedOut(err)) {
+        await releaseOutboxRow(db, row);
+        opts.log?.({ op: "replay", entity: row.kind, level: "warn", message: "kept until the next sign-in: the session ended" });
         break;
       }
+      const message = err instanceof Error ? err.message : String(err);
+      const failure = await judge(err, executor);
+      if (opts.signal?.aborted) {
+        await releaseOutboxRow(db, row);
+        break;
+      }
+      if (failure === "refused") {
+        const entity = await dropOutboxRow(db, row);
+        if (entity) reread.add(entity);
+        dropped += 1;
+        opts.log?.({ op: "replay", entity: row.kind, level: "error", message: `dropped: ${message}` });
+        opts.onToast?.({ level: "error", kind: row.kind as OutboxKind, message });
+        continue;
+      }
+      const attempts = await failOutboxRow(db, row.id, message, {
+        now: now(),
+        counted: failure === "counted",
+        unreachable: isNetworkFailure(err),
+        retryAfterMs: err instanceof ApiError ? err.retryAfterMs : null,
+      });
+      if (attempts >= MAX_ATTEMPTS) {
+        opts.log?.({ op: "replay", entity: row.kind, level: "error", message: `kept until Retry or Discard: ${message}` });
+      } else if (row.last_error !== message) {
+        opts.log?.({ op: "replay", entity: row.kind, level: "warn", message: `retry: ${message}` });
+      }
+      break;
     }
   }
 
   const remaining = await pendingOutboxCount(db);
+  const dueAt = (await outboxWaitsUntil(db, now())) ?? undefined;
   if (replayed > 0 || dropped > 0) {
     opts.log?.({ op: "replay", level: "info", applied: replayed, message: `replayed ${replayed}, dropped ${dropped}, remaining ${remaining}` });
   }
-  return { replayed, dropped, remaining };
+  return { replayed, dropped, remaining, dueAt, ...(reread.size > 0 ? { reread: [...reread] } : {}) };
 }

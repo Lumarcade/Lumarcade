@@ -166,12 +166,12 @@ class User(AbstractUser):
 
     min_cluster_size = models.IntegerField(default=0)
     confidence_unknown_face = models.FloatField(default=0.5)
-    min_samples = models.IntegerField(default=2)
-    cluster_selection_epsilon = models.FloatField(default=0.8)
+    min_samples = models.IntegerField(default=1)
+    cluster_selection_epsilon = models.FloatField(default=0.95)
     # Detected faces lower than this share of the big thumbnail's shorter side
     # are not saved (#2749): strangers far in the background. 0 keeps all.
     min_face_size = models.FloatField(
-        default=0.04, validators=[MinValueValidator(0), MaxValueValidator(0.5)]
+        default=0, validators=[MinValueValidator(0), MaxValueValidator(0.5)]
     )
 
     class TextAlignment(models.TextChoices):
@@ -201,20 +201,6 @@ class User(AbstractUser):
         choices=ScrubberStyle.choices, default=ScrubberStyle.THUMB
     )
 
-    # How a date-grouped list lays its days out (1.6.0.34): "compact" shares a
-    # screen's short days on their lines so no width is left empty (what every
-    # list did before the setting), "standard" starts each day on its own line so
-    # every date sits on the content's left edge. See
-    # apps/frontend/src/components/react-pig/computeLayoutGroups.ts.
-    class GridLayout(models.TextChoices):
-        STANDARD = "standard"
-        COMPACT = "compact"
-        SQUARE = "square"
-
-    grid_layout = models.TextField(
-        choices=GridLayout.choices, default=GridLayout.SQUARE
-    )
-
     # Which end of the date-grouped photo lists comes first (#2712): the
     # newest day or the oldest, by date taken. See api.timeline.days.
     class PhotoOrder(models.TextChoices):
@@ -240,7 +226,7 @@ class User(AbstractUser):
     # after an update at all. The account menu opens it either way.
     last_seen_release = models.CharField(max_length=32, blank=True, default="")
     show_whats_new = models.BooleanField(default=True)
-    show_memories_in_timeline = models.BooleanField(default=False)
+    show_memories_in_timeline = models.BooleanField(default=True)
     # Support prompts: whether this admin has seen the one-time thank-you
     # dialog after their library was first processed, and the last year whose
     # Rewind (the year in photos, shown around Christmas) this user saw; 0
@@ -263,6 +249,8 @@ class User(AbstractUser):
     # a profile change (name/avatar) must reach clients that mirror this user
     # as a "shared_user" row.
     last_modified = models.DateTimeField(auto_now=True, db_index=True)
+
+    email_trusted = models.BooleanField(default=False)
 
     def upload_root(self) -> str:
         """Folder that web uploads go to, one subfolder per uploading device."""

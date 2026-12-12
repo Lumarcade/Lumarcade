@@ -1,6 +1,6 @@
 """The OIDC/SSO -> JWT bridge, plus the login-screen discovery endpoint.
 
-Lumarcade authenticates with simplejwt, not Django sessions. allauth runs the
+LibrePhotos authenticates with simplejwt, not Django sessions. allauth runs the
 OIDC redirect/callback dance and, on success, establishes a short-lived Django
 session and redirects to ``LOGIN_REDIRECT_URL`` (this module's ``sso_finish``).
 ``sso_finish`` mints the *same* access/refresh pair the password login issues,
@@ -10,10 +10,14 @@ login is indistinguishable from a password login everywhere downstream.
 
 import logging
 
+import requests
 from allauth.socialaccount.models import SocialApp
 from allauth.socialaccount.providers.oauth2.views import (
     OAuth2CallbackView,
     OAuth2LoginView,
+)
+from allauth.socialaccount.providers.openid_connect.provider import (
+    OpenIDConnectProvider,
 )
 from allauth.socialaccount.providers.openid_connect.views import (
     OpenIDConnectOAuth2Adapter,
@@ -28,10 +32,10 @@ from rest_framework.permissions import AllowAny
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
-from rest_framework_simplejwt.tokens import RefreshToken
 
 from api.accounts.cookies import set_auth_cookies
 from api.accounts.public_url import is_internal_base_url, public_base_url
+from api.accounts.tokens import session_token_for
 from api.models.user import User
 from api.serializers.sso import SSOConfigSerializer
 
@@ -59,6 +63,9 @@ class LibrePhotosOIDCAdapter(OpenIDConnectOAuth2Adapter):
             "openid_connect_callback", kwargs={"provider_id": self.provider_id}
         )
         return f"{base}{path}"
+
+
+OpenIDConnectProvider.oauth2_adapter_class = LibrePhotosOIDCAdapter
 
 
 def _oidc_view(
@@ -89,6 +96,20 @@ def _oidc_view(
         # the call has to be inside the try (allauth's own view wraps only the
         # construction and lets this escape as a 500).
         raise Http404
+    except (requests.ConnectionError, requests.Timeout) as error:
+        logger.warning(
+            "SSO provider %s could not be reached: %s",
+            provider_id,
+            error,
+        )
+        return HttpResponseRedirect("/login?sso_error=provider_unreachable")
+    except requests.RequestException as error:
+        logger.warning(
+            "SSO provider %s answered its discovery request with an error: %s",
+            provider_id,
+            error,
+        )
+        return HttpResponseRedirect("/login?sso_error=provider_error")
 
 
 @login_not_required
@@ -110,17 +131,7 @@ def oidc_callback(request: HttpRequest, provider_id: str) -> HttpResponseBase:
 
 
 def _mint_jwt_for(user: User) -> tuple[str, str]:
-    """Issue a Lumarcade access/refresh pair with the standard custom claims.
-
-    Imported lazily from the root URLconf to reuse the exact claim logic the
-    password login uses without creating an import cycle at settings-load time.
-    """
-    from librephotos.urls import CustomTokenObtainPairSerializer
-
-    refresh = CustomTokenObtainPairSerializer.get_token(user)
-    # The serializer's token_class is RefreshToken (the stubs only say Token),
-    # and only RefreshToken has access_token.
-    assert isinstance(refresh, RefreshToken)
+    refresh = session_token_for(user)
     return str(refresh.access_token), str(refresh)
 
 

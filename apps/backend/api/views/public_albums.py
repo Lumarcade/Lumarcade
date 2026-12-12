@@ -10,13 +10,15 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from api.drf.exceptions import Conflict
-from api.drf.params import parse_body
+from api.accounts.usernames import active_account_named
+from api.drf.exceptions import Conflict, LinkClosed
+from api.drf.params import parse_body, parse_query
 from api.drf.request_user import request_user
 from api.models import AlbumUser, AlbumUserPhoto, Photo
 from api.models.album_user_share import AlbumUserShare
 from api.serializers.album_user import (
     AlbumUserPublicSerializer,
+    PublicAlbumBySlugQuery,
     SetUserAlbumPublicRequest,
     album_user_card,
 )
@@ -61,19 +63,23 @@ class SetUserAlbumPublic(APIView):
             data["slug"] = slug = slug.strip()
             self._check_slug(album, slug)
 
-        share, _ = AlbumUserShare.objects.get_or_create(album=album)
-        share.enabled = val_public
-        self._apply_share_settings(share, data)
-        if not share.enabled:
-            # Revoking has to actually revoke. Keeping the slug means the next
-            # time the album is made public it is handed out under the very
-            # same URL, so everyone the withdrawn link ever reached silently
-            # gets access again (issue #76). Dropping it makes save() mint a
-            # fresh random one on the next enable.
-            share.slug = None
         try:
-            # A savepoint, so a slug taken in a race does not break the request.
             with transaction.atomic():
+                still_owned = list(
+                    AlbumUser.objects.owned_by(request_user(request))
+                    .select_for_update(no_key=True)
+                    .filter(pk=album.pk)
+                    .values_list("pk")
+                )
+                if not still_owned:
+                    raise PermissionDenied("You are not the owner of this album")
+                share, _ = AlbumUserShare.objects.get_or_create(album=album)
+                if data["only_if_open"] and val_public and not share.enabled:
+                    raise LinkClosed()
+                share.enabled = val_public
+                self._apply_share_settings(share, data)
+                if not share.enabled:
+                    share.slug = None
                 share.save()
         except IntegrityError as error:
             raise self._slug_taken() from error
@@ -128,17 +134,21 @@ class PublicAlbumBySlug(APIView):
     permission_classes = [AllowAny]
 
     @extend_schema(
-        parameters=[OpenApiParameter("slug", OpenApiTypes.STR)],
+        parameters=[
+            OpenApiParameter("slug", OpenApiTypes.STR),
+            PublicAlbumBySlugQuery,
+        ],
         description="Returns a public user album by slug if active",
         responses=PublicAlbumResponseSerializer,
     )
     def get(self, request: Request, slug: str) -> Response:
-        album = (
-            AlbumUser.objects.filter(share__slug=slug)
-            .filter(AlbumUserShare.active_q("share__"))
-            .select_related("share", "owner")
-            .first()
+        username = parse_query(request, PublicAlbumBySlugQuery)["username"]
+        albums = AlbumUser.objects.filter(share__slug=slug).filter(
+            AlbumUserShare.active_q("share__")
         )
+        if username:
+            albums = albums.owned_by(active_account_named(username))
+        album = albums.select_related("share", "owner").first()
         if not album:
             raise NotFound()
 

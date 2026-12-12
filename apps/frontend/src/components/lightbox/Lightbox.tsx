@@ -9,7 +9,7 @@ import { ContentViewer } from "./ContentViewer";
 import { captionInput } from "./Description";
 import { DiscardDraftsModal } from "./DiscardDraftsModal";
 import type { LightboxItem, LightBoxProps } from "./lightbox.types";
-import { adoptsLive, indexOfId, neighbour, stripWindow } from "./lightboxNavigation";
+import { adoptsLive, indexOfId, neighbour, neighbourLoading } from "./lightboxNavigation";
 import { LightboxTitle } from "./LightboxTitle";
 import { locationMap } from "./LocationSection";
 import { EditorClosedContext, PhotoEditorLauncherContext } from "./photoEditorLauncher";
@@ -63,6 +63,7 @@ function LightboxViewer(props: ExtendedLightBoxProps) {
     onChangedIndex,
     onImageChange,
     startSlideshow,
+    extrasOf,
   } = props;
   const [lightboxImageId, setLightboxImageId] = useState(selectedImage);
   // The address names another photo (Back, a link, the grid): show that one. Compared while
@@ -70,10 +71,14 @@ function LightboxViewer(props: ExtendedLightBoxProps) {
   const [addressedImage, setAddressedImage] = useState(selectedImage);
   // The photo the editor is open on (see below); another photo closes it.
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [requested, setRequested] = useState<string | null>(null);
   if (selectedImage !== addressedImage) {
     setAddressedImage(selectedImage);
-    setLightboxImageId(selectedImage);
-    setEditingId(null);
+    if (selectedImage === requested) setRequested(null);
+    if (requested === null || selectedImage === requested) {
+      setLightboxImageId(selectedImage);
+      setEditingId(null);
+    }
   }
   // Every way off this photo (the arrows and their keys, a swipe, a stack or similar photo, close,
   // Back) asks first while an editor holds an unsaved edit (#2284).
@@ -115,7 +120,10 @@ function LightboxViewer(props: ExtendedLightBoxProps) {
   const goTo = useCallback(
     (id: string) => {
       setLightboxImageId(id);
-      onImageChange?.(id);
+      if (onImageChange) {
+        setRequested(id);
+        onImageChange(id);
+      }
     },
     [onImageChange]
   );
@@ -186,7 +194,6 @@ function LightboxViewer(props: ExtendedLightBoxProps) {
   const handlePhotoSelect = useCallback((photoId: string) => guard(() => goTo(photoId)), [guard, goTo]);
 
   const position = useListPosition(items, index, removed);
-  const stripItems = useMemo(() => stripWindow(items, index, removed, 7), [items, index, removed]);
 
   // The photo editor takes the viewer's place while it is open, so none of the viewer's keys (D
   // trashes, the arrows step) can act under it; closing it shows the same photo again.
@@ -201,6 +208,7 @@ function LightboxViewer(props: ExtendedLightBoxProps) {
 
   // A viewer who is not the owner gets no photo details, only what the grid knows.
   const gridItem = readOnly ? currentItem : undefined;
+  const extras = currentItem && extrasOf ? extrasOf(currentItem, photoDetails) : null;
 
   return (
     <UnsavedDraftsContext.Provider value={drafts}>
@@ -215,9 +223,9 @@ function LightboxViewer(props: ExtendedLightBoxProps) {
                 mainSrcHash={currentImageHash}
                 nextSrc={nextId}
                 nextSrcHash={nextItem?.image_hash ?? null}
+                nextLoading={neighbourLoading(items, index, 1, removed)}
                 prevSrc={prevId}
                 prevSrcHash={prevItem?.image_hash ?? null}
-                stripItems={stripItems}
                 isPublic={readOnly}
                 publicAlbumSlug={publicAlbumSlug}
                 type={mediaType}
@@ -228,14 +236,18 @@ function LightboxViewer(props: ExtendedLightBoxProps) {
                 onPhotoSelect={handlePhotoSelect}
                 onTrashToggled={handleTrashToggled}
                 beforeTrash={guard}
-                startSlideshow={startSlideshow}
+                startSlideshow={startSlideshow && !editorClosed}
                 gridItem={gridItem}
+                region={extras?.region}
+                regionSeconds={extras?.regionSeconds}
+                footer={extras?.footer}
                 toolbarTitle={
                   <LightboxTitle
                     // A viewer who is not the owner has no details: the grid's date and place
                     timestamp={photoDetails?.exif_timestamp ?? currentItem?.date}
                     place={photoDetails?.search_location ?? currentItem?.location}
-                    position={position}
+                    group={extras?.group?.name}
+                    position={extras?.group ?? position}
                   />
                 }
               />

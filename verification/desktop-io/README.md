@@ -1,0 +1,243 @@
+# desktop-io
+
+TLA+ models of the desktop app's session on the shared transport (`apps/desktop/src/server/session.ts` with `packages/api-client/src/transport/client.ts`). The desktop mirrors the access token into Rust (`server_set_access`), and `clearTokens` ends in `server_signed_out`, which deletes the keychain secret.
+
+Run one model from this folder:
+
+```
+everystate -config <X>.cfg <Spec>.tla
+```
+
+`node scripts/check-verification.mjs` at the repo root runs every model and checks each result against the tables below.
+
+Last confirmed against the code at 002f132c5 with the session-end fix (fix/race-session-end) applied; BackupParts against 9d44f8811 with fix/desktop-upload-chunks applied.
+
+## BackupSwitch
+
+The backup engine (`apps/desktop/src/server/backup.ts`, `packages/local-db/src/queries/upload-queue.ts`) against an account switch, with two checkers and two uploaders. Confirmed against eff92a4dd with the backup fix applied.
+
+Promise: a file's queue row says "on the server" only if the server of the current library account has it (`OnServerOnlyIfThere`).
+
+| Action | Code |
+|---|---|
+| `ClaimCheck`, `AnswerCheck` | `claimExistenceChecks`, then `runCheck`: `uploadExists` and `markSkipped` or `markAbsent` |
+| `ClaimUpload`, `FinishUpload` | `claimNextUpload`, then `runUpload`: chunks, `completeUpload` and `markDone` |
+| `AbortUpload` | `stopJobsOfOtherAccounts` on a session change aborts the old account's upload |
+| `SignOut`, `SignIn` | `session.ts` `signOut`, `signIn` -> `setLibraryAccount` -> `switchFolderAccount` (the queue is deleted) |
+| `Enqueue` | `enqueueBackups`: a new row with a new `enqueued_at` |
+| `Crash` | the app is killed; `resetInFlightUploads` at the next start |
+
+`Guard` is how an answer is written: `none` by asset id, `state` only while the row is in its claimed state, `full` with an `UploadClaim` (state and `enqueued_at`) while the account that asked is still signed in, else the row goes back to pending.
+
+| Config | Guard | Workers | MaxSwitch | Checks | Kind | Expected |
+|---|---|---|---|---|---|---|
+| BackupSwitch | full | 2 | 2 | TRUE | current code | ok |
+| BackupSwitchFixed | full | 2 | 3 | TRUE | current code, one more switch | ok |
+| BackupSwitchUnguarded | none | 2 | 2 | TRUE | mutation (the code before) | OnServerOnlyIfThere |
+| BackupSwitchStateOnly | state | 2 | 2 | TRUE | mutation | OnServerOnlyIfThere |
+| BackupSwitchUploadOnly | none | 1 | 2 | FALSE | mutation (the code before, uploads only) | OnServerOnlyIfThere |
+
+## BackupPause
+
+**Pause uploads** against the file being uploaded. Confirmed against eff92a4dd with the backup fix applied.
+
+Promise: once the app has seen the pause, the server takes no further chunk and no `completeUpload` (`NoChunkAfterPauseSeen`).
+
+| Action | Code |
+|---|---|
+| `Toggle`, `Observe` | `server_set_paused` -> `server://status` -> `readPaused` -> `setUploadsPaused`; with `Abort` it aborts the running jobs, which cancels the request in flight |
+| `Claim` | `uploadLoop` checks `paused`, then `claimNextUpload` |
+| `Refuse` | with `CheckEachRequest`, `stoppable()` refuses the next request of an aborted job |
+| `Send`, `Taken`, `Complete` | one `uploadChunk`, the server takes it (`setUploadProgress`), `completeUpload` |
+
+| Config | Chunks | Abort | CheckEachRequest | Kind | Expected |
+|---|---|---|---|---|---|
+| BackupPause | 3 | TRUE | TRUE | current code | ok |
+| BackupPauseFixed | 4 | TRUE | TRUE | current code, one more chunk | ok |
+| BackupPauseBefore | 3 | FALSE | FALSE | mutation (the code before) | NoChunkAfterPauseSeen |
+| BackupPauseNoAbort | 3 | FALSE | TRUE | mutation | NoChunkAfterPauseSeen |
+| BackupPauseNoCheck | 3 | TRUE | FALSE | mutation | NoChunkAfterPauseSeen |
+
+## BackupParts
+
+Promise: a file reaches the server through a reverse proxy that refuses large requests, across quits, lost answers and uploads that expire on the server; a part the proxy refused is not sent again by itself; and a whole upload the server still holds is not thrown away.
+
+| Action | Code |
+|---|---|
+| `Begin` | `prepare` (`server/backup.ts`) resumes from the stored upload id and offset |
+| `Send` | `POST /api/upload/` with one part of at most `CHUNK_BYTES`; a 413 gives the file up (`refuseUpload` in `runUpload`), a 404 or 410 starts a new upload, "Offsets do not match" continues from the server's offset, a lost answer puts the row back to pending without an attempt |
+| `Save` | `setUploadProgress` after each acknowledged part |
+| `Finish` | `completeUpload`; a 404, a 410 or a 400 for an md5 mismatch or an upload already complete forgets the stored upload (`uploadIsStale`, `forgetUploadProgress`) |
+| `Other` | the completion is refused for a reason of the server's own (400 no scan directory, 403, 408, 429); the server keeps the upload and the app keeps the stored upload id and offset |
+| `Kill`, `Expire` | the app quits at any await; the server drops an upload after a day |
+
+| Config | Size | Chunk | GiveUpOnRefusal | ForgetOn | Kind | Expected |
+|---|---|---|---|---|---|---|
+| BackupParts | 3 | 1 | TRUE | stale | current code | ok |
+| BackupPartsBig | 4 | 1 | TRUE | stale | current code, two quits and two expiries | ok |
+| BackupPartsBefore | 3 | 3 | FALSE | none | the code before this fix (8 MiB parts, a 413 counted as a failure) | RefusedOnce |
+| BackupPartsWholeGivesUp | 3 | 3 | TRUE | stale | mutation | Uploaded (liveness) |
+| BackupPartsKeepRejected | 3 | 1 | TRUE | none | the code before this fix, completion side | Uploaded (liveness) |
+| BackupPartsForgetAny | 3 | 1 | TRUE | any | mutation (forget on every 4xx) | NoWastedUpload |
+
+`Limit` is 1 (the 1 MB default of nginx); one quit, one lost answer, one expiry and one refusal of the server's own unless noted; `MaxAttempts` is the queue's 5.
+
+## DesktopSession
+
+Confirmed against e0729769b with the thumbnail fix applied.
+
+Promise: the JS session and Rust never hold an access token of anyone but the signed-in user and hold none after sign-out, and the refusal of a refresh token that is no longer stored never signs the current account out. A thumbnail request never takes one server's token to another (`ThumbTokenStaysHome`).
+
+| Action | Code |
+|---|---|
+| `StartRefresh` | a refresh with no request waiting: `authHeader` (expiry close) or `session.ts` `refreshNow` |
+| `Await401` | a request of the signed-in session gets a 401 and waits for `refreshToken(session)`; with `Keyed` the flight of its own refresh token |
+| `RefreshOk` | `setAccessTokenFor` -> `setAccess` -> `server_set_access`; with `Guard` only if the stored refresh token is still the one sent |
+| `RefreshRefused` | a 401 on the refresh: every request of that flight keeps its 401, `clearTokens` -> `forget` -> `server_signed_out`; with `Guard` skipped for a request when another session's refresh token is stored now (`ownedByAnotherSession`) |
+| `SignOut` | `session.ts` `signOut`; the address stays stored |
+| `SignInAddress`, `SignIn` | `session.ts` `signIn`: `Server::signed_in` forgets the old tokens and stores the address, then, after the keychain write, the tokens; then the session is set |
+| `ThumbAsked`, `ThumbToken`, `ThumbAnswered` | `Server::media`; with `Together` the address and the token are read in one step (`media_session`), else the token after the disk cache |
+
+| Config | Users | Guard | Keyed | Together | MaxSignIns | Kind | Expected |
+|---|---|---|---|---|---|---|---|
+| DesktopSession | alice, bob | TRUE | TRUE | TRUE | 2 | current code | ok |
+| DesktopSessionFixed | alice, bob | TRUE | TRUE | TRUE | 3 | current code, one more sign-in | ok |
+| DesktopSessionLogoutOnly | alice | FALSE | TRUE | TRUE | 1 | mutation | OwnTokenOnly |
+| DesktopSessionSwitch | alice, bob | FALSE | TRUE | TRUE | 2 | mutation | NoForeignWhileSignedIn |
+| DesktopSessionStaleRefused | alice, bob | FALSE | TRUE | TRUE | 2 | mutation | NeverSignsOutAnotherSession |
+| DesktopSessionSharedFlight | alice, bob | TRUE | FALSE | TRUE | 2 | mutation | NeverSignsOutAnotherSession |
+| DesktopSessionMediaApart | alice, bob | TRUE | TRUE | FALSE | 2 | mutation (the code before 1.8.0) | ThumbTokenStaysHome |
+
+Left out: that `Server::signed_in` forgets the old tokens itself. The window offers a sign-in only when nobody is signed in, so in the model they are gone before `SignInAddress`. The test `a_new_address_is_never_seen_with_the_former_tokens` in `apps/desktop/src-tauri/src/server/mod.rs` checks it.
+
+## SessionTransient
+
+Promises: a refresh token the server still accepts is never deleted from the keychain (`KeepsValidRefresh`), and one the
+server refused is (`RefusalEnds`). The transport is shared, so the phone and the web app sign out by the same rule.
+
+| Action | Code |
+|---|---|
+| `Revoke` | the refresh token expires or is blacklisted |
+| `Got401` | a request is answered 401 |
+| `RefreshAnswer` | ok, refused, a 400 or 401 page of a proxy or a captive portal (`foreign`), network error, 5xx or 429 |
+| `Settle` | with `Fix` only a refusal clears the tokens; with `Refusal = "own"` only a 400 or 401 whose body is the server's error list (`isServerErrorList` in `packages/api-client/src/transport/client.ts`) |
+
+| Config | Fix | Refusal | MaxRequests | Kind | Expected |
+|---|---|---|---|---|---|
+| SessionTransient | TRUE | "own" | 2 | current code | ok |
+| SessionTransientFixed | TRUE | "own" | 3 | fixed model, one more request | ok |
+| SessionTransientClears | FALSE | "own" | 2 | mutation | KeepsValidRefresh |
+| SessionTransientProxySignsOut | TRUE | "any" | 2 | mutation (the code before #3277) | KeepsValidRefresh |
+| SessionTransientNeverEnds | TRUE | "none" | 2 | mutation | RefusalEnds |
+
+## RotateWrite
+
+A rotation (`ops::rotate_file` -> `jpegmeta::set_file_orientation`) against a save into the same JPEG (`xmp::files::write_jpeg`), with a crash. Confirmed against 2b0bc57f1 with the file-ops fix applied.
+
+Promise: when nothing runs, the file has every rotation (`KeepsEveryRotation`), its EXIF and XMP orientation agree (`ExifXmpAgree`), and the XMP packet is intact (`XmpIntact`).
+
+| Action | Code |
+|---|---|
+| `RotRead` | the head is read under `filelock::lock` (with `Lock`) |
+| `RotReplace` | with `OneWrite`: EXIF tag and XMP digit patched in a copy, `filelock::replace_file` (refused if the file changed since the read) |
+| `RotExif`, `RotXmp` | without `OneWrite`: the two in-place patches, one after the other |
+| `SaveRead`, `SaveRename` | `write_jpeg`: read, rebuild the XMP segment (its length changes), `replace_file` |
+| `Crash` | the app is killed; in-place writes stay, a pending rename never happens |
+
+| Config | Lock | OneWrite | Crashes | MaxRot | MaxSave | Kind | Expected |
+|---|---|---|---|---|---|---|---|
+| RotateWrite | TRUE | TRUE | TRUE | 2 | 2 | current code | ok |
+| RotateWriteFixed | TRUE | TRUE | TRUE | 3 | 2 | current code, one more rotation | ok |
+| RotateWriteCrash | TRUE | FALSE | TRUE | 2 | 1 | mutation (the code of #3225) | ExifXmpAgree |
+| RotateWriteNoLock | FALSE | FALSE | FALSE | 2 | 1 | mutation (the code before #3225) | KeepsEveryRotation |
+| RotateWriteXmp | FALSE | FALSE | FALSE | 2 | 1 | mutation (the code before #3225) | XmpIntact |
+| RotateWriteOneWriteNoLock | FALSE | TRUE | FALSE | 2 | 1 | mutation | KeepsEveryRotation |
+
+## MtimeCache
+
+The caches keyed by a file's mtime (Rust memory and disk caches, tiles, the webview's immutable `lpview` URLs) against a rotation. Confirmed against 2b0bc57f1 with the file-ops fix applied.
+
+Promise: a picture served after a rotation shows the file as it is now (`NeverStale`).
+
+| Action | Code |
+|---|---|
+| `Tick` | wall time moves by one mtime granule |
+| `Rotate` | `rotate_file` writes the file; with `Fix`, `filelock::move_mtime_past` sets an mtime that is not newer to the old one plus `MTIME_STEP`. `replace_file` copies the old file's attributes first; with `TimesBack` that copy puts the old mtime back at the end |
+| `StartRender`, `FinishRender` | a cache miss: the key is stat'ed, the decoder reads the file later |
+| `Serve` | a cache hit under the mtime the UI holds |
+
+| Config | Coarse | Fix | TimesBack | MaxRot | MaxTick | Kind | Expected |
+|---|---|---|---|---|---|---|---|
+| MtimeCache | TRUE | TRUE | FALSE | 2 | 2 | current code, FAT32 or HFS+ | ok |
+| MtimeCacheFixed | TRUE | TRUE | FALSE | 3 | 3 | current code, more steps | ok |
+| MtimeCacheFineGrain | FALSE | FALSE | FALSE | 2 | 2 | the code before, on NTFS, APFS or ext4 | ok |
+| MtimeCacheBefore | TRUE | FALSE | FALSE | 2 | 2 | mutation (the code before) | NeverStale |
+| MtimeCacheTimesBack | TRUE | TRUE | TRUE | 2 | 2 | mutation | NeverStale |
+
+## ImportPublish
+
+The Microsoft Store build's one-time import of the installer build's library (`packaged/import.rs`), killed at any step. Confirmed against 2b0bc57f1 with the file-ops fix applied.
+
+Promise: the import is applied whole, or tried again (`WholeOrRetried`).
+
+| Action | Code |
+|---|---|
+| `Start` | `import_once`: with `Fix`, `finish_publish` when the staging folder holds a marker that `staged_files` reads (any marker file without `CheckMarker`); else `has_data` stops it |
+| `Stage` | `stage`: copy settings and library, settle and sync them, write the marker last; with `AtomicMarker` through `<marker>.tmp` and a rename, else a kill can leave it torn |
+| `Publish` | `publish`: one rename per file (settings, library, marker), then the staging folder is removed. The model takes the renames to reach the disk in this order: NTFS, where the MSIX build keeps its package data, journals them in order, while Windows offers no directory sync and `publish` syncs nothing between renames |
+| `FinishTorn` | without `CheckMarker`: `finish_publish` of a torn marker publishes no files, moves the torn marker and removes the staging folder |
+| `Crash` | the app is killed; the next start runs `import_once` again |
+
+| Config | Fix | AtomicMarker | CheckMarker | MaxCrash | Kind | Expected |
+|---|---|---|---|---|---|---|
+| ImportPublish | TRUE | TRUE | TRUE | 2 | current code | ok |
+| ImportPublishFixed | TRUE | TRUE | TRUE | 3 | current code, one more crash | ok |
+| ImportPublishAtomicOnly | TRUE | TRUE | FALSE | 2 | the marker rename alone | ok |
+| ImportPublishCheckOnly | TRUE | FALSE | TRUE | 2 | the marker check alone | ok |
+| ImportPublishBefore | FALSE | FALSE | FALSE | 2 | mutation (the code before) | WholeOrRetried |
+| ImportPublishTornMarker | TRUE | FALSE | FALSE | 2 | mutation (the marker written in place, any marker trusted) | WholeOrRetried |
+
+## FolderGrant
+
+A security-scoped bookmark of a folder on an external drive in the Mac App Store build (`folder_access.rs` `FolderAccess::restore_at`), over the app's starts and the days between them. Confirmed against 2b0bc57f1 with the file-ops fix applied.
+
+Promise: the app forgets a bookmark only when its access was revoked for good (`ForgetsOnlyRevoked`). It holds for folders under `/Volumes` and on the startup disk: the code cannot tell whether a volume mounted elsewhere is there, so a folder on one behaves like `CountUnmounted`.
+
+| Action | Code |
+|---|---|
+| `Plug` | the drive is plugged in or out |
+| `Revoke` | the folder is deleted or the bookmark is no longer valid, for good |
+| `Tick` | a day passes |
+| `Start` | `restore_at`: success clears the count; a failure on a mounted volume counts (a passing one at most `MaxFlaky` times); with the volume absent it counts only with `CountUnmounted`; the bookmark is forgotten at `MaxFailedStarts` counted failures and `ForgetDays` days (`Both`), or at either (without `Both`) |
+
+| Config | CountUnmounted | Both | MaxFlaky | Kind | Expected |
+|---|---|---|---|---|---|
+| FolderGrant | FALSE | TRUE | 3 | current code | ok |
+| FolderGrantFixed | FALSE | TRUE | 9 | current code, passing failures up to one below the count | ok |
+| FolderGrantCountsUnplugged | TRUE | TRUE | 0 | mutation | ForgetsOnlyRevoked |
+| FolderGrantEither | FALSE | FALSE | 3 | mutation | ForgetsOnlyRevoked |
+| FolderGrantFirstVersion | TRUE | FALSE | 3 | mutation (the code at 354a9cf4f) | ForgetsOnlyRevoked |
+
+## BackupReinstall
+
+Desktop backup (`apps/desktop/src/server/backup.ts` `checkServerInstance`, `packages/local-db/src/queries/device-backup.ts` `adoptServerInstance`) against a server reinstall at the same address and user id. Confirmed against 2b8802b40 with the review fixes of #3417 applied.
+
+Promises: under weak fairness, and a server that answers now and then, once the server has a new `database_id` the photos uploaded before are queued again and uploaded (`PhotoBackedUp`); the app checks every photo again only when the server really has a new database, never because the server could not be asked (`ForgetsOnlyOnNewDatabase`).
+
+| Action | Code |
+|---|---|
+| `Reinstall` | server restarts on a fresh empty database (`database_id` changes) |
+| `CheckAsk`, `CheckFetchOk`, `CheckFetchFail` | `checkServerInstance` asks `/api/sync/counts/`; the answer carries the `database_id` of the moment the server answered. A network error, an error status, a page that is not the server's, an answer without `database_id` or one that arrives after a sign-in to another account is `NoId` |
+| `CheckAdopt` | with an id, `adoptServerInstance` deletes done rows and `uploaded_hash` in one batch when the id changed; with `EnqueueAfter`, `enqueueBackups` queues the photos again |
+| `RunCheckStart`, `RunCheckFinish` | `claimExistenceChecks` -> `runCheck` |
+| `RunUploadStart`, `RunUploadFinish` | `claimNextUpload` -> `runUpload` |
+| `Crash` | app killed; `resetInFlightUploads` puts checking/uploading rows back to `pending`, the unanswered counts request is lost |
+
+An answer and its local write are one step in `RunCheckFinish` and `RunUploadFinish`: a reinstall takes minutes, the write after an answer milliseconds. An account switch is in `BackupSwitch`; here it only turns an answer into `NoId`.
+
+| Config | Recheck | EnqueueAfter | AdoptNoId | MaxReinstalls | MaxCrashes | Kind | Expected |
+|---|---|---|---|---|---|---|---|
+| BackupReinstall | TRUE | TRUE | FALSE | 1 | 2 | current code | ok |
+| BackupReinstallBefore | FALSE | FALSE | FALSE | 1 | 2 | mutation (the code before) | PhotoBackedUp (liveness) |
+| BackupReinstallNoEnqueue | TRUE | FALSE | FALSE | 1 | 2 | mutation (missing `enqueueBackups`) | PhotoBackedUp (liveness) |
+| BackupReinstallAdoptNoId | TRUE | TRUE | TRUE | 1 | 2 | mutation (a failed or id-less answer adopted) | ForgetsOnlyOnNewDatabase |

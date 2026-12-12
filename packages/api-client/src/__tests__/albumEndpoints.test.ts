@@ -176,6 +176,15 @@ describe("user album sharing", () => {
     const off = fakeServer({ status: true, album: { ...card, public: false } });
     await endpoints.setUserAlbumPublic(off.client, { albumId: 4, isPublic: false });
     expect(defined(off.requests[0]).body).toEqual({ album_id: "4", val_public: false });
+
+    const changed = fakeServer({ status: true, album: card });
+    await endpoints.setUserAlbumPublic(changed.client, { albumId: 4, isPublic: true, slug: "x", onlyIfOpen: true });
+    expect(defined(changed.requests[0]).body).toEqual({
+      album_id: "4",
+      val_public: true,
+      slug: "x",
+      only_if_open: true,
+    });
   });
 });
 
@@ -196,6 +205,12 @@ describe("public albums", () => {
     const album = await endpoints.fetchPublicAlbum(client, "a b/c");
     expect(defined(requests[0]).url).toBe("https://demo.example.com/api/public/albums/s/a%20b%2Fc/");
     expect(album).toMatchObject({ id: 4, title: "Berlin 2024", locked: false });
+  });
+
+  it("asks for the album as the named account", async () => {
+    const { client, requests } = fakeServer({ results: publicAlbum });
+    await endpoints.fetchPublicAlbum(client, "porto", "Anna");
+    expect(defined(requests[0]).url).toBe("https://demo.example.com/api/public/albums/s/porto/?username=Anna");
   });
 
   it("reads only the id for a slug check, and throws a ResponseParseError without one", async () => {
@@ -294,6 +309,28 @@ describe("user album edits", () => {
     expect(defined(all.requests[0])).toMatchObject({
       url: "https://demo.example.com/api/albums/auto/delete_all/",
       method: "POST",
+    });
+  });
+
+  it("merges and bulk-deletes user albums", async () => {
+    const merge = fakeServer({ merged: 2, photos_moved: 8, members_moved: 3 });
+    await expect(endpoints.mergeUserAlbums(merge.client, "4", [5, "6"])).resolves.toEqual({
+      merged: 2,
+      photos_moved: 8,
+      members_moved: 3,
+    });
+    expect(defined(merge.requests[0])).toEqual({
+      url: "https://demo.example.com/api/albums/user/merge/",
+      method: "POST",
+      body: { target_album_id: 4, source_album_ids: [5, 6] },
+    });
+
+    const bulk = fakeServer({ deleted: 2 });
+    await expect(endpoints.bulkDeleteUserAlbums(bulk.client, ["5", 6])).resolves.toEqual({ deleted: 2 });
+    expect(defined(bulk.requests[0])).toEqual({
+      url: "https://demo.example.com/api/albums/user/bulk-delete/",
+      method: "POST",
+      body: { album_ids: [5, 6] },
     });
   });
 });
@@ -485,7 +522,7 @@ describe("days with the timeline filter", () => {
       media: "photos",
       hide_screenshots: "true",
       person: "3",
-      username: "alice",
+      username: "Alice",
     });
     expect(day.pathname).toBe("/api/days/20240615/photos/");
     expect(Object.fromEntries(day.searchParams)).toEqual({ hide_documents: "true", after });
@@ -499,6 +536,22 @@ describe("days with the timeline filter", () => {
       { id: 20240615, date: "2024-06-15", location: "Berlin", numberOfItems: 42, incomplete: true, items: [] },
       { id: 1, date: null, location: "", numberOfItems: 3, incomplete: true, items: [] },
     ]);
+  });
+
+  it("reads the trash listing's snapshot, and none for a listing without one", async () => {
+    const trash = await endpoints.fetchDayList(
+      fakeServer({ ...days, snapshot_at: "2026-12-01T10:00:00.123000Z", snapshot_digest: "d1" }).client
+    );
+    expect(trash.snapshot).toEqual({ at: "2026-12-01T10:00:00.123000Z", digest: "d1" });
+    expect(trash.days).toHaveLength(2);
+    expect((await endpoints.fetchDayList(fakeServer(days).client)).snapshot).toBeNull();
+  });
+
+  it("reads a snapshot without a digest from a server that sends none", async () => {
+    const trash = await endpoints.fetchDayList(
+      fakeServer({ ...days, snapshot_at: "2026-12-01T10:00:00.123000Z" }).client
+    );
+    expect(trash.snapshot).toEqual({ at: "2026-12-01T10:00:00.123000Z", digest: null });
   });
 
   it("reads a page of a day and the cursor of the next one", async () => {

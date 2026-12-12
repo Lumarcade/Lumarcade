@@ -9,7 +9,7 @@ import { ErrorState } from "../common/ErrorState";
 import { PageLoader } from "../common/PageLoader";
 import { useListFailure } from "../common/useListFailure";
 import { AutoScanSetting } from "./AutoScanSetting";
-import { DiskSettings } from "./DiskSettings";
+import { LibraryWatchSetting } from "./LibraryWatchSetting";
 import { NoticeSiteSettings } from "./NoticeSiteSettings";
 import { ParallelWorkersSetting } from "./ParallelWorkersSetting";
 import { PlaceNameLanguageSetting } from "./PlaceNameLanguageSetting";
@@ -17,7 +17,10 @@ import { CONTROL_SPAN, LABEL_SPAN, MissingPhotosLimitSetting, SkipPatternsSettin
 import { SettingsCard } from "./SettingsCard";
 import { SectionLink } from "./SettingsSection";
 import { SsoSettingsGroup } from "./SsoSettings";
+import { StartWithComputerSetting } from "./StartWithComputerSetting";
+import { TrashRetentionSetting } from "./TrashRetentionSetting";
 import { UpdateCheckSetting } from "./UpdateCheckSetting";
+import { UpdateCountSetting } from "./UpdateCountSetting";
 import { useSiteSettingDraft } from "./useSiteSettingDraft";
 
 /** What an option's label says about it, after the product name; translated at render time. */
@@ -224,7 +227,10 @@ function SiteSettingsForm({ settings }: Readonly<{ settings: SiteSettingsValues 
             onChange={event => void autoCreateUserDirectory.commit(event.currentTarget.checked)}
             checked={autoCreateUserDirectory.value}
           />
+          <LibraryWatchSetting />
+          <StartWithComputerSetting />
           <UpdateCheckSetting />
+          <UpdateCountSetting />
           <ParallelWorkersSetting />
           <NoticeSiteSettings />
           <SsoSettingsGroup />
@@ -233,7 +239,7 @@ function SiteSettingsForm({ settings }: Readonly<{ settings: SiteSettingsValues 
             <SkipPatternsSetting />
             <MissingPhotosLimitSetting />
             <AutoScanSetting />
-            <DiskSettings />
+            <TrashRetentionSetting />
             <Grid.Col span={LABEL_SPAN}>
               <Stack gap={0}>
                 <Text>{t("sitesettings.map_api_provider_header")}</Text>

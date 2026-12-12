@@ -5,23 +5,39 @@ import { fileURLToPath } from "node:url";
 import { commentViolations } from "./conventions/comments.mjs";
 import { collectChanges } from "./conventions/diff.mjs";
 import { docsViolation } from "./conventions/docs-rule.mjs";
+import { localeCommits, localeViolation, uncommittedLocales } from "./conventions/locale-rule.mjs";
+import { STATEFUL_PATHS_FILE, readStatefulPaths, verificationViolation } from "./conventions/verification-rule.mjs";
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
 
-const USAGE = `Usage: node scripts/check-conventions.mjs [--base <rev>] [--head <rev>] [--only comments|docs] [--json]
+const USAGE = `Usage: node scripts/check-conventions.mjs [--base <rev>] [--head <rev>] [--only comments|docs|verification|locales] [--json]
 
 Checks the change between the merge base of <rev> (default origin/dev) and the
-working tree (or --head) against the AGENTS.md rules: no comments on added lines,
-and a docs change with every app or package source change.`;
+working tree (or --head) against the repository rules: no comments on added lines,
+a docs change with every app or package source change, and a verification/ change
+with every change to stateful code (${STATEFUL_PATHS_FILE}), and no edit to a
+translated locale outside Weblate.`;
 
 const COMMENTS_HINT =
-  "AGENTS.md: new or changed code carries no comments. Say it with names, types and tests; put the why in the commit message, the PR or the docs.";
+  "New or changed code carries no comments. Say it with names, types and tests; put the why in the commit message, the PR or the docs.";
 
 const DOCS_HINT = [
-  "AGENTS.md: every change to an app or package is reflected in apps/docs/docs or apps/docs/blog in the same PR.",
+  "Every change to an app or package is reflected in apps/docs/docs or apps/docs/blog in the same PR.",
   "What users see goes in apps/docs/docs/user-guide/, deploy, settings and env vars in apps/docs/docs/installation/,",
   "internal changes in apps/docs/docs/development/. Tests, workflows, lockfiles, translations and",
   "version-only dependency bumps are exempt.",
+].join("\n");
+
+const VERIFICATION_HINT = [
+  "Every change to stateful code (listed in verification/stateful-paths.json) is formally verified with TLA+.",
+  "Model the steps it changes under verification/<area>/, run node scripts/check-verification.mjs and record the",
+  "result in verification/expectations.json in the same PR. Tests, workflows, lockfiles, translations and",
+  "version-only dependency bumps are exempt. See apps/docs/docs/development/contribution/formal-verification.md.",
+].join("\n");
+
+const LOCALES_HINT = [
+  "Weblate owns every language of the web app but English: add or change strings in apps/frontend/src/locales/en only.",
+  "A maintainer's deliberate edit of another language carries a `Locale-edit: <reason>` trailer in its commit message.",
 ].join("\n");
 
 function annotate(path, line, message) {
@@ -57,6 +73,31 @@ function reportDocs(violation) {
   return false;
 }
 
+function reportVerification(violation) {
+  if (!violation) {
+    console.log("verification: every stateful change comes with a verification/ change, or none is needed");
+    return true;
+  }
+  console.log(`verification: ${violation.sources.length} stateful file(s) changed without a change under verification/:`);
+  for (const path of violation.sources.slice(0, 40)) console.log(`  ${path}`);
+  if (violation.sources.length > 40) console.log(`  ... and ${violation.sources.length - 40} more`);
+  console.log(VERIFICATION_HINT);
+  return false;
+}
+
+function reportLocales(violation) {
+  if (!violation) {
+    console.log("locales: no edit to a translated locale outside Weblate");
+    return true;
+  }
+  console.log(`locales: ${violation.files.length} translated locale file(s) changed outside Weblate:`);
+  for (const path of violation.files.slice(0, 20)) console.log(`  ${path}`);
+  for (const commit of violation.commits) console.log(`  in commit ${commit}`);
+  for (const path of violation.uncommitted) console.log(`  uncommitted: ${path}`);
+  console.log(LOCALES_HINT);
+  return false;
+}
+
 function main() {
   const { values } = parseArgs({
     options: {
@@ -71,20 +112,27 @@ function main() {
     console.log(USAGE);
     return 0;
   }
-  if (values.only && !["comments", "docs"].includes(values.only)) {
+  if (values.only && !["comments", "docs", "verification", "locales"].includes(values.only)) {
     console.error(USAGE);
     return 2;
   }
   const files = collectChanges({ cwd: repoRoot, base: values.base, head: values.head });
-  const comments = values.only === "docs" ? null : commentViolations(files.filter((file) => file.status !== "deleted"));
-  const docs = values.only === "comments" ? undefined : docsViolation(files);
+  const runs = (rule) => !values.only || values.only === rule;
+  const comments = runs("comments") ? commentViolations(files.filter((file) => file.status !== "deleted")) : null;
+  const docs = runs("docs") ? docsViolation(files) : undefined;
+  const verification = runs("verification") ? verificationViolation(files, readStatefulPaths(repoRoot)) : undefined;
+  const locales = runs("locales")
+    ? localeViolation(files, localeCommits(repoRoot, values.base, values.head), { uncommitted: values.head ? [] : uncommittedLocales(repoRoot) })
+    : undefined;
   if (values.json) {
-    console.log(JSON.stringify({ comments, docs: docs ?? null }, null, 2));
-    return (comments && (comments.violations.length || comments.errors.length)) || docs ? 1 : 0;
+    console.log(JSON.stringify({ comments, docs: docs ?? null, verification: verification ?? null, locales: locales ?? null }, null, 2));
+    return (comments && (comments.violations.length || comments.errors.length)) || docs || verification || locales ? 1 : 0;
   }
   const commentsOk = comments ? reportComments(comments) : true;
   const docsOk = docs === undefined ? true : reportDocs(docs);
-  return commentsOk && docsOk ? 0 : 1;
+  const verificationOk = verification === undefined ? true : reportVerification(verification);
+  const localesOk = locales === undefined ? true : reportLocales(locales);
+  return commentsOk && docsOk && verificationOk && localesOk ? 0 : 1;
 }
 
 try {

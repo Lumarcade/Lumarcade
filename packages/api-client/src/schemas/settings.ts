@@ -120,6 +120,8 @@ export const SiteSettings = z.object({
   // Staff only, and older backends have no feature switches.
   features: SiteFeatures.optional(),
   model_download: SiteModelDownload.nullish(),
+  library_watch: z.boolean().optional(),
+  library_watch_limited: z.boolean().optional(),
   // The automatic library scan (#235), staff only; older backends do not have it. "off",
   // "hourly", "daily" or "custom" (on auto_scan_days, 0 = Monday); a string, so a frequency a
   // newer server adds does not fail the anonymous settings answer.
@@ -131,6 +133,8 @@ export const SiteSettings = z.object({
   // The daily update check's switch (#2311), staff only; its state is GET /updates/. A 400
   // `update_check_locked` when UPDATE_CHECK=false in the server environment refuses to turn it on.
   update_check: z.boolean().optional(),
+  update_check_count: z.boolean().optional(),
+  update_check_count_locked: z.boolean().optional(),
   // Whether users see the What's new card once after an update (#2305). Sent to everyone; older
   // backends lack it, and have no place to remember that a user closed the card either.
   whats_new_enabled: z.boolean().optional(),
@@ -169,11 +173,13 @@ export type SiteSettingsUpdate = Partial<
     | "features"
     | "model_download"
     | "heavyweight_process"
+    | "library_watch_limited"
     | "auto_scan_status"
     | "sso_providers"
     | "public_url_configured"
     | "error_reporting_own_server"
     | "error_reporting_maintainers"
+    | "update_check_count_locked"
   > & {
     [K in SiteFeatureName as `${K}_enabled`]: boolean;
   }

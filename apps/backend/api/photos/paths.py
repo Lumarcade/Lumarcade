@@ -10,9 +10,12 @@ of checks.
 
 from __future__ import annotations
 
+import hashlib
+import json
 import os
 import os.path
 import re
+from collections.abc import Sequence
 from dataclasses import dataclass
 from types import ModuleType
 from typing import TYPE_CHECKING
@@ -26,12 +29,14 @@ if TYPE_CHECKING:
     from api.models.user import User
 
 
-def nextcloud_media_root() -> str:
-    """``DATA_ROOT/nextcloud_media``, below which the Nextcloud scan downloads.
+STAGED_FOR_DELETION_SUFFIX = ".librephotos-deleting"
 
-    Each user gets a directory of their own in it
-    (``nextcloud.directory_watcher.user_media_root``).
-    """
+
+def is_staged_for_deletion(path: str) -> bool:
+    return path.endswith(STAGED_FOR_DELETION_SUFFIX)
+
+
+def nextcloud_media_root() -> str:
     return os.path.join(settings.DATA_ROOT, "nextcloud_media")
 
 
@@ -53,7 +58,7 @@ def library_folder_paths(user: User) -> list[str]:
     return list(paths.values_list("path", flat=True))
 
 
-def library_roots(user: User) -> list[str]:
+def library_roots(user: User, folders: Sequence[str] | None = None) -> list[str]:
     """The folders ``user``'s library lives in, absolute.
 
     The scan directory (the main folder) first, then the further library
@@ -69,7 +74,9 @@ def library_roots(user: User) -> list[str]:
     """
     if not user.scan_directory:
         return []
-    roots = [user.scan_directory, *library_folder_paths(user)]
+    if folders is None:
+        folders = library_folder_paths(user)
+    roots = [user.scan_directory, *folders]
     upload_root = user.upload_root()
     if not any(is_valid_path(upload_root, root) for root in roots):
         roots.append(upload_root)
@@ -97,6 +104,10 @@ class Library:
         """Whether ``path`` is in the library: in a root, and not left out."""
         return self.root_of(path) is not None and not self.is_excluded(path)
 
+    def version(self) -> str:
+        spelled = json.dumps([self.roots, self.excluded])
+        return hashlib.sha256(spelled.encode()).hexdigest()[:16]
+
 
 def excluded_folders(user: User) -> list[str]:
     """The folders ``user`` left out of their library (#791)."""
@@ -106,9 +117,9 @@ def excluded_folders(user: User) -> list[str]:
     return [path for path in stored if isinstance(path, str) and path]
 
 
-def library_of(user: User) -> Library:
+def library_of(user: User, folders: Sequence[str] | None = None) -> Library:
     """``user``'s library: its roots and left-out folders, read once."""
-    return Library(tuple(library_roots(user)), tuple(excluded_folders(user)))
+    return Library(tuple(library_roots(user, folders)), tuple(excluded_folders(user)))
 
 
 def is_valid_path(path: str, root_path: str) -> bool:
@@ -139,22 +150,16 @@ def _is_within(path: str, root_path: str, pathmod: ModuleType) -> bool:
     return abs_path.startswith(root_prefix)
 
 
-def allowed_directory_roots() -> list[str]:
-    """Roots the folder picker and scan-directory validation accept.
-
-    On a server this is ``[settings.DATA_ROOT]``. On Windows desktop builds
-    (``standalone.py``), ``DIRECTORY_PICKER_ROOTS`` includes every mounted
-    drive so libraries on D:/E:/G: drives are selectable without junctions.
-    """
-    configured = [
-        root for root in (getattr(settings, "DIRECTORY_PICKER_ROOTS", ()) or ()) if root
-    ]
-    return configured or [settings.DATA_ROOT]
+def _real(path: str) -> str:
+    return os.path.normcase(os.path.realpath(path))
 
 
-def is_in_allowed_roots(path: str) -> bool:
-    """Whether ``path`` is inside ``DATA_ROOT`` or any configured picker root."""
-    return any(is_valid_path(path, root) for root in allowed_directory_roots())
+def resolves_inside(path: str, root: str) -> bool:
+    real_path, real_root = _real(path), _real(root)
+    if real_path == real_root:
+        return True
+    prefix = real_root if real_root.endswith(os.sep) else real_root + os.sep
+    return real_path.startswith(prefix)
 
 
 def path_label(path: str, root_path: str | None) -> str:

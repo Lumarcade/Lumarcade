@@ -19,7 +19,7 @@ the source code, as described below. If you want an app you can install from a
 store today, see [UhuruPhotos](./index.md#uhuruphotos).
 :::
 
-## Trying the app
+## Trying the app {#trying-the-app}
 
 The app lives in
 [`apps/mobile/`](https://github.com/LibrePhotos/librephotos/tree/dev/apps/mobile)
@@ -53,23 +53,43 @@ cover the setup in more detail. Problems and feedback are welcome on the
 [issue tracker](https://github.com/LibrePhotos/librephotos/issues) with the
 `mobile` label.
 
-## First login
+## First login {#first-login}
 
 When you first open the app you are asked for your **server address** before
 anything else — this is a self-hosted app, so it needs to know where your
 LibrePhotos lives.
 
-1. In the **Server** field, enter the same address you use to reach LibrePhotos
+1. In the **Server URL** field, enter the same address you use to reach LibrePhotos
    in a browser, for example `photos.example.com` or `192.168.1.10:3000`. The
    protocol is optional.
 2. Wait for the connection check to succeed.
 3. Sign in with your LibrePhotos **username and password**.
 
+<Since version="1.8.0" /> **Change password** in the app's settings asks for your current password first, then the new one, and signs the app in again with the new password; the app waits with everything else until it has, for at most a minute. Your other devices and browsers are signed out. If signing in again fails, the app says that the password changed and asks you to sign in. Signing out while the change is still running signs you out for good: the app does not sign itself in again afterwards.
+
 Your login is stored securely on the device. After the first sign-in the app
 begins downloading a copy of your library in the background (see
 [Offline mode](#offline-mode)).
 
-## Offline mode
+<Since version="1.8.0" /> **Log out** removes that copy from the phone, together
+with edits made offline that were not sent yet, the backup queue and the cached
+thumbnails. It works offline too: the app then says that the server could not be
+told, and the sign-in stays valid on the server until it expires. If the app is
+closed in the middle of a logout, it finishes the logout the next time it starts,
+and tells the server then; if the server cannot be reached, the login screen says so.
+If something on the phone could not be removed, the login screen says so: either
+the app tries again when it starts, or, when the phone could not even record the
+logout, it asks you to sign in and log out again. If the app cannot open its data
+on the phone (for example when the storage is full), it shows a message with
+**Retry** instead of loading forever.
+Signing in to another account or another server starts from an empty copy, with
+backup off until you turn it on for that account. When the server ends your
+session (after 7 days, or when the refresh token was revoked), the copy stays for
+your next sign-in, and so do the edits you made offline that were not sent yet:
+they are sent once you sign in to the same account again. A server that is restarting or out of reach no longer signs
+you out.
+
+## Offline mode {#offline-mode}
 
 After the first sync, the app keeps a **local mirror** of your library —
 photos, albums, people, and shared items — together with grid thumbnails. That
@@ -86,6 +106,23 @@ written to the photo's file or XMP sidecar when
 [Write edits to files](../exif-data.md#what-librephotos-writes) is on, the same as a favorite
 set on the web.
 
+<Since version="1.8.0" /> The app sends queued changes in the order you made
+them, so the last change you made to a photo is the one the server keeps. It
+keeps trying for as long as the phone is offline or the server is down or being
+updated, and waits as long as the server asks it to. A change the server refuses
+is dropped with a message, and the photo shows what the server holds again. A
+change the server fails on eight times in a row stays on the phone:
+**Sync status** then says how many changes couldn't be sent, with **Retry** and
+**Discard**. Retry tries them once more (the app also does that each time it
+starts), and Discard drops them and shows what the server holds. Until then, a
+later change to the same photo, album or person waits behind them; your other
+changes are still sent. A sync that runs while you edit no
+longer undoes the edit on the phone: photos, captions, albums and the names of
+people keep your change until the server has it. When the phone was offline,
+the app sends what waits at most about 15 seconds after the connection is back,
+as long as it stays open. Adding photos to an album sends only the photos, so a
+new title somebody gave the album on the web stays.
+
 :::note[Star ratings <Since version="1.3.0" />]
 Until this fix, a star rating set in the app showed on the phone but never
 reached the server. Saving ratings needs a build of the app that includes the
@@ -98,7 +135,135 @@ Full-resolution originals are fetched on demand when you open a photo, so
 viewing an original still needs a connection unless it is a photo already on
 your device.
 
-## Backup setup
+<Since version="1.8.0" /> Rotating a photo needs a connection. If the answer
+to a rotation is lost and you rotate the photo again, or the photo was turned
+on another device since you opened it, the app does not turn it a second time:
+it says the photo was already turned or changed and shows it as it is on the
+server. Up to 1.7.0 the second try turned the photo by 180°.
+
+<Since version="1.8.0" /> The grid thumbnails stay within the cache size set in
+Settings, and when the cache is full the app removes the thumbnails you have
+not looked at for the longest time. **Clear cache** in Settings deletes the
+thumbnail files from the phone, not only the app's list of them, and waits for
+a thumbnail that is being saved at that moment. A thumbnail the app was killed
+in the middle of saving or removing is cleaned up the next time it syncs, so no
+grid tile stays blank, and an app update keeps the cache.
+
+## In the photo viewer {#viewer-extras}
+
+<Since version="1.8.0" /> While you edit a caption, **Suggest a caption** asks
+the server to describe the photo; the suggestion then shows under the text field
+and a tap puts it in. The button is there only on your own photos and when image
+captioning is on for your server, and it needs a connection. Captions of photos
+other people share with you can't be edited.
+
+<Since version="1.8.0" /> A photo of yours with text in it gets a text button in
+the top bar. It marks each piece of text on the photo, also while you zoom in; tapping
+one copies it. **Show all** lists all the text of the photo, to select a part of
+it or copy all of it. This is the text that [text
+recognition](../text-recognition.md#selecting-text-in-the-photo-viewer) found on
+the server, the same that **Select text in photo** shows in the web app.
+
+<Since version="1.8.0" /> A motion photo gets a **Play motion photo** button in
+the top bar that plays its video once. Holding a finger on the photo plays it for as long as
+you hold. The video comes from the server, so it needs a connection.
+
+<Since version="1.8.0" /> For a photo you edited on the web, **More** offers
+**Save edited to device** and **Save original to device** instead of one
+**Save to device**. While the edited picture is still being made, its row says
+so.
+
+## Search {#search}
+
+<Since version="1.8.0" /> **Filters** under the search field opens a sheet
+with the same filters as the web's search: the type (photos, videos or RAW),
+the date taken (this year, last year, the last 12 months, or a day to start
+and end on), people, a minimum star rating, the camera maker, model and lens
+your server suggests, and whether the photo has a location. Filters apply at
+once and show as chips under the search field; tap the cross on a chip to
+remove it. With filters set, the search field can stay empty.
+
+Next to **Filters**, a button shows the current order, such as **Newest
+first**. Tapping it opens **Sort by**: newest or oldest first, or largest or
+smallest first. A search by meaning and a search for similar photos also offer
+**Best match**, their default. Offline, only newest and oldest first apply, and
+the button shows the order the offline results are in.
+
+**Find similar photos** in the viewer's **More** sheet opens search with the
+photos that look most like the one you are viewing. It needs a connection, and
+a photo that is only on your phone does not offer it.
+
+While the server is still reading or recognizing your photos, search says so
+above the results and searches again once it is done. When the server first has
+to download what it needs to recognize photos, the notice offers to start that
+download.
+
+Online, press and hold a result to select it, then tap more results to act on
+them together, as in the timeline.
+
+Offline, the app searches its local copy by place and date. Of the filters,
+only the type (photos or videos) and the date taken apply there; the others
+are greyed out with "Needs a connection", and searching by filters alone waits
+for a connection.
+
+## Selecting photos and library views {#selecting-and-views}
+
+<Since version="1.8.0" /> **Collections** → **More** has two more views:
+**Without location** lists your photos with no GPS position, and **Not in an
+album** lists your photos that are in none of your own albums. An album
+someone shared with you does not count, and photos other users share with you
+are not listed. Both views are read from the copy on the phone, so they work
+offline. Grid tiles show a small star on your favorites.
+
+<Since version="1.8.0" /> Long-press a photo to start selecting. In a view
+from **Collections** (favorites, trash, without location and the others),
+**Select all** next to **Cancel** selects every photo of the view. **More**
+in the selection bar now also has:
+
+- **Add a tag**: type a tag or pick one of yours; a new name creates the tag.
+- **Mark as photo**, **Mark as screenshot**, **Mark as document**: fixes a
+  wrong automatic category, as on the web. Rescans keep your choice.
+- **Make public** and **Make private**: the photos show in, or leave, your
+  public gallery.
+
+These talk to the server directly, so they need a connection and are greyed
+out offline. They are not offered in the **Trash** or when none of the
+selected photos is yours, and only your own photos change. A large selection is
+sent 5,000 photos at a time; if a part fails, a message says how many photos
+were not changed. The phone shows the result after the sync that follows. In the photo info, the line under the date shows whether a
+photo of yours is a photo, a screenshot or a document; tap it to change it.
+
+<Since version="1.8.0" /> **More** in the selection bar also changes the date
+and place of the selected photos, as on the web:
+
+- **Set date and time** gives them all the date and time you pick.
+- **Shift date and time** moves them **Earlier** or **Later** by the days,
+  hours and minutes you enter, for a camera whose clock was wrong. Photos
+  without a date are left as they are, and a message says how many.
+- **Set location** searches for a place by name and gives it to all of them,
+  also to photos that had a location.
+
+Like the actions above, these need a connection and change only your own
+photos.
+
+<Since version="1.8.0" /> The **Trash** view has two buttons at the top:
+**Restore all**, which also works offline (the change is queued like any
+restore), and **Empty trash**, which needs a connection. Both ask first.
+**Empty trash** asks with the number of photos in your trash on the server,
+which can differ from the phone when photos were moved to the trash on the web
+since the last sync. Emptying the trash deletes every photo in your trash on
+the server, files included, and can't be undone. While photos you moved to or
+from the trash on the phone still wait to be sent, **Empty trash** says so and
+does nothing, so a photo you restored is never deleted. If such a change
+could not be sent at all, it offers **Open Sync status**, where you can retry
+or discard it. While the **Trash**
+view stays open, the app follows the job and says how it went: how many photos
+were deleted, and which stay in the trash because their drive is not connected
+or their files are not recognised. If it loses track of the job, it says so.
+Then it syncs, and the deleted photos leave
+the phone. If you leave the view first, they leave with the next sync.
+
+## Backup setup {#backup-setup}
 
 The app can back up new photos and videos from your phone's camera roll to your
 LibrePhotos server.
@@ -108,11 +273,30 @@ LibrePhotos server.
    photos or a limited selection — the app backs up whatever it is allowed to
    see.
 3. Choose **which albums** to back up (for example only your Camera roll).
-4. Set the conditions: back up **on Wi-Fi only** and/or **only while charging**.
+4. Set the conditions with **Wi-Fi only** and/or **Charging only**.
+5. Turn on **Back up my photos**.
+
+<Since version="1.8.0" /> Each album has three choices: **Off**, **Backed up**
+and **Excluded**. One tap sets the one you want; a photo in an excluded album is
+never backed up, also when it is in **All photos** or in another album you back
+up. Choosing albums never turns the backup on. When you turn it on with **All
+photos** backed up and no album excluded, the app asks first whether you want to
+exclude albums, so private albums are not sent before you get to them. Every album
+on the phone is listed as soon as the first scan starts, so you can exclude one
+before the scan has reached its photos. While the
+backup is already on, the app waits five seconds after you choose **Backed up**
+for an album before it starts, and every further choice in that time restarts the
+wait; the next background run can still start sooner, so exclude albums before
+you back up an album that holds them.
+
+<Since version="1.8.0" /> On Android the app asks for access to the location
+stored in your photos together with access to the photos. Without it, Android
+removes the GPS location from every photo the app reads, and backed-up photos
+showed up on the server without a place.
 
 Backup needs two things an admin sets up on the server:
 
-- **Uploads must be enabled.** The `Allow uploads` switch in the admin area has
+- **Uploads must be enabled.** The **Allow uploads** switch in the admin area has
   to be on. That switch is the authoritative setting; the `ALLOW_UPLOAD`
   environment variable only supplies its initial default (see
   [Environment variables](../../installation/environment-variables.md)).
@@ -123,6 +307,11 @@ Backup needs two things an admin sets up on the server:
   [How to Change Your Scan Directory](../first-steps.md#how-to-change-your-scan-directory).
 
 If either is missing, the server rejects the upload.
+
+<Since version="1.8.0" /> Videos are backed up like photos. The app reads a
+video only right before its upload, when **Wi-Fi only** and **Charging only**
+allow it, to see whether the server has it already, so a long video does not slow
+down the scan of your camera roll.
 
 The Backup tab shows progress and a per-item queue. Photos already on the server
 (matched by content, so duplicates are never re-uploaded) are skipped. A backed-
@@ -138,7 +327,97 @@ queue row says **Processing on server**, and its grid tile shows an hourglass
 instead of the upload arrow. The Backup tab only says everything is backed up
 once the server has finished.
 
-## Sync status and repair
+<Since version="1.8.0" /> When the app starts, when you open the **Backup** tab
+or tap **Back up now**, when the phone reports a change to the photo library while the app runs (at
+most once every ten minutes; a change within ten minutes of the last comparison
+is compared when they are up), and at least once a day, the backup scan compares
+each photo on the phone with the one it backed up. So it notices a photo you
+edited on the phone (the edit keeps the photo's date), also one whose original
+is only in iCloud, a photo you moved to another album (Android does not report a
+move to the app), and a photo deleted and another added in between two scans.
+In between, a scan only looks for new photos, at most once a minute while the
+phone keeps reporting changes. An edited photo is backed up again as a new photo
+on the server; the version backed up before stays there. A photo in an album you
+excluded from backup is not backed up again. On a large camera roll the
+comparison reads the library in small steps and carries on where it stopped if
+the app is closed, also through thousands of photos that share one date or have
+none.
+
+<Since version="1.8.0" /> When the modification date of a photo whose original is
+only in iCloud changes, the app downloads the original once to see whether the
+photo itself changed. On iOS a change to its metadata alone, such as marking it
+as a favorite, can cause that too. The download waits for **Wi-Fi only** and
+**Charging only** like an upload. If the photo is the same, it is not uploaded a
+second time.
+
+<Since version="1.8.0" /> A photo the app backed up and you then deleted on the
+server stays deleted: the app uploads it again only after you edit the photo
+itself on the phone, or share it to LibrePhotos. When the app notices that the
+server has a new database, for example because you reinstalled it, it checks all
+its photos against the server again on its own and sends the ones the server does
+not have. After you restored the server from an older backup, tap **Check all
+photos again** on the Backup tab: the app does the same check. Both also send
+photos you deleted on the server.
+
+<Since version="1.8.0" /> Right before each upload the app checks your album
+choices again, and asks the phone whether the photo is in an album you excluded.
+A photo that is, or that is in no selected album any more, leaves the queue
+without being uploaded, also when it was queued before you changed the choice;
+select its album again and it is queued again. If the phone does not say which
+album a photo is in, the photo waits while the others go on: the Backup tab shows
+how many wait, and the app asks again after 15 minutes at the earliest, with its
+next sync, or when you tap **Back up now**. Excluding an album does not
+stop a photo that is already being sent, and while the app may only see the
+photos you selected for it on iOS, it cannot see which albums a photo is in, so
+only exclusions it learned about before count.
+
+<Since version="1.8.0" /> When an excluded album disappears from the phone, for
+example because you deleted it or moved its photos elsewhere, its photos are no
+longer held back: they are backed up if they are in an album you back up. The
+app forgets the album's photos only after a full comparison with access to all
+photos, and only when the phone says the album is gone. If the same album comes
+back, for example a folder on a memory card you put back in, it is excluded again.
+
+<Since version="1.8.0" /> **Wi-Fi only** holds for the whole upload: the app
+checks again right before a photo is sent and stops the upload when the phone
+leaves Wi-Fi (or the charger, with **Charging only**). The Backup tab says
+*Waiting for Wi-Fi*, the photo continues later from the last part the server
+confirmed, and an upload stopped this way does not count as a failed attempt. When the phone is back on
+Wi-Fi while the app is open, the waiting uploads start within a minute, without
+scanning the photo library again; before, they waited for the next time the app
+was opened. Two limits: the app notices the move off Wi-Fi a moment after it
+happens, so the end of a photo can still go over cellular; and on iOS an upload
+that carries on while the app is in the background cannot be stopped until the
+app runs again.
+
+<Since version="1.8.0" /> A photo the server rejected five times (for example
+because your account has no Scan Directory) is no longer sent again on every
+sync. It stays in the queue as failed until you tap **Retry failed** on the Backup tab.
+
+<Since version="1.8.0" /> Only answers of your server count as a failed attempt.
+When the server cannot be reached, or the sign-in page of a hotel or train
+Wi-Fi answers instead of it, the photo waits and is sent when the server is back.
+If the connection drops again and again for the same photo while the server
+answers, each try counts, so the photo ends up in the failed list instead of
+waiting forever. Such a page does not sign you out either: only your server's own
+refusal does, or your sign-in running out while the server stays out of reach.
+**Share** in the viewer says *Could not share this item* instead of handing the
+page to another app.
+
+<Since version="1.8.0" /> The app sends each photo and video in parts of at most
+1 MB, so uploads get through a reverse proxy with the default limit of nginx
+(`client_max_body_size 1m`), which the proxy of the LibrePhotos Docker setup
+keeps. When an upload stops (the app is closed, the phone leaves Wi-Fi, the
+connection drops), the next attempt continues from the last part the server
+confirmed instead of starting again. An upload the server dropped after a day
+starts again from the beginning, and so does a photo that changed on the phone
+in between. On iOS each part is its own background transfer: when iOS suspends
+the app, the part in flight can still finish, and the next part goes out when
+the app runs again. If the proxy refuses even one part as too large (HTTP 413),
+the app stops trying that photo and the Backup tab says so. Raise the proxy's
+limit (`client_max_body_size` in nginx), for example to `2m`, then tap **Retry failed**.
+
+## Sync status and repair {#sync-status-and-repair}
 
 Open **Sync status** (from Settings) to see what the app is doing:
 
@@ -152,7 +431,75 @@ app schedules this automatically, and you can trigger it yourself from the Sync
 status screen. A re-sync never loses server data — it just rebuilds the local
 mirror.
 
-## Memories reminder
+<Since version="1.8.0" /> The automatic re-sync after a count mismatch also
+removes the photos, albums and people the server no longer has, so the mismatch
+is not reported again on every sync. A change you make while a sync runs is
+sent before the rest of that sync, so it doesn't wait for a long first backup.
+When the server refuses a change to an album or a person, the app reads the
+albums or people from the server again right away, so the phone shows what the
+server holds.
+
+<Since version="1.8.0" /> As photos come back after a re-sync, they show any
+favorite, hidden, archived, trash or rating changes still waiting to be sent.
+If the server rejects a change, the app restores the server's value once no
+other queued edit affects that value.
+
+## Albums, events and tags {#albums-events-and-tags}
+
+<Since version="1.8.0" /> The lists of **My Albums**, **Events**, **Things**,
+**Places** and **Tags** each have a sort button in the header. My Albums
+remembers its order; the other lists start from their usual order each time.
+In My Albums a lock marks a locked album, a globe one with a public link, two
+people one you shared, and one person an album someone else shared with you. The lock and the globe come from the server and show
+while the app is online; the two sharing marks come from the phone's copy and
+show offline too.
+
+An album's **⋯** menu also offers **Lock album** and **Unlock album** for your
+own albums: a locked album keeps its photos as they are. While the app is
+online, a locked album offers no **Remove** and cannot be picked in **Add to
+album**. On an album someone
+shared with you, the menu offers only **Leave album**, which takes the album off
+your albums after you confirm; the owner can share it with you
+again. **Remove** and **Set as cover**, in the selection bar and in a photo's
+info, are only there in your own albums.
+
+An event's **⋯** sets its cover from its photos (or back to the automatic cover)
+and deletes the event, after asking; its photos stay. The **⋯** on the Events
+list starts **Regenerate events** on the server; new events show up after the
+next sync. A tag's **⋯** renames it, merges another tag into it, or deletes it
+(its photos stay); long-press a tag in the Tags list for the same menu. In
+Things, Places and Tags, long-press a photo to select photos, as in the
+timeline. All of these need a connection.
+
+## Memories and Rewind {#memories-and-rewind}
+
+<Since version="1.8.0" /> Above the **Photos** timeline, **Memories** shows the
+same memories as the web app: one story card per earlier year with photos from
+around today ("2 years ago"), or, on a day without any, the month in earlier
+years ("August 2019"). **See all** lists them, with **Play all** to play every
+year in a row. Without a connection, or with a server too old to send
+memories, the app shows the photos it has synced from this day in earlier
+years instead, and a tap opens them in the viewer.
+
+A tap on a card plays the memory full screen, like a story. Each photo stays for
+the slideshow interval of your account (5 seconds unless you changed it on the
+web), and the bar on top shows how far along it is. Videos play muted until they
+end; one that cannot play shows as a still. Tap the right side to go on, the
+left side to go back, hold anywhere to pause, and swipe down or tap ✕ to close.
+The memory also pauses while the app is in the background.
+
+<Since version="1.8.0" /> From 20 December to 6 January, when the year has at
+least 10 photos, the account screen has **Your Rewind**: your year in photos as a few slides (how many photos you took,
+the people and places you photographed most, your busiest month). Tap the right
+side to go on and the left side to go back. The last slide shows what the
+cheapest cloud plan for your library would have cost this year and a button
+that opens LibrePhotos on GitHub to give it a star. While the server allows it (the
+**Show Rewind around Christmas** site setting), the app opens a year with at
+least 10 photos by itself once, when you are on the Photos tab with nothing
+open on top of it. Opening it from the app or the web during the season counts
+as seen on both. Rewind needs a connection.
+
+## Memories reminder {#memories-reminder}
 
 The app can remind you about your **memories** — photos from this day in
 previous years. Turn on **Memories reminder** in Settings and pick a time: on
@@ -166,10 +513,16 @@ whenever you open the app, after each sync, and when you change the time or
 the app language. If the app is not opened or synced for two weeks, the
 reminders stop until it is.
 
-## Share target
+## Share target {#share-target}
 
 LibrePhotos Mobile registers as a **share target**. From another app —
 Photos, a browser, a messaging app — use the system **Share** sheet and pick
 LibrePhotos to send images into your library. On Android this works in a
 development build (not in Expo Go, which registers as its own app); on iOS the
 share extension is being finalized.
+
+<Since version="1.8.0" /> Shared photos upload even when backup is off: the
+**Backup** switch only covers the camera roll. They still wait for Wi-Fi or
+the charger when **Wi-Fi only** or **Charging only** is on. Sharing the
+same file again after it was uploaded checks it again: a changed file is
+uploaded, and an unchanged one shows as already on the server.

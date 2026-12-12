@@ -27,6 +27,8 @@ export type Day = z.infer<typeof Day>;
 
 export const FetchDaysResponse = z.object({
   results: Day.array(),
+  snapshot_at: z.string().optional(),
+  snapshot_digest: z.string().optional(),
 });
 export type FetchDaysResponse = z.infer<typeof FetchDaysResponse>;
 
@@ -152,6 +154,16 @@ export type AlbumLikes = z.infer<typeof AlbumLikes>;
 /** POST /albums/user/{id}/photos/add/ and .../remove/: how many photos the request changed. */
 export const AlbumPhotosChanged = z.object({ count: z.number() });
 export type AlbumPhotosChanged = z.infer<typeof AlbumPhotosChanged>;
+
+export const AlbumUserMergeResponse = z.object({
+  merged: z.number(),
+  photos_moved: z.number(),
+  members_moved: z.number(),
+});
+export type AlbumUserMergeResponse = z.infer<typeof AlbumUserMergeResponse>;
+
+export const AlbumUserBulkDeleteResponse = z.object({ deleted: z.number() });
+export type AlbumUserBulkDeleteResponse = z.infer<typeof AlbumUserBulkDeleteResponse>;
 
 export const UserAlbumInfo = z.object({
   id: z.number(),

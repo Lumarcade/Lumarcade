@@ -23,7 +23,13 @@ const mutation: {
   variables: undefined,
 };
 
-vi.mock("../../api_client/urls", () => ({ serverAddress: "", shareAddress: "https://photos.example" }));
+const address = vi.hoisted(() => ({ share: "https://photos.example" }));
+vi.mock("../../api_client/urls", () => ({
+  serverAddress: "",
+  get shareAddress() {
+    return address.share;
+  },
+}));
 vi.mock("../common/MediaThumbnail", () => ({ MediaThumbnail: () => null }));
 vi.mock("../../api_client/photos/hooks", () => ({
   usePhotoShareMutation: () => mutation,
@@ -106,7 +112,21 @@ describe("PhotoSharesSection", () => {
     expect(rowOf(container, "forever").textContent).not.toMatch(/Expire/);
   });
 
-  it("opens the share dialog of that photo to change or renew its expiry", async () => {
+  it("says above the list how far its links reach", async () => {
+    state.shares = [link("one", null), link("two", null)];
+    const notes = (container: HTMLElement) =>
+      [...container.querySelectorAll('[role="alert"]')].map(note => note.textContent);
+    expect(notes(await renderSection())).toEqual([]);
+
+    address.share = "http://localhost:3000";
+    try {
+      expect(notes(await renderSection())).toEqual([i18n.t("sharing.reach.computerlinks")]);
+    } finally {
+      address.share = "https://photos.example";
+    }
+  });
+
+  it("opens the share dialog of that photo with its link, without opening a link again (#3296)", async () => {
     const expired: PhotoShare = { ...link("closed", DateTime.now().minus({ days: 2 }).toISO()) };
     state.shares = [link("closed", expired.expires_at ?? null)];
     mutation.mutateAsync.mockResolvedValue(expired);
@@ -117,7 +137,10 @@ describe("PhotoSharesSection", () => {
     );
     await act(async () => change?.click());
 
-    expect(mutation.mutateAsync).toHaveBeenCalledWith({ photoId: "photo-closed", action: "enable" });
+    expect(mutation.mutateAsync).not.toHaveBeenCalled();
+    expect(document.querySelector('[role="dialog"] input')?.getAttribute("value")).toBe(
+      "https://photos.example/public/p/closed"
+    );
     expect(document.querySelector('input[type="datetime-local"]')).not.toBeNull();
     expect(document.body.textContent).toContain("Visitors are told the link has expired");
   });

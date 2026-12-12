@@ -1,4 +1,4 @@
-"""Every environment variable Lumarcade reads is documented, or listed as internal.
+"""Every environment variable LibrePhotos reads is documented, or listed as internal.
 
 The operator-facing reference is ``apps/docs/docs/installation/environment-variables.md``.
 This guard collects the variables the code reads and checks each one is either
@@ -69,7 +69,8 @@ INTERNAL_ENV_VARS = {
     "GIT_HASH": "Build argument of the images, reported by the server info endpoint (api/views/server_info.py).",
     "APPDATA": "Windows' own: scripts/smoke_installer.py finds the Start menu shortcut there.",
     "USERPROFILE": "Windows' own: scripts/smoke_installer.py checks that no desktop shortcut was made.",
-    "ProgramFiles(x86)": "Windows' own: scripts/build_installer.py looks for Inno Setup there.",
+    "ProgramFiles(x86)": "Windows' own: scripts/build_installer.py looks for Inno Setup there, librephotos/app_window.py for Edge, Chrome or Brave.",
+    "ProgramFiles": "Windows' own: librephotos/app_window.py looks for Edge, Chrome or Brave there.",
     "ISCC": "Where scripts/build_installer.py finds Inno Setup's compiler when it is not installed in the usual place.",
     "WINDOWS_SIGN_ARGS": "The signtool arguments of the Windows build's signing hook (scripts/windows_signing.py), set by the workflow from its secrets.",
     "WINDOWS_SIGNTOOL": "The signtool.exe of the Windows build's signing hook when it is not in the Windows SDK's folder.",
@@ -79,13 +80,11 @@ INTERNAL_ENV_VARS = {
     "APPLE_API_KEY_ID": "The App Store Connect API key's ID for notarization, a secret of standalone-macos.yml.",
     "APPLE_API_ISSUER": "The App Store Connect API key's issuer for notarization, a secret of standalone-macos.yml.",
     "UPDATE_RELEASE_SOURCE": "Points the standalone app's updater at a local release feed in scripts/smoke_installer.py and scripts/smoke_macos.py; plain http only to this machine.",
+    "CI": "Set by GitHub Actions; scripts/smoke_home_network.py opens a port on every address only there.",
     "GITHUB_SHA": "Read by scripts/build_standalone.py in CI to name the build, not by the server.",
     "IMAGE_TAG": "Build argument of the images, reported as the running version (api/views/server_info.py).",
     "LIBREPHOTOS_CONSOLE_LOG": "Set by the Windows standalone launcher to point its console log at a file.",
-    "PRIVATE_DOOR_PORT": "Set by the standalone launcher from --private-port: the port the private album answers on.",
-    "LIBRARY_PORT": "Set by the standalone launcher from --port: the port the private album's back link returns to.",
-    "LIBREPHOTOS_TRAY_LANGUAGE": "Settles the tray menu's language by hand (librephotos/tray_text.py); the Windows display language decides it otherwise.",
-    "LOCALAPPDATA": "Windows only: the standalone launcher's default data folder comes from it.",
+    "LOCALAPPDATA": "Windows only: the standalone launcher's default data folder comes from it; librephotos/app_window.py looks for a per-user Edge, Chrome or Brave there.",
     "NO_COVERAGE": "Test runs only: manage.py skips coverage when it is set.",
     "OCR_MODEL_DIR": "Test and local-export override for an OCR model bundle (service/ocr/ppocr/config.py).",
     "OPENCLIP_MODEL_DIR": "Test and local-export override for an OpenCLIP bundle (service/tags/openclip/openclip.py).",

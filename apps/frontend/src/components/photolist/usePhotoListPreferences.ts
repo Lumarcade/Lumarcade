@@ -1,6 +1,6 @@
 import type { PhotoOrder, User } from "@librephotos/api-client";
 import { useDebouncedCallback } from "@mantine/hooks";
-import { useUpdateUserMutation } from "../../api_client/user/hooks";
+import { useRefreshUserSelfDetails, useUpdateUserMutation } from "../../api_client/user/hooks";
 import { useSetPhotoOrderMutation } from "../../api_client/user/hooks/usePhotoOrder";
 import { useServerDraft } from "../../hooks/useServerDraft";
 import { plainDataEqual } from "../../util/helpers";
@@ -50,6 +50,7 @@ type PreferenceFields = Pick<
 export const usePhotoListPreferences = (userSelfDetails: PreferenceFields | undefined) => {
   // Silent: the debounced grid preference saves would otherwise pop an "Update user" toast.
   const updateUser = useUpdateUserMutation({ silent: true });
+  const refreshUser = useRefreshUserSelfDetails();
   const setPhotoOrder = useSetPhotoOrderMutation();
   const userId = userSelfDetails?.id;
 
@@ -66,15 +67,15 @@ export const usePhotoListPreferences = (userSelfDetails: PreferenceFields | unde
   // Only the changed preferences are sent: echoing the whole profile back sent the avatar URL,
   // which the backend rejects as "not a file" (#2153).
   const draft = useServerDraft(stored, {
-    save: preferences =>
-      new Promise<boolean>(resolve => {
-        if (!userId) return resolve(false);
-        updateUser.mutate(
-          { id: userId, ...changedPreferences(stored, preferences) },
-          { onSuccess: () => resolve(true), onError: () => resolve(false) }
-        );
-      }),
+    save: (preferences, storedNow) =>
+      userId
+        ? updateUser.mutateAsync({ id: userId, ...changedPreferences(storedNow, preferences) }).then(
+            () => true,
+            () => false
+          )
+        : Promise.resolve(false),
     isEqual: plainDataEqual,
+    refreshAfterTimeout: refreshUser,
   });
   // Changes made within one pause are saved together.
   const flush = useDebouncedCallback(() => void draft.commit(), 500);

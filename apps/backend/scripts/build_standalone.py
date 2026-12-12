@@ -1,4 +1,4 @@
-"""Build the standalone Lumarcade binary with Nuitka.
+"""Build the standalone LibrePhotos binary with Nuitka.
 
     python scripts/build_standalone.py [--skip-frontend] [--zip] [--output-dir DIR]
 
@@ -73,13 +73,15 @@ INCLUDE_PACKAGES = [
     "geographiclib",
     # Picks its backend (pystray._win32) by name at import.
     "pystray",
-    # The WebGPU execution provider plugin (service/onnx_session.py imports it
-    # by name on the first session): without it every model runs on the CPU,
-    # on a desktop that has a GPU. Its two DLLs are package data, below.
-    "onnxruntime_ep_webgpu",
+]
+
+DISTRIBUTION_METADATA = [
+    "django-allauth",
+    "djangorestframework_simplejwt",
 ]
 
 THING_NAMES = BACKEND / "api" / "search" / "thing_names.json"
+APP_TEXTS = BACKEND / "app_texts"
 
 # Non-Python files those packages read: templates, locale, static files, data.
 INCLUDE_PACKAGE_DATA = [
@@ -89,9 +91,6 @@ INCLUDE_PACKAGE_DATA = [
     "constance",
     "tzdata",
     "certifi",
-    # dxcompiler.dll and onnxruntime_providers_webgpu.dll, loaded by name from
-    # the plugin's own directory.
-    "onnxruntime_ep_webgpu",
 ]
 
 # Never useful in the binary, and some of them drag in whole test frameworks.
@@ -138,6 +137,9 @@ MACOS_BYTECODE_MODULES = [
     "AppKit",
     "Foundation",
     "CoreFoundation",
+    "LocalAuthentication",
+    "Security",
+    "WebKit",
     "objc",
     "PyObjCTools",
 ]
@@ -227,19 +229,6 @@ def lazy_module_targets():
     return sorted(targets)
 
 
-def _webgpu_plugin_dir():
-    """The installed WebGPU plugin's directory; a relative glob when absent.
-
-    The plugin is an optional requirement: requirements.txt pins it, but a
-    build without it must not fail, and the sidecars then stay on the CPU.
-    """
-    try:
-        import onnxruntime_ep_webgpu
-    except ImportError:
-        return BACKEND / "no-webgpu-plugin"
-    return Path(onnxruntime_ep_webgpu.__file__).parent
-
-
 def nuitka_command(output_dir, jobs, version, cache=True):
     command = [
         sys.executable,
@@ -259,11 +248,14 @@ def nuitka_command(output_dir, jobs, version, cache=True):
         command.append(f"--jobs={jobs}")
     if not cache:
         command.append("--disable-cache=all")
-    icon = FRONTEND / "public" / "favicon.ico"
+    icon = BACKEND / "installer" / "librephotos.ico"
     if sys.platform == "win32" and icon.exists():
         command.append(f"--windows-icon-from-ico={icon}")
     command += [f"--include-package={name}" for name in INCLUDE_PACKAGES]
     command += [f"--include-package-data={name}" for name in INCLUDE_PACKAGE_DATA]
+    command += [
+        f"--include-distribution-metadata={name}" for name in DISTRIBUTION_METADATA
+    ]
     command += [f"--nofollow-import-to={name}" for name in NOFOLLOW]
     bytecode = BYTECODE_MODULES + (
         MACOS_BYTECODE_MODULES if sys.platform == "darwin" else []
@@ -281,12 +273,7 @@ def nuitka_command(output_dir, jobs, version, cache=True):
         f"--include-data-files={BACKEND / 'service' / 'tags' / 'tags.txt'}=tags.txt"
     )
     command.append(f"--include-data-files={THING_NAMES}=api/search/thing_names.json")
-    # The WebGPU plugin's two DLLs are loaded by name from its own directory,
-    # which importlib points at inside the distribution; Nuitka copies only the
-    # package's Python files without this.
-    command.append(
-        f"--include-data-files={_webgpu_plugin_dir()}/*.dll=onnxruntime_ep_webgpu/"
-    )
+    command.append(f"--include-data-dir={APP_TEXTS}={APP_TEXTS.name}")
     command.append(str(ENTRY))
     return command
 
@@ -295,10 +282,10 @@ def platform_options(version):
     if sys.platform == "darwin":
         return []
     return [
-        "--company-name=Lumarcade",
-        "--product-name=Lumarcade",
+        "--company-name=LibrePhotos",
+        "--product-name=LibrePhotos",
         f"--product-version={version}",
-        "--file-description=Lumarcade standalone server",
+        "--file-description=LibrePhotos",
         "--windows-console-mode=attach",
     ]
 
@@ -385,15 +372,13 @@ WINDOWS_DOCS_URL = "https://docs.librephotos.com/docs/installation/windows-stand
 # For people who open the zip and look for what to do (#2320). It follows
 # apps/docs/docs/installation/windows-standalone.md.
 START_HERE_TEXT = f"""\
-Lumarcade for Windows
-
-This build is Lumarcade, a modified version of LibrePhotos (MIT, Copyright
-(c) 2017 Hooram Nam). It is not an official LibrePhotos release.
+LibrePhotos for Windows
 
 Starting
-  Double-click librephotos.exe. No window opens: Lumarcade runs in the
-  background with an icon in the notification area (bottom right, maybe
-  behind the ^ arrow) and opens http://localhost:8000/ in your browser.
+  Double-click librephotos.exe. LibrePhotos runs in the background with an
+  icon in the notification area (bottom right, maybe behind the ^ arrow)
+  and opens in a window of its own (an app window of Microsoft Edge, Chrome
+  or Brave; a tab of your browser if none of them is installed).
   On the first start, create the admin account on the setup screen, then
   set the scan directory of your user to the folder with your photos and
   start a scan. The machine learning models are downloaded on the first
@@ -401,13 +386,14 @@ Starting
 
 Where your library is
   Your photos stay where they are. The database, thumbnails, models and
-  logs are in %LOCALAPPDATA%\\Lumarcade (tray menu: Open data folder;
+  logs are in %LOCALAPPDATA%\\LibrePhotos (tray menu: More, Open data folder;
   --data-dir chooses another place), not in this program folder.
 
 Updating, backing up, uninstalling
-  Lumarcade updates itself: when a new release is out, right-click its
-  tray icon and choose Download Lumarcade <version>, then Restart to update.
-  By hand, and for the steps below, quit it first (tray: Quit Lumarcade).
+  LibrePhotos updates itself: when a new release is out, right-click its
+  tray icon and choose Download LibrePhotos <version>, then Restart to update.
+  By hand, and for the steps below, quit it first: choose Quit LibrePhotos in
+  the account menu (top right) or in the tray menu.
   Updating:     {WINDOWS_DOCS_URL}#updating
   Backing up:   {WINDOWS_DOCS_URL}#backing-up
   Uninstalling: {WINDOWS_DOCS_URL}#uninstalling
