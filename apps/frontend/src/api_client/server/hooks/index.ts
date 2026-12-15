@@ -1,5 +1,6 @@
 export * from "./useBackendStatus";
 export * from "./useDesktopApp";
+export * from "./useDiagnostics";
 export * from "./useFetchServerStatsQuery";
 export * from "./useFetchServerLogsViewQuery";
 export * from "./useFetchStorageStatsQuery";

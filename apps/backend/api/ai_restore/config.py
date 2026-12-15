@@ -29,7 +29,8 @@ DEFAULT_WORKFLOW_TEMPLATE: dict[str, Any] = {
         "inputs": {
             "video": "{{INPUT_MEDIA}}",
             "force_rate": "{{FPS}}",
-            "force_size": "Disabled",
+            "custom_width": 0,
+            "custom_height": 0,
             "frame_load_cap": "{{FRAMES}}",
             "skip_first_frames": 0,
             "select_every_nth": 1,
@@ -139,6 +140,7 @@ DEFAULT_WORKFLOW_TEMPLATE: dict[str, Any] = {
             "loop_count": 0,
             "filename_prefix": "lumarcade_restored",
             "format": "video/h264-mp4",
+            "pingpong": False,
             "save_output": True,
         },
         "_meta": {"title": "Save Restored Video"},
@@ -192,6 +194,17 @@ def load_config() -> dict[str, Any]:
 def _save_config(cfg: dict[str, Any]) -> None:
     path = _config_path()
     path.parent.mkdir(parents=True, exist_ok=True)
+    if path.exists():
+        previous = path.read_bytes()
+        original = json.loads(previous.decode("utf-8"))
+        if not isinstance(original, dict) or original.get("_schema", 1) != 1:
+            raise ValueError("配置版本不受支持，已保留原文件")
+        backup = path.with_suffix(".json.bak")
+        staging = backup.with_suffix(".bak.tmp")
+        staging.write_bytes(previous)
+        os.replace(staging, backup)
+        cfg = {**original, **cfg}
+    cfg = {**cfg, "_schema": 1}
     tmp = path.with_suffix(".tmp")
     tmp.write_text(json.dumps(cfg, ensure_ascii=False, indent=2), encoding="utf-8")
     os.replace(tmp, path)

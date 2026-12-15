@@ -488,15 +488,24 @@ def write_checksums(paths, target):
     return target
 
 
-def archive(dist, output_dir, version):
+def archive(dist, output_dir, version, *, compact=False):
     """Zip the distribution once and copy it under the alias; write SHA256SUMS
     for both next to them. Returns the zips, the versioned one first."""
     first, *aliases = archive_names(version, platform_suffix())
-    path = Path(
-        shutil.make_archive(
-            str(output_dir / first), "zip", root_dir=output_dir, base_dir=dist.name
+    if compact:
+        from zipfile import ZIP_DEFLATED, ZipFile
+
+        path = output_dir / f"{first}.zip"
+        with ZipFile(path, "w", ZIP_DEFLATED, compresslevel=9) as bundle:
+            for item in sorted(dist.rglob("*")):
+                if item.is_file():
+                    bundle.write(item, item.relative_to(output_dir))
+    else:
+        path = Path(
+            shutil.make_archive(
+                str(output_dir / first), "zip", root_dir=output_dir, base_dir=dist.name
+            )
         )
-    )
     paths = [path]
     for alias in aliases:
         paths.append(Path(shutil.copyfile(path, output_dir / f"{alias}.zip")))
@@ -518,7 +527,7 @@ def main():
         "--output-dir", type=Path, default=BACKEND / "build" / "standalone"
     )
     parser.add_argument(
-        "--jobs", type=int, help="parallel C compilations (default: all cores)"
+        "--jobs", type=int, help="parallel C compilations (Windows: automatic CPU and memory budget)"
     )
     parser.add_argument(
         "--version", default="0.0.0", help="numeric X.Y.Z stamped into the executable"
@@ -528,25 +537,58 @@ def main():
         action="store_true",
         help="build without Nuitka's caches; CI uses it, see standalone-windows.yml",
     )
+    parser.add_argument("--slim", action="store_true", help="Windows: compact verified runtime assets")
+    parser.add_argument("--no-native-cache", action="store_true", help="always invoke Nuitka")
+    parser.add_argument("--prune-cache-days", type=int, help="remove inactive cache profiles older than N days")
     args = parser.parse_args()
+    if args.jobs is not None and args.jobs < 1:
+        parser.error("jobs must be positive")
+    if args.prune_cache_days is not None and args.prune_cache_days < 1:
+        parser.error("cache retention must be at least one day")
+    if args.slim and sys.platform != "win32":
+        parser.error("--slim requires Windows")
+    import windows_build as win
 
-    if not args.skip_frontend:
-        build_frontend()
-    frontend_build = stage_frontend()
-    static = collect_static()
     output_dir = args.output_dir.resolve()
     output_dir.mkdir(parents=True, exist_ok=True)
-    dist = compile_binary(output_dir, args.jobs, args.version, cache=not args.no_cache)
-    stage_runtime_files(dist, frontend_build, static, args.version)
-    if sys.platform == "darwin":
-        package_macos(dist, output_dir, args.version)
-        return
-    from windows_signing import sign_folder
+    started = time.perf_counter()
+    stats = {"version": args.version, "seconds": {}, "slim": args.slim, "completed": False}
+    try:
+        with win.stage(stats,"frontend"):
+            if not args.skip_frontend:
+                build_frontend()
+            frontend_build = stage_frontend()
+        with win.stage(stats,"static"):
+            static = collect_static()
+        with win.stage(stats,"native"):
+            if sys.platform == "win32":
+                dist = win.compile_cached(BACKEND, output_dir, args, stats, compile_binary)
+            else:
+                dist = compile_binary(output_dir, args.jobs, args.version, cache=not args.no_cache)
+        with win.stage(stats,"runtime"):
+            stage_runtime_files(dist, frontend_build, static, args.version)
+        if args.slim:
+            with win.stage(stats,"trim"):
+                stats["removed_bytes"] = win.slim(dist)
+                info = json.loads((dist/"build_info.json").read_text(encoding="utf-8"))
+                info["files"] = release_files(dist)
+                (dist/"build_info.json").write_text(json.dumps(info),encoding="utf-8")
+        if sys.platform == "darwin":
+            package_macos(dist, output_dir, args.version)
+        else:
+            from windows_signing import sign_folder
+            with win.stage(stats,"sign"):
+                sign_folder(dist)
+            if args.zip:
+                with win.stage(stats,"zip"):
+                    paths = archive(dist, output_dir, args.version, compact=args.slim)
+                    stats["zip_bytes"] = paths[0].stat().st_size
+        stats["completed"] = True
+        print(f"built: {dist}")
+    finally:
+        stats["total_seconds"] = round(time.perf_counter()-started,3)
+        (output_dir/"build-timings.json").write_text(json.dumps(stats,indent=2),encoding="utf-8")
 
-    sign_folder(dist)
-    print(f"built: {dist}")
-    if args.zip:
-        archive(dist, output_dir, args.version)
 
 
 def package_macos(dist, output_dir, version):

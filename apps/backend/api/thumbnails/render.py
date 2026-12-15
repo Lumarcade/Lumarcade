@@ -622,6 +622,16 @@ def does_static_thumbnail_exist(output_path: str, hash: str) -> bool:
     return _whole_webp(_media_path(output_path, hash, ".webp"))
 
 
+def is_static_thumbnail_readable(output_path: str, hash: str) -> bool:
+    """Whether the WebP thumbnail on disk decodes cleanly with Pillow."""
+    try:
+        with Image.open(_media_path(output_path, hash, ".webp")) as image:
+            image.load()
+        return True
+    except (OSError, ValueError):
+        return False
+
+
 def _whole_webp(path: str) -> bool:
     """Whether ``path`` is as long as its RIFF header says, from 12 bytes."""
     try:

@@ -225,7 +225,9 @@ class MigrateWithDuplicatesTest(TransactionTestCase):
 
     def test_the_constraint_goes_on_after_the_duplicates_merge(self) -> None:
         self.addCleanup(self._migrate_to_latest)
-        old_apps = self.migrate(BEFORE).loader.project_state(BEFORE).apps
+        old_apps = self.migrate(BEFORE).loader.project_state(
+            [BEFORE, ("api", "0264_ai_restore_job_type")]
+        ).apps
         OldUser = old_apps.get_model("api", "User")
         OldPerson = old_apps.get_model("api", "Person")
         OldFace = old_apps.get_model("api", "Face")

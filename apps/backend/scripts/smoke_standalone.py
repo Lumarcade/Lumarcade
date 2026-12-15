@@ -79,7 +79,7 @@ THUMBNAIL_TIMEOUT_SECONDS = 300.0
 EXIT_TIMEOUT_SECONDS = 30.0
 QUIT_TIMEOUT_SECONDS = 90.0
 START_PAGE_TIMEOUT_SECONDS = 90.0
-GERMAN_START = "LibrePhotos startet"
+GERMAN_START = "Lumarcade startet"
 POLL_SECONDS = 2.0
 REQUEST_TIMEOUT_SECONDS = 30.0
 LOG_TAIL_LINES = 200
@@ -253,6 +253,7 @@ class App:
     def __init__(
         self, launcher: Sequence[str], layout: Layout, environment: Mapping[str, str]
     ) -> None:
+        self.private_port = 0
         self.launcher = list(launcher)
         self.layout = layout
         self.environment = dict(environment)
@@ -273,7 +274,7 @@ class App:
         # The output goes to a file, as a double-click's goes to console.log.
         self._log = open(self.layout.run_log, "w", encoding="utf-8")  # noqa: SIM115
         self.process = subprocess.Popen(
-            self.command("run", "--no-browser", "--no-tray", "--port", str(port)),
+            self.command("run", "--no-browser", "--no-tray", "--private-port", str(self.private_port), "--port", str(port)),
             stdout=self._log,
             stderr=subprocess.STDOUT,
             stdin=subprocess.DEVNULL,
@@ -523,7 +524,7 @@ def check_process_names(
     try:
         wait_until(
             ready,
-            SERVICE_TIMEOUT_SECONDS,
+            timeout,
             "the sidecar processes under their own names",
             still_running,
         )
@@ -796,26 +797,116 @@ def clean_up(app: App) -> None:
     app.close_log()
 
 
+def check_slim_runtime(app: App, api: Api, program: Path) -> None:
+    # One opaque synthetic input, CPU only. No model downloads or user media.
+    graph = app.layout.work / "identity.onnx"
+    graph.write_bytes(bytes.fromhex(
+        "08083a3a0a100a017812017922084964656e746974791204746573745a0f0a017812"
+        "0a0a08080112040a020801620f0a0179120a0a08080112040a0208014202100d"
+    ))
+    probe = (
+        "import numpy as np; import onnxruntime as ort; "
+        f"session=ort.InferenceSession({str(graph)!r},providers=['CPUExecutionProvider']); "
+        "print('identity=',session.run(None,{'x':np.array([2.0],dtype=np.float32)})[0].item())"
+    )
+    if "identity= 2.0" not in app.manage("shell", "-c", probe):
+        raise SmokeError("ONNX CPU inference failed")
+    step("ONNX CPU inference OK")
+    frontend = program / "frontend_build"
+    asset = next((frontend / "assets").glob("*.js"))
+    relative = asset.relative_to(frontend).as_posix()
+    for path, file in [
+        ("/"+relative,asset),
+        ("/static/"+relative,asset),
+        ("/static/admin/css/base.css",frontend/"admin/css/base.css"),
+    ]:
+        response = api.request("GET",path)
+        if response.status_code != 200 or response.content != file.read_bytes():
+            raise SmokeError(f"static resource mismatch: {path}")
+    step("frontend, static aliases and Django admin CSS OK")
+    private = Api(f"http://127.0.0.1:{app.private_port}")
+    private.session.headers["Authorization"] = api.session.headers["Authorization"]
+    secret = secrets.token_urlsafe(24)
+    api.json("POST", "/api/vault/passphrase/", json={"passphrase":secret})
+    response = private.request("GET", "/api/days/")
+    if response.status_code != 403 or response.json()["errors"][0]["code"] != "vault_locked":
+        raise SmokeError("private site did not require unlock")
+    private.json("POST", "/api/vault/unlock/", json={"passphrase":secret})
+    if not private.answers("/api/days/"):
+        raise SmokeError("private unlock did not grant access")
+    if not api.answers("/api/days/"):
+        raise SmokeError("ordinary library unavailable after private unlock")
+    anonymous = Api(api.base_url)
+    for path in ("/api/diagnostics/","/api/diagnostics/?export=1"):
+        if anonymous.request("GET",path).status_code not in (401,403):
+            raise SmokeError("anonymous diagnostic access")
+    step("private port lock/unlock and diagnostics access OK")
+
+
 def run_checks(
-    app: App, program: Path | None, tag: str | None, explorer: bool = False
+    app: App,
+    program: Path | None,
+    tag: str | None,
+    explorer: bool = False,
+    headless: bool = False,
+    slim: bool = False,
 ) -> None:
-    web_port, *sidecar_ports = free_ports(1 + len(SERVICES))
+    web_port, *sidecar_ports = free_ports(1 + len(SERVICES) + int(slim))
+    if slim:
+        app.private_port = sidecar_ports.pop()
     ports = dict(zip(SERVICES, sidecar_ports, strict=True))
     api = Api(f"http://127.0.0.1:{web_port}")
     app.environment = app_environment(app.environment, ports)
     step(f"starting {' '.join(app.command('run'))} on port {web_port}")
+    import json
+    import statistics
+    import time
+    from concurrent.futures import ThreadPoolExecutor
+
+    started = time.monotonic()
     app.start(web_port)
     wait_ready(app, api)
+    startup = time.monotonic() - started
     check_migrations(app)
     user_id = log_in(app, api)
     check_tag(api, tag)
+    for endpoint in ("/api/sitesettings", "/api/diagnostics/", "/api/diagnostics/?export=1"):
+        if not isinstance(api.json("GET", endpoint), dict):
+            raise SmokeError("invalid response " + endpoint)
+        step("OK " + endpoint)
     services = check_services(app, api, ports)
     check_perceptual_hash(app)
     if program is not None:
         check_process_names(program, services, app.running)
+    if slim:
+        if program is None:
+            raise SmokeError("--verify-slim needs a compiled program")
+        check_slim_runtime(app, api, program)
+    scan_start = time.monotonic()
     scan_samples(app, api, user_id)
+    if slim:
+        grid = app.layout.data / "protected_media" / "square_thumbnails_250"
+        if len(list(grid.glob("*.webp"))) < len(SAMPLE_NAMES):
+            raise SmokeError("missing grid thumbnails")
+        step("250px grid thumbnails OK")
+    metrics = {"startup_s": startup, "scan_s": time.monotonic()-scan_start}
+    def measure(endpoint):
+        t = time.perf_counter()
+        response = api.request("GET",endpoint)
+        if response.status_code != 200:
+            raise SmokeError(f"{endpoint} status {response.status_code}")
+        return (time.perf_counter()-t)*1000
+    for endpoint in ("/api/photos/recentlyadded/", "/api/sitesettings", "/api/diagnostics/"):
+        samples = sorted(measure(endpoint) for _ in range(20))
+        metrics[endpoint] = {"median_ms":statistics.median(samples),"p95_ms":samples[18]}
+    with ThreadPoolExecutor(4) as pool:
+        samples=sorted(pool.map(measure,["/api/photos/recentlyadded/"]*20))
+    metrics["concurrent_p95_ms"]=samples[18]
+    (app.layout.work/"perf.json").write_text(json.dumps(metrics,indent=2))
     if explorer:
         check_explorer_selects(app, api)
+    elif headless:
+        step("SKIP Explorer shell integration (headless)")
     else:
         check_show_in_folder(api)
     check_shutdown(app, program)
@@ -830,6 +921,7 @@ def parse_args(argv: Sequence[str]) -> argparse.Namespace:
         type=Path,
         help="the build's folder (with librephotos.exe) or its zip",
     )
+    parser.add_argument("--verify-slim", action="store_true", help="test static aliases, private port and ONNX")
     parser.add_argument("--tag", help="the release /api/imagetag must report")
     parser.add_argument(
         "--work-dir",
@@ -845,6 +937,11 @@ def parse_args(argv: Sequence[str]) -> argparse.Namespace:
         "--explorer",
         action="store_true",
         help="check what File Explorer selects (Windows, on your own desktop)",
+    )
+    parser.add_argument(
+        "--headless",
+        action="store_true",
+        help="skip Explorer shell integration checks that require a desktop session",
     )
     args = parser.parse_args(argv)
     if (args.program is None) == (not args.from_source):
@@ -866,7 +963,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         launcher = [str(program / EXECUTABLE)]
     app = App(launcher, layout, dict(os.environ))
     try:
-        run_checks(app, program, args.tag, explorer=args.explorer)
+        options = {"explorer": args.explorer}
+        if args.headless:
+            options["headless"] = True
+        if args.verify_slim:
+            options["slim"] = True
+        run_checks(app, program, args.tag, **options)
     except (
         SmokeError,
         OSError,

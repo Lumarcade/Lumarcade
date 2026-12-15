@@ -265,7 +265,7 @@ def backup_sqlite(
 
 
 def backup_database(
-    connection: BaseDatabaseWrapper, *, only_if_pending: bool, keep: int
+    connection: BaseDatabaseWrapper, *, only_if_pending: bool, keep: int, directory: Path | None = None
 ) -> str:
     """Back up the database of ``connection`` when that is needed; returns what happened.
 
@@ -299,8 +299,9 @@ def backup_database(
         pending_migrations=pending,
     )
     applying = f" before applying {len(pending)} pending migrations" if pending else ""
-    kept = restore_point(backup_dir(source), info) if only_if_pending else None
-    target = kept or backup_sqlite(source, backup_dir(source), info, keep)
+    directory = directory or backup_dir(source)
+    kept = restore_point(directory, info) if only_if_pending else None
+    target = kept or backup_sqlite(source, directory, info, keep)
     done = (
         "Resuming the update with the backup made before it,"
         if kept

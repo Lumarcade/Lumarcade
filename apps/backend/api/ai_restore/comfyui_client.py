@@ -30,8 +30,8 @@ def check_connection(url: str) -> dict[str, Any]:
         resp = requests.get(f"{base}/system_stats", timeout=DEFAULT_CONNECT_TIMEOUT)
         resp.raise_for_status()
         payload = resp.json()
-    except Exception as exc:
-        return {"reachable": False, "error": str(exc), "devices": []}
+    except Exception:
+        return {"reachable": False, "error": "无法连接 ComfyUI，请确认已安装并启动服务，检查地址和端口", "devices": []}
 
     system = payload.get("system") if isinstance(payload, dict) else {}
     raw_devices = payload.get("devices") if isinstance(payload, dict) else []
@@ -53,6 +53,27 @@ def check_connection(url: str) -> dict[str, Any]:
         "comfyui_version": str((system or {}).get("comfyui_version") or ""),
         "devices": devices,
     }
+
+
+def check_workflow(url: str, template: dict[str, Any]) -> None:
+    try:
+        response = requests.get(url.rstrip("/") + "/object_info", timeout=DEFAULT_CONNECT_TIMEOUT)
+        response.raise_for_status()
+        nodes = response.json()
+    except (requests.RequestException, ValueError) as exc:
+        raise ValueError("无法读取 ComfyUI 节点，请检查服务是否已启动") from exc
+    for node in template.values():
+        kind = node["class_type"]
+        if kind not in nodes:
+            raise ValueError(f"ComfyUI 缺少节点 {kind}")
+        supplied = node.get("inputs", {})
+        for key, spec in nodes[kind]["input"].get("required", {}).items():
+            if key not in supplied and kind in {"VHS_LoadVideo", "VHS_VideoCombine"}:
+                if key in {"custom_width", "custom_height", "pingpong", "force_size"}:
+                    raise ValueError(f"{kind} 缺少参数 {key}，请检查 VHS 版本")
+            if key.endswith("_name") and isinstance(spec[0], list) and isinstance(supplied.get(key), str):
+                if supplied[key] not in spec[0]:
+                    raise ValueError(f"{kind} 未找到所选模型 {key}")
 
 
 def upload_file(

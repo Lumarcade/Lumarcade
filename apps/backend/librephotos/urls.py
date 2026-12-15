@@ -62,6 +62,7 @@ from api.views import (
     date_rules,
     days,
     db_backup,
+    diagnostics,
     desktop_app,
     disk_usage,
     duplicates,
@@ -433,6 +434,7 @@ router.register(r"api/services", services.ServiceViewSet, basename="service")
 urlpatterns = [
     path("api/photos/roam/", roam.PhotoRoamView.as_view(), name="photo_roam"),
     path("api/access/", access.AccessView.as_view(), name="access"),
+    path("api/diagnostics/", diagnostics.Diagnostics.as_view()),
     path("api/db-backup/", db_backup.DatabaseBackupView.as_view(), name="db_backup"),
     path("api/library/out-of-library/", photos.SetPhotosOutOfLibrary.as_view()),
     path("api/library/out-of-library/list/", photos.OutOfLibraryListView.as_view()),

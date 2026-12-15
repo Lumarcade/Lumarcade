@@ -18,6 +18,7 @@ import { AdminUserTable } from "./AdminUserTable";
 import { AIRestoreCard } from "./AIRestoreCard";
 import { CheckFileContentsTool } from "./CheckFileContentsTool";
 import { DeduplicateFacesTool } from "./DeduplicateFacesTool";
+import { DiagnosticsCard } from "./DiagnosticsCard";
 import { EmailSettings } from "./EmailSettings";
 import { FeaturesCard } from "./FeaturesCard";
 import { FinishUpgradeCard } from "./FinishUpgradeCard";
@@ -216,6 +217,7 @@ export function AdminPage() {
             <AdminTools />
           </SettingsSection>
           <SettingsSection id={ADMIN_SECTIONS.logs}>
+            <DiagnosticsCard />
             <ServerLogsCard />
           </SettingsSection>
           <SettingsSection id={ADMIN_SECTIONS.services}>

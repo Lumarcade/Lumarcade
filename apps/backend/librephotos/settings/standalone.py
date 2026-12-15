@@ -15,6 +15,10 @@ from .production_noproxy import *  # noqa
 _ROOT = os.path.dirname(BASE_DIR)  # noqa
 STATIC_ROOT = os.path.join(_ROOT, "static")
 STATICFILES_DIRS = [os.path.join(_ROOT, "frontend_build")]
+if os.path.isfile(os.path.join(_ROOT, "shared_static.flag")):
+    # The slim build serves both URL prefixes from a single verified tree.
+    STATIC_ROOT = os.path.join(_ROOT, "frontend_build")
+    STATICFILES_DIRS = []
 
 # The browser talks to 127.0.0.1 and nothing rewrites Host on the way.
 CSRF_TRUSTED_ORIGINS = env_list(

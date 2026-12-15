@@ -747,3 +747,11 @@ Whenever both `userName` and `userPass` are set, the entrypoint runs `createadmi
 - `adminEmail` is only applied when the account is first created; on later starts `createadmin` ignores it (and says so in the log when it differs), so the address you set in the UI stays. Releases up to 1.3.0 had the single-container image write `adminEmail` to the account on every start, clearing the address when `adminEmail` was blank.
 
 To stop the password from being reset, clear `userPass` (or `userName`): the entrypoint then skips `createadmin`. Releases up to 1.3.0 still ran it with only `userName` set, and it aborted on each start with "Admin password cannot be empty".
+
+## Windows 独立版构建缓存
+
+构建脚本使用 `NUITKA_CACHE_DIR` 指定缓存根目录。脚本在该目录下按 Python、Nuitka 和依赖版本隔离缓存。未指定时使用输出目录内的 cache 目录。仅使用可信的本地缓存目录，避免与其他用户共享可写的二进制缓存。
+
+编译器参数 `CL`、链接参数 `LINK`、工具链版本 `VCToolsVersion` 及模块搜索路径 `PYTHONPATH` 参与原生构建缓存校验。升级编译器或更换未登记的本地依赖后，首次构建使用 `--no-native-cache` 可强制重新编译。使用 `--no-cache` 会同时禁用 Nuitka 缓存。
+
+`--jobs` 可手动指定并行编译数。`--prune-cache-days 30` 清理超过 30 天未使用的非活动环境缓存。`--slim` 合并重复资源并裁剪可选文件，省略此选项会保留完整包。

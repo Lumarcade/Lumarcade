@@ -149,6 +149,7 @@ class AIRestoreAPITests(TestCase):
                 return dest_path
 
             with (
+                patch("api.ai_restore.comfyui_client.check_workflow") as preflight,
                 patch(
                     "api.ai_restore.comfyui_client.upload_file",
                     side_effect=["lumarcade_restore/in.png", "lumarcade_restore/mask.png"],
@@ -182,6 +183,7 @@ class AIRestoreAPITests(TestCase):
                     job.job_id,
                 )
 
+            preflight.assert_called_once()
             job.refresh_from_db()
             self.assertTrue(job.finished)
             self.assertFalse(job.failed)

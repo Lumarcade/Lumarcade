@@ -2654,6 +2654,16 @@ export async function fetchServerLogFile(client: ApiClient): Promise<Blob> {
   return client.getBlob("/serverlogs");
 }
 
+/** Admin: local runtime diagnostics boolean flags. */
+export async function fetchDiagnostics(client: ApiClient): Promise<Record<string, boolean>> {
+  return client.get<Record<string, boolean>>("/diagnostics/");
+}
+
+/** Admin: export the redacted runtime diagnostics JSON file. */
+export async function exportDiagnostics(client: ApiClient): Promise<Blob> {
+  return client.getBlob("/diagnostics/?export=1");
+}
+
 /* ---- health ------------------------------------------------------------- */
 
 const READY: S.BackendReadiness = { state: "ready" };

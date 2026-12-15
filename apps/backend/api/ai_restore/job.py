@@ -36,6 +36,8 @@ def run_ai_restore_job(
         if not cfg.get("enabled"):
             raise RuntimeError("AI Restore is disabled in admin settings.")
         comfy_url = config.validate_comfyui_url(str(cfg["comfyui_url"]))
+        template = config.get_effective_workflow(cfg)
+        comfyui_client.check_workflow(comfy_url, template)
         timeout_seconds = int(cfg.get("timeout_seconds") or 600)
 
         photo = Photo.objects.select_related("main_file").get(
@@ -91,7 +93,6 @@ def run_ai_restore_job(
         job.update_progress(current=3, target=5, step="Submitting workflow")
         job.stop_if_cancelled()
 
-        template = config.get_effective_workflow(cfg)
         rendered = processor.render_workflow(
             template,
             {
