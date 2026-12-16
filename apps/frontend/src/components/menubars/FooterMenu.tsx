@@ -47,7 +47,7 @@ export function FooterMenu(): React.JSX.Element {
         videoTapTimerRef.current = null;
       }
       lastVideoTapRef.current = 0;
-      void navigate({ to: "/reels" });
+      void navigate({ to: "/photos" });
       return;
     }
     lastVideoTapRef.current = now;

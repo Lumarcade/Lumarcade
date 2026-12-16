@@ -175,7 +175,7 @@ describe("FooterMenu upload imports (#2739)", () => {
 });
 
 describe("FooterMenu Videos double-tap shortcut", () => {
-  it("navigates to /videos on single tap and /reels on double tap", async () => {
+  it("navigates to /videos on single tap and /photos on double tap", async () => {
     vi.useFakeTimers();
     try {
       await renderMenu();
@@ -202,7 +202,7 @@ describe("FooterMenu Videos double-tap shortcut", () => {
         videosTab?.click();
       });
       expect(stubs.navigate).toHaveBeenCalledTimes(1);
-      expect(stubs.navigate).toHaveBeenLastCalledWith({ to: "/reels" });
+      expect(stubs.navigate).toHaveBeenLastCalledWith({ to: "/photos" });
     } finally {
       vi.useRealTimers();
     }
