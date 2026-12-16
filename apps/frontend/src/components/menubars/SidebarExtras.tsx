@@ -1,13 +1,14 @@
 import type { UserAlbumInfo } from "@librephotos/api-client";
 import { Menu, Text, UnstyledButton } from "@mantine/core";
-import { IconAdjustmentsHorizontal, IconCheck, IconLibraryPhoto } from "@tabler/icons-react";
+import { IconAdjustmentsHorizontal, IconCheck, IconLibraryPhoto, IconLogout } from "@tabler/icons-react";
 import { useNavigate } from "@tanstack/react-router";
 import React, { useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { z } from "zod";
 import { useFetchSharedAlbumsWithMeQuery, useFetchUserAlbumsQuery } from "../../api_client/albums/hooks";
 import { useFacesReviewCountQuery } from "../../api_client/faces/hooks";
-import { isExternalLink, isPrivateDoor, privateAlbumUrl } from "../../util/privateDoor";
+import { useLockVaultMutation } from "../../api_client/vault/hooks";
+import { isExternalLink, isPrivateDoor, libraryUrl, privateAlbumUrl } from "../../util/privateDoor";
 import { STORAGE_KEYS, useStoredState } from "../../util/storage";
 import { MediaThumbnail } from "../common/MediaThumbnail";
 import { TabCount } from "../common/TabCount";
@@ -146,7 +147,21 @@ export function SidebarExtras({
     }
     void navigate({ to: link });
   };
-  const privateUrl = isPrivateDoor() ? null : privateAlbumUrl();
+  const door = isPrivateDoor();
+  const privateUrl = door ? null : privateAlbumUrl();
+  const library = door ? libraryUrl() : null;
+  const lockVault = useLockVaultMutation();
+  const exitPrivateSpace = () => {
+    lockVault.mutate(undefined, {
+      onSettled: () => {
+        if (library !== null) {
+          window.location.assign(library);
+        } else {
+          void navigate({ to: "/" });
+        }
+      },
+    });
+  };
   // Asked only while Faces is pinned: the default sidebar shows no count
   const { data: facesToReview } = useFacesReviewCountQuery({
     method: FACES_SEARCH_DEFAULTS.method,
@@ -177,6 +192,15 @@ export function SidebarExtras({
           />
         );
       })}
+      {door && (
+        <NavRow
+          link={library ?? "/"}
+          active={false}
+          icon={<IconLogout size={20} stroke={1.75} />}
+          label={t("sidemenu.exitprivatespace")}
+          onNavigate={exitPrivateSpace}
+        />
+      )}
       {afterPinned}
       {recentAlbums.length > 0 && (
         <div className={classes.group}>

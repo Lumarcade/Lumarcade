@@ -556,7 +556,8 @@
     "cameras": "相机",
     "backtolibrary": "返回图库",
     "roam": "漫游",
-    "videosLongPressHint": "点击看视频，长按切换为照片"
+    "videosLongPressHint": "点击看视频，长按切换为照片",
+    "exitprivatespace": "退出私密空间"
   },
   "directorypicker": {
     "photofolder": "照片文件夹",

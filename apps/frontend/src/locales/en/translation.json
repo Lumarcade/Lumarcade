@@ -789,7 +789,8 @@
     "privatespace": "Private space",
     "reels": "Reels",
     "roam": "Roam",
-    "videosLongPressHint": "Click for Videos, long-press for Photos"
+    "videosLongPressHint": "Click for Videos, long-press for Photos",
+    "exitprivatespace": "Exit private space"
   },
   "memories": {
     "title": "Memories",
