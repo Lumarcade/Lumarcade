@@ -673,5 +673,10 @@
     "deletealbumsbulktitle": "相册已删除",
     "confirmallfailed": "无法加载 {{name}} 的全部人脸，未执行确认，请重试。",
     "selectallfailed": "无法加载 {{name}} 的全部人脸，未执行选择，请重试。"
+  },
+  "vault": {
+    "settingsDescription": "设置或修改私密空间的访问口令与手势解锁。",
+    "openPrivateSpace": "打开私密相册",
+    "manageSecurity": "口令与手势设置"
   }
 }

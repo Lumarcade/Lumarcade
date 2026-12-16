@@ -13,6 +13,7 @@ import { AccountCard } from "./AccountCard";
 import { changedSettings } from "./changedSettings";
 import { InterfaceCard } from "./InterfaceCard";
 import { PhotosArea } from "./PhotosArea";
+import { PrivateSpaceSettingsCard } from "./PrivateSpaceSettingsCard";
 import { RecognitionArea } from "./RecognitionArea";
 import { SaveChangesDialog } from "./SaveChangesDialog";
 import { SETTINGS_SECTIONS } from "./sectionIds";
@@ -54,6 +55,7 @@ export function Settings() {
     { id: SETTINGS_SECTIONS.photos, label: t("usersettings.photos.title") },
     { id: SETTINGS_SECTIONS.recognition, label: t("usersettings.recognition.title") },
     { id: SETTINGS_SECTIONS.sharing, label: t("sidemenu.sharing") },
+    { id: "private-space", label: t("sidemenu.privatespace") },
   ];
 
   return (
@@ -74,6 +76,7 @@ export function Settings() {
           />
           <RecognitionArea {...cardProps} changed={changedLabels("recognition")} />
           <SharingArea {...cardProps} changed={changedLabels("sharing")} />
+          <PrivateSpaceSettingsCard />
         </Stack>
       </SectionNav>
       {/* A refused save keeps the edits and the prompt, so the edits can be fixed. */}

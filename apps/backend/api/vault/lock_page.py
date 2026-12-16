@@ -241,7 +241,7 @@ async function submitUnlock(payload) {
     } else if (code === "vault_locked_out") {
       error.textContent = "错误次数太多，请过几分钟再试。";
     } else if (code === "vault_locked") {
-      error.textContent = "还没有设置私密口令：先到主站私密空间里设置一个。";
+      error.textContent = "还没有设置私密口令：先到主站「设置 -> 私密空间」里设置一个。";
     } else {
       error.textContent = "暂时打不开，请稍后再试。";
     }

@@ -3,6 +3,7 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { z } from "zod";
 import { useLockVaultMutation, useVaultStatusQuery } from "../../api_client/vault/hooks";
+import { isPrivateDoor, privateAlbumUrl } from "../../util/privateDoor";
 import { STORAGE_KEYS, useStoredState } from "../../util/storage";
 import { PageLoader } from "../common/PageLoader";
 import { PageHeader } from "../PageHeader";
@@ -29,8 +30,18 @@ export function VaultPage() {
   const grant = useMemo(() => (Date.now() - saved.at < GRACE_MS ? saved.token : ""), [saved.at, saved.token]);
   const status = useVaultStatusQuery(grant, true);
   const lock = useLockVaultMutation();
+  const doorUrl = !isPrivateDoor() ? privateAlbumUrl() : null;
   const unlocked = Boolean(grant) && status.data?.unlocked === true;
   const minutesLeft = Math.max(1, Math.round((GRACE_MS - (Date.now() - saved.at)) / 60000));
+
+  useEffect(() => {
+    if (doorUrl === null || status.isLoading) return;
+    if (status.data?.has_passphrase) {
+      window.location.replace(doorUrl);
+    } else {
+      window.location.replace("/settings#private-space");
+    }
+  }, [doorUrl, status.isLoading, status.data?.has_passphrase]);
 
   const lockNow = useCallback(() => {
     setEntered(false);
@@ -87,7 +98,7 @@ export function VaultPage() {
           }
         />
       ) : null}
-      {status.isLoading ? (
+      {doorUrl !== null || status.isLoading ? (
         <PageLoader />
       ) : entered && unlocked ? (
         <VaultBrowser grant={grant} onLock={lockNow} />
