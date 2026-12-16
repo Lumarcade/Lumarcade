@@ -110,6 +110,10 @@ class DuplicatePhotoSerializer(GroupPhotoSerializer):
     is_kept = serializers.BooleanField(
         allow_null=True, help_text="null while the group has no kept photo"
     )
+    video = serializers.BooleanField(default=False)
+    video_length = serializers.FloatField(
+        allow_null=True, required=False, help_text="Video duration in seconds"
+    )
 
 
 class DuplicateDetailSerializer(serializers.Serializer[None]):

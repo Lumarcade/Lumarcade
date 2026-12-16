@@ -1,4 +1,4 @@
-import type { DuplicateDetail } from "@librephotos/api-client";
+import type { DuplicateDetail, DuplicatePhoto } from "@librephotos/api-client";
 import { MantineProvider } from "@mantine/core";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
@@ -143,5 +143,31 @@ describe("DuplicateModal", () => {
     expect(stubs.resolve).toHaveBeenCalledTimes(1);
     const [variables] = stubs.resolve.mock.calls[0] ?? [];
     expect(variables).toEqual({ id: "dup-1", keep_photo_id: "p2", trash_others: true });
+  });
+
+  it("paginates large duplicate groups and reveals more items on click", async () => {
+    const basePhoto = group.photos[0]!;
+    const manyPhotos: DuplicatePhoto[] = Array.from({ length: 30 }, (_, index) => ({
+      ...basePhoto,
+      id: `photo-${index}`,
+      image_hash: `hash-${index}`,
+      width: 1000 + index,
+      height: 1000,
+    }));
+    stubs.duplicate = {
+      ...group,
+      photo_count: 30,
+      photos: manyPhotos,
+    };
+
+    await render();
+
+    expect(container.textContent).toContain("1023 × 1000");
+    expect(container.textContent).not.toContain("1029 × 1000");
+    const showMore = button(i18n.t("duplicates.showMore", { shown: 24, total: 30 }));
+    expect(showMore).toBeDefined();
+
+    await act(async () => showMore?.click());
+    expect(container.textContent).toContain("1029 × 1000");
   });
 });

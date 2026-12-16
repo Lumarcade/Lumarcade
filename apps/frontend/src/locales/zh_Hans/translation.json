@@ -1505,6 +1505,7 @@
     "notduplicates": "不是重复项",
     "keepandtrash": "保留所选，其余移至回收站",
     "error": "无法加载重复组",
+    "showMore": "显示更多（已显示 {{shown}} / {{total}}）",
     "subtitle": "查找并删除重复照片，节省存储空间",
     "review": "审核重复项",
     "desc": {

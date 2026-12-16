@@ -16,6 +16,25 @@ function formatResolution(width: number | null, height: number | null): string |
   return `${width} × ${height}`;
 }
 
+function formatDuration(seconds: number | null | undefined): string | null {
+  if (seconds == null || !Number.isFinite(seconds) || seconds <= 0) return null;
+  const totalSeconds = Math.round(seconds);
+  const hours = Math.floor(totalSeconds / 3600);
+  const minutes = Math.floor((totalSeconds % 3600) / 60);
+  const secs = totalSeconds % 60;
+  if (hours > 0) {
+    return `${hours}:${String(minutes).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+  }
+  return `${minutes}:${String(secs).padStart(2, "0")}`;
+}
+
+function splitFilePath(filePath: string): { fileName: string; parentDir: string | null } {
+  const parts = filePath.split(/[/\\]+/).filter(Boolean);
+  const fileName = parts[parts.length - 1] ?? filePath;
+  const parentDir = parts.length > 1 ? (parts[parts.length - 2] ?? null) : null;
+  return { fileName, parentDir };
+}
+
 export function DuplicatePhotoCard({
   photo,
   isSelected,
@@ -36,6 +55,8 @@ export function DuplicatePhotoCard({
     : photo.thumbnail_url
       ? `${serverAddress}${photo.thumbnail_url}`
       : undefined;
+  const duration = formatDuration(photo.video_length);
+  const pathParts = photo.file_path ? splitFilePath(photo.file_path) : null;
 
   return (
     <MediaCard padding="sm" className={classes.photoCard} data-selected={isSelected || undefined}>
@@ -53,6 +74,11 @@ export function DuplicatePhotoCard({
           {photo.is_kept && (
             <Badge size="xs" color="green" pos="absolute" top="4px" left="4px">
               {t("duplicates.original")}
+            </Badge>
+          )}
+          {(photo.video || duration) && (
+            <Badge size="xs" color="dark" variant="filled" pos="absolute" bottom="6px" right="6px">
+              ▶ {duration ?? t("sidemenu.videos")}
             </Badge>
           )}
         </Box>
@@ -74,7 +100,7 @@ export function DuplicatePhotoCard({
         </ActionIcon>
       </MediaCard.Section>
 
-      <Stack gap="xs" mt="sm" flex={1}>
+      <Stack gap={4} mt="sm" flex={1}>
         <Group justify="space-between">
           <Text size="sm" fw={500}>
             {formatResolution(photo.width, photo.height) ?? t("settings.unknown")}
@@ -84,6 +110,21 @@ export function DuplicatePhotoCard({
           </Badge>
         </Group>
 
+        {(photo.file_type || duration) && (
+          <Group gap="xs">
+            {photo.file_type && (
+              <Badge size="xs" variant="outline" color="gray">
+                {photo.file_type}
+              </Badge>
+            )}
+            {duration && (
+              <Badge size="xs" variant="light" color="gray">
+                ⏱ {duration}
+              </Badge>
+            )}
+          </Group>
+        )}
+
         {photo.camera && (
           <Text size="xs" c="dimmed">
             📷 {photo.camera}
@@ -92,22 +133,23 @@ export function DuplicatePhotoCard({
 
         {photo.exif_timestamp && (
           <Text size="xs" c="dimmed">
-            📅 {parsePhotoTimestamp(photo.exif_timestamp).toLocaleString(DateTime.DATE_SHORT)}
+            📅 {parsePhotoTimestamp(photo.exif_timestamp).toLocaleString(DateTime.DATETIME_SHORT)}
           </Text>
         )}
 
-        {photo.file_path && (
-          <Tooltip label={photo.file_path} multiline w={300}>
-            <Text size="xs" c="dimmed" lineClamp={1}>
-              📁 {photo.file_path.split("/").pop()}
-            </Text>
+        {photo.file_path && pathParts && (
+          <Tooltip label={photo.file_path} multiline w={320}>
+            <Box>
+              <Text size="xs" c="dimmed" lineClamp={1}>
+                📄 {pathParts.fileName}
+              </Text>
+              {pathParts.parentDir && (
+                <Text size="xs" c="dimmed" lineClamp={1}>
+                  📁 {pathParts.parentDir}
+                </Text>
+              )}
+            </Box>
           </Tooltip>
-        )}
-
-        {photo.file_type && (
-          <Badge size="xs" variant="outline" color="gray">
-            {photo.file_type}
-          </Badge>
         )}
 
         {showSelectButton && (

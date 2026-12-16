@@ -181,7 +181,9 @@ class Duplicate(models.Model):
         # api.models.photo imports this module.
         from api.models.photo import highest_resolution_first
 
-        photos = self.photos.filter(in_trashcan=False, removed=False)
+        photos = self.photos.filter(
+            in_trashcan=False, removed=False, out_of_library=False
+        )
         if not photos.exists():
             return None
 
@@ -348,7 +350,9 @@ class Duplicate(models.Model):
                 raise KeptPhotoInTrashError(kept_photo.pk)
             if trash_others:
                 others = list(
-                    self.photos.exclude(pk=kept_photo.pk).filter(in_trashcan=False)
+                    self.photos.exclude(pk=kept_photo.pk).filter(
+                        in_trashcan=False, out_of_library=False
+                    )
                 )
                 self.merge_metadata_into(kept_photo, others)
                 self.trashed_count = self._trash([photo.pk for photo in others])

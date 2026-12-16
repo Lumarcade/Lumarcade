@@ -185,6 +185,7 @@ def detect_exact_copies(
             Q(hidden=False)
             & Q(in_trashcan=False)
             & Q(removed=False)
+            & Q(out_of_library=False)
             & Q(image_hash__isnull=False)
         )
         .values("image_hash")
@@ -212,6 +213,7 @@ def detect_exact_copies(
                 AND p.hidden = FALSE
                 AND p.in_trashcan = FALSE
                 AND p.removed = FALSE
+                AND p.out_of_library = FALSE
                 AND f.type != %s
             GROUP BY SUBSTRING(f.hash, 1, 32)
             HAVING COUNT(DISTINCT p.id) > 1
@@ -239,6 +241,7 @@ def detect_exact_copies(
                 hidden=False,
                 in_trashcan=False,
                 removed=False,
+                out_of_library=False,
             )
             .values_list("id", flat=True)
         )
@@ -260,6 +263,7 @@ def detect_exact_copies(
                 hidden=False,
                 in_trashcan=False,
                 removed=False,
+                out_of_library=False,
                 files__hash__startswith=content_hash,
             )
             .exclude(files__type=File.METADATA_FILE)
@@ -383,6 +387,7 @@ def preview_visual_duplicates(
             Q(hidden=False)
             & Q(in_trashcan=False)
             & Q(removed=False)
+            & Q(out_of_library=False)
             & Q(perceptual_hash__isnull=False)
         )
         .exclude(duplicates__duplicate_type=Duplicate.DuplicateType.VISUAL_DUPLICATE)
@@ -441,6 +446,7 @@ def detect_visual_duplicates(
             Q(hidden=False)
             & Q(in_trashcan=False)
             & Q(removed=False)
+            & Q(out_of_library=False)
             & Q(perceptual_hash__isnull=False)
         )
         .exclude(duplicates__duplicate_type=Duplicate.DuplicateType.VISUAL_DUPLICATE)

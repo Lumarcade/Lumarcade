@@ -1621,6 +1621,7 @@
     "notduplicates": "Not duplicates",
     "keepandtrash": "Keep selected & trash others",
     "error": "Failed to load duplicate group",
+    "showMore": "Show more ({{shown}} / {{total}})",
     "subtitle": "Find and remove duplicate photos to save storage space",
     "review": "Review duplicate",
     "desc": {

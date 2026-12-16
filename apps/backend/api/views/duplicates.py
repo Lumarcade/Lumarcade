@@ -60,6 +60,7 @@ def _shown_photo_count() -> Count:
     return Count(
         "photos",
         filter=Q(photos__removed=False)
+        & Q(photos__out_of_library=False)
         & (Q(photos__in_trashcan=False) | Q(Exists(trashed_by_the_group))),
     )
 
@@ -109,7 +110,7 @@ class DuplicateListView(PaginatedViewMixin, APIView):
         # Serialize manually to include nested photo data
         results: list[dict[str, object]] = []
         for duplicate in self.paginate_queryset(duplicates):
-            photos = duplicate.photos.all()[:4]  # Preview first 4 photos
+            photos = duplicate.photos.filter(out_of_library=False, removed=False)[:4]  # Preview first 4 photos
             # photos_count is the Count() annotated in the queryset above; the
             # type checker does not see annotated attributes.
             photos_count: int = getattr(duplicate, "photos_count")
@@ -171,6 +172,7 @@ class DuplicateDetailView(APIView):
         photos = (
             duplicate.photos.exclude(trashed_elsewhere)
             .exclude(removed=True)
+            .exclude(out_of_library=True)
             .select_related("thumbnail", "main_file", "metadata")
         )
 
@@ -186,6 +188,16 @@ class DuplicateDetailView(APIView):
                 height = metadata.height
                 camera = metadata.camera_model
 
+            raw_video_length = p.video_length
+            try:
+                video_length = (
+                    float(raw_video_length)
+                    if raw_video_length not in (None, "")
+                    else None
+                )
+            except (TypeError, ValueError):
+                video_length = None
+
             data = {
                 "id": str(p.id),
                 "image_hash": p.image_hash,
@@ -195,6 +207,8 @@ class DuplicateDetailView(APIView):
                 "camera": camera,
                 "exif_timestamp": p.exif_timestamp,
                 "is_kept": p.pk == duplicate.kept_photo_id,
+                "video": bool(p.video),
+                "video_length": video_length,
                 "file_path": p.main_file.path if p.main_file else None,
                 "file_type": p.main_file.get_type_display() if p.main_file else None,
                 "thumbnail_url": f"/media/square_thumbnails/{p.image_hash}"
@@ -483,7 +497,16 @@ class DuplicateStatsView(APIView):
     @extend_schema(responses=DuplicateStatsSerializer)
     def get(self, request: Request) -> Response:
         user = request_user(request)
-        duplicates = Duplicate.objects.owned_by(user)
+        duplicates = (
+            Duplicate.objects.owned_by(user)
+            .annotate(
+                _all_photos=Count("photos"),
+                _in_library_photos=Count(
+                    "photos", filter=Q(photos__out_of_library=False)
+                ),
+            )
+            .exclude(_all_photos__gt=0, _in_library_photos__lt=2)
+        )
 
         # Count by type
         by_type: dict[str, int] = {}
@@ -512,13 +535,15 @@ class DuplicateStatsView(APIView):
         # Count photos in duplicate groups
         photos_in_duplicates = (
             Photo.objects.owned_by(user)
-            .filter(duplicates__isnull=False)
+            .filter(duplicates__isnull=False, out_of_library=False)
             .distinct()
             .count()
         )
 
         total_photos = (
-            Photo.objects.owned_by(user).filter(hidden=False, in_trashcan=False).count()
+            Photo.objects.owned_by(user)
+            .filter(hidden=False, in_trashcan=False, out_of_library=False)
+            .count()
         )
 
         return Response(

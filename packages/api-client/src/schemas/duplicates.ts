@@ -27,6 +27,8 @@ export const DuplicatePhoto = z.object({
   camera: z.string().nullable(),
   file_path: z.string().nullable(),
   file_type: z.string().nullable(),
+  video: z.boolean().optional(),
+  video_length: z.number().nullable().optional(),
   /** Null from the server while the group has no kept photo (a pending group). */
   is_kept: MaybeFlag,
 });

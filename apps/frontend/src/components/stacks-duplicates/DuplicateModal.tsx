@@ -16,6 +16,8 @@ import { DuplicatePhotoCard } from "./DuplicatePhotoCard";
 import classes from "./DuplicatesPageContent.module.css";
 import { getDuplicateTypeIcon } from "./duplicateTypeDisplay";
 
+const PAGE_SIZE = 24;
+
 export function DuplicateModal({
   duplicateId,
   opened,
@@ -27,8 +29,14 @@ export function DuplicateModal({
 }) {
   const { t } = useTranslation();
   const [selectedPhoto, setSelectedPhoto] = useState<string | null>(null);
+  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
   const [lightboxImageHash, setLightboxImageHash] = useState<string | null>(null);
   const [lightboxOpened, { open: openLightbox, close: closeLightbox }] = useDisclosure(false);
+
+  React.useEffect(() => {
+    setVisibleCount(PAGE_SIZE);
+    setSelectedPhoto(null);
+  }, [duplicateId, opened]);
 
   const { data: duplicate, isLoading } = useDuplicateQuery(duplicateId);
   const { mutate: resolveDuplicate, isPending: isResolving } = useResolveDuplicateMutation();
@@ -137,12 +145,14 @@ export function DuplicateModal({
             {duplicate && getDuplicateTypeIcon(duplicate.duplicate_type, 18)}
             {/* Plain text, styled by the app's Modal theme */}
             {duplicate ? t(`duplicates.types.${duplicate.duplicate_type}`) : t("duplicates.review")}
+            {duplicate && ` (${duplicate.photos.length})`}
           </Box>
         }
         size="90%"
         centered
         styles={{
-          body: { maxHeight: "80vh", display: "flex", flexDirection: "column" },
+          content: { maxHeight: "90vh", display: "flex", flexDirection: "column" },
+          body: { flex: 1, minHeight: 0, display: "flex", flexDirection: "column", overflow: "hidden" },
         }}
       >
         {isLoading ? (
@@ -183,9 +193,9 @@ export function DuplicateModal({
               </Text>
             )}
 
-            <ScrollArea flex={1} offsetScrollbars>
+            <ScrollArea.Autosize mah="55vh" type="auto" offsetScrollbars>
               <SimpleGrid cols={{ base: 1, sm: 2, md: duplicate.photos.length > 2 ? 3 : 2 }} spacing="md" p="xs">
-                {duplicate.photos.map(photo => (
+                {duplicate.photos.slice(0, visibleCount).map(photo => (
                   <DuplicatePhotoCard
                     key={photo.id}
                     photo={photo}
@@ -196,7 +206,22 @@ export function DuplicateModal({
                   />
                 ))}
               </SimpleGrid>
-            </ScrollArea>
+              {duplicate.photos.length > visibleCount && (
+                <Group justify="center" mt="md" mb="xs">
+                  <Button
+                    variant="light"
+                    size="xs"
+                    onClick={() => setVisibleCount(count => count + PAGE_SIZE)}
+                  >
+                    {t("duplicates.showMore", {
+                      shown: Math.min(visibleCount, duplicate.photos.length),
+                      total: duplicate.photos.length,
+                      defaultValue: "Show more ({{shown}} / {{total}})",
+                    })}
+                  </Button>
+                </Group>
+              )}
+            </ScrollArea.Autosize>
 
             <Divider my="md" />
 

@@ -109,4 +109,19 @@ describe("DuplicatePhotoCard", () => {
     expect(button(i18n.t("duplicates.select"))).toBeUndefined();
     expect(button(i18n.t("duplicates.selected"))).toBeUndefined();
   });
+
+  it("shows video duration and splits Windows file paths", async () => {
+    await render({
+      photo: {
+        ...photo,
+        video: true,
+        video_length: 125,
+        file_path: "G:\\Videos\\Trip\\clip.mp4",
+      },
+    });
+
+    expect(container.textContent).toContain("2:05");
+    expect(container.textContent).toContain("clip.mp4");
+    expect(container.textContent).toContain("Trip");
+  });
 });

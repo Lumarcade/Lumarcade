@@ -744,3 +744,55 @@ class UnionFindTest(TestCase):
         # Only the b-c group should be returned
         self.assertEqual(len(groups), 1)
         self.assertEqual(len(groups[0]), 2)
+
+
+class DuplicateVaultIsolationAndVideoFieldsTest(TestCase):
+    """Tests for out_of_library isolation and video metadata in duplicate APIs."""
+
+    def setUp(self):
+        self.user = create_test_user()
+        self.client = APIClient()
+        self.client.force_authenticate(user=self.user)
+
+    def test_out_of_library_photos_excluded_from_list_detail_stats_and_resolve(self):
+        lib_photos = create_test_photos(number_of_photos=2, owner=self.user)
+        vault_photos = create_test_photos(number_of_photos=2, owner=self.user)
+        for vp in vault_photos:
+            vp.out_of_library = True
+            vp.hidden = True
+            vp.save(update_fields=["out_of_library", "hidden"])
+
+        lib_photos[0].video = True
+        lib_photos[0].video_length = 125.4
+        lib_photos[0].save(update_fields=["video", "video_length"])
+
+        mixed_group = create_test_duplicate(owner=self.user)
+        mixed_group.photos.add(*lib_photos, vault_photos[0])
+        vault_only_group = create_test_duplicate(owner=self.user)
+        vault_only_group.photos.add(*vault_photos)
+
+        list_resp = self.client.get("/api/duplicates/")
+        self.assertEqual(list_resp.status_code, status.HTTP_200_OK)
+        list_ids = [row["id"] for row in list_resp.json()["results"]]
+        self.assertIn(str(mixed_group.id), list_ids)
+        self.assertNotIn(str(vault_only_group.id), list_ids)
+
+        detail_resp = self.client.get(f"/api/duplicates/{mixed_group.id}/")
+        self.assertEqual(detail_resp.status_code, status.HTTP_200_OK)
+        detail_photos = detail_resp.json()["photos"]
+        returned_ids = {p["id"] for p in detail_photos}
+        self.assertEqual(returned_ids, {str(lib_photos[0].id), str(lib_photos[1].id)})
+        video_row = next(p for p in detail_photos if p["id"] == str(lib_photos[0].id))
+        self.assertTrue(video_row["video"])
+        self.assertAlmostEqual(video_row["video_length"], 125.4, places=1)
+
+        stats_resp = self.client.get("/api/duplicates/stats/")
+        self.assertEqual(stats_resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(stats_resp.json()["total_duplicates"], 1)
+        self.assertEqual(stats_resp.json()["photos_in_duplicates"], 2)
+
+        mixed_group.resolve(lib_photos[0], trash_others=True)
+        lib_photos[1].refresh_from_db()
+        vault_photos[0].refresh_from_db()
+        self.assertTrue(lib_photos[1].in_trashcan)
+        self.assertFalse(vault_photos[0].in_trashcan)
