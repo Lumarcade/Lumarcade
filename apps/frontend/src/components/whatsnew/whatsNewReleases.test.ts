@@ -23,11 +23,11 @@ describe("releases.json", () => {
     }
   });
 
-  it("links only to the docs site, and into the app only by path", () => {
+  it("links only to Lumarcade guide or releases, and into the app only by path", () => {
     for (const release of WHATS_NEW_RELEASES) {
-      expect(release.url).toMatch(/^https:\/\/docs\.librephotos\.com\//);
+      expect(release.url).toMatch(/^https:\/\/(lumarcade\.asia|github\.com\/YuQueMAX\/Lumarcade)\//);
       for (const item of release.highlights) {
-        expect(item.learn_more).toMatch(/^https:\/\/docs\.librephotos\.com\//);
+        expect(item.learn_more).toMatch(/^https:\/\/(lumarcade\.asia|github\.com\/YuQueMAX\/Lumarcade)\//);
         if (item.open_in_app !== undefined) expect(item.open_in_app).toMatch(/^\/(?!\/)/);
       }
     }

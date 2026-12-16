@@ -5,82 +5,60 @@
       "versions": [
         "1.8.0"
       ],
-      "date": "2026-12-08T12:00:00.000Z",
-      "title": "1.8.0: New photos by themselves, faces in plain words, and a LibrePhotos anyone can set up",
-      "summary": "New photos appear by themselves, the Faces page speaks plain words, Settings is simpler, and the Windows and Mac apps need no password on your own computer. Everyone should update.",
-      "url": "https://docs.librephotos.com/blog/1-8-0",
+      "date": "2026-12-17T00:00:00.000Z",
+      "title": "1.8.0：全新 1.8.0 底座、完整中文界面、私密隔离与体验优化",
+      "summary": "全面升级至 1.8.0 底座，完善中文界面与宽屏排版，隔离私密空间与主图库维护，并优化手机操作、连播、重复项对比与运行诊断。",
+      "url": "https://github.com/YuQueMAX/Lumarcade/releases",
       "highlights": [
         {
-          "id": "new-photos-by-themselves",
+          "id": "mobile-nav-and-reels",
           "audience": "all",
-          "title": "New photos appear by themselves",
-          "body": "Copy photos into your photo folder and they appear after about half a minute. Moved and renamed photos keep their albums and people, and deleted ones are marked missing.",
-          "open_in_app": "/library",
-          "learn_more": "https://docs.librephotos.com/docs/user-guide/auto-scan#by-themselves"
+          "title": "手机手势与连播体验优化",
+          "body": "手机底部「视频」双击切纯照片（电脑端侧边栏支持长按切换）；连播保留筛选与进度，并限制内存占用。",
+          "open_in_app": "/videos",
+          "learn_more": "https://lumarcade.asia/guide/"
         },
         {
-          "id": "faces-in-plain-words",
+          "id": "duplicates-and-integrity",
           "audience": "all",
-          "title": "Name faces in plain words",
-          "body": "The Faces page has Suggestions and Not recognised yet. Point at a face to confirm it or say it is someone else. Show photo opens the face on its photo and moves on to the next one.",
-          "open_in_app": "/faces",
-          "learn_more": "https://docs.librephotos.com/docs/user-guide/face-recognition#how-naming-works"
+          "title": "重复项对比与完整性一键修复",
+          "body": "重复项卡片新增视频时长、文件名与目录展示，长列表支持分批加载与流畅滚动；完整性页新增重扫修复与条目操作。",
+          "open_in_app": "/organizing/duplicates",
+          "learn_more": "https://lumarcade.asia/guide/"
         },
         {
-          "id": "own-computer-and-phone",
+          "id": "chinese-ui-and-layout",
           "audience": "all",
-          "title": "No password on your own computer",
-          "body": "The Windows and Mac apps ask three short questions at the first start, then show your photos. Phone and other devices in the Admin area opens LibrePhotos for your phone with a QR code.",
-          "learn_more": "https://docs.librephotos.com/docs/user-guide/other-devices#open-for-others"
-        },
-        {
-          "id": "simpler-settings",
-          "audience": "all",
-          "title": "A simpler Settings page",
-          "body": "Settings has five parts, each starting with what people change most. The rest is behind Advanced in the same part, and the page names what you set differently.",
+          "title": "完整简体中文与宽屏居中布局",
+          "body": "补齐设置、管理、分享与设备连接等页面中文翻译，设置、照片库与管理页在宽屏下自动居中利用空间。",
           "open_in_app": "/settings",
-          "learn_more": "https://docs.librephotos.com/docs/user-guide/settings#settings"
+          "learn_more": "https://lumarcade.asia/guide/"
         },
         {
-          "id": "download-and-merge-albums",
-          "audience": "all",
-          "title": "Download one photo, merge albums",
-          "body": "More actions in the photo viewer starts with Download, and one photo comes as itself, not as a ZIP file. Tick albums on My albums to merge them or delete them at once.",
-          "open_in_app": "/album/user",
-          "learn_more": "https://docs.librephotos.com/docs/user-guide/viewing-photos#downloading-photos"
+          "id": "auto-watch-and-diagnostics",
+          "audience": "admin",
+          "title": "目录自动监听与快速/完整诊断",
+          "body": "图库目录增删改自动同步；管理页新增快速检查与完整巡检，方便排查磁盘、缩略图与服务状态。",
+          "open_in_app": "/admin",
+          "learn_more": "https://lumarcade.asia/guide/"
         }
       ],
       "after_update": [
         {
-          "id": "sign-in-in-the-window",
+          "id": "local-backup-and-update",
+          "audience": "admin",
+          "title": "本地定制版升级与备份提醒",
+          "body": "已关闭上游在线更新与服务器统计；升级只需覆盖程序目录，建议在「管理页面」先执行一次数据库备份。",
+          "open_in_app": "/admin",
+          "learn_more": "https://lumarcade.asia/guide/"
+        },
+        {
+          "id": "vault-isolation-cleanup",
           "audience": "all",
-          "title": "Windows and Mac apps: sign in once",
-          "body": "LibrePhotos now opens in a window of its own, with its own sign-in. Sign in there once with your name and password. Open in browser in the tray menu still gives a tab.",
-          "learn_more": "https://docs.librephotos.com/docs/installation/windows-standalone#app-window"
-        },
-        {
-          "id": "switch-on-new-photos",
-          "audience": "admin",
-          "title": "Docker: switch on New photos appear by themselves",
-          "body": "It is off on a Docker server you updated. Admin area > Site settings > New photos appear by themselves. The Windows and Mac apps and new installs have it on.",
-          "open_in_app": "/admin",
-          "learn_more": "https://docs.librephotos.com/docs/user-guide/auto-scan#switch-it-on-or-off"
-        },
-        {
-          "id": "sso-trusted-addresses",
-          "audience": "admin",
-          "title": "Single sign-on: check e-mail addresses",
-          "body": "Only with Allow user registration on: single sign-on links a login only to a trusted address. In Edit user, clear the Email of such a user, save, enter it again and save.",
-          "open_in_app": "/admin",
-          "learn_more": "https://docs.librephotos.com/docs/installation/upgrading#sso-email-trust"
-        },
-        {
-          "id": "count-this-server",
-          "audience": "admin",
-          "title": "The update check counts this server",
-          "body": "The daily update check now counts active servers with a random id. To keep the check without being counted, turn off Count this server in the Site settings.",
-          "open_in_app": "/admin",
-          "learn_more": "https://docs.librephotos.com/docs/installation/environment-variables#update-check-count"
+          "title": "主图库与私密空间严格隔离",
+          "body": "回收站清空、重复项检测与完整性检查均已排除私密空间条目；若完整性提示缺缩略图或未探测视频，可直接点击「重新扫描并修复」。",
+          "open_in_app": "/organizing/integrity",
+          "learn_more": "https://lumarcade.asia/guide/"
         }
       ]
     },
@@ -90,262 +68,65 @@
         "1.7.0"
       ],
       "date": "2026-11-29T12:00:00.000Z",
-      "title": "1.7.0: A photo editor with RAW, search that finds what you mean, and Lumarcade on your desktop",
-      "summary": "Edit your photos, RAW files too, search that puts the best match first, LibrePhotos Viewer in the Microsoft Store, and a server that needs far less memory. Everyone should update.",
-      "url": "https://docs.librephotos.com/blog/1-7-0",
+      "title": "1.7.0：无损照片编辑、私密空间与 AI 修复支持",
+      "summary": "新增无损照片与 RAW 编辑器、语义与文件名组合搜索、分享二维码与过期时间、私密空间独立入口，以及更低内存占用的后台扫描。",
+      "url": "https://github.com/YuQueMAX/Lumarcade/releases",
       "highlights": [
         {
           "id": "photo-editor",
           "audience": "all",
-          "title": "Edit your photos, RAW files too",
-          "body": "Press E in the photo viewer to crop, straighten and adjust light and colour, in a Simple or an Advanced mode. Your original file is never changed, and Revert to original takes an edit back.",
+          "title": "内置照片与 RAW 无损编辑",
+          "body": "在看图界面按 E 即可裁剪、调色，不修改磁盘原文件，随时可还原。",
           "open_in_app": "/",
-          "learn_more": "https://docs.librephotos.com/docs/user-guide/editing-photos"
+          "learn_more": "https://lumarcade.asia/guide/"
         },
         {
-          "id": "better-search",
+          "id": "private-vault-and-roam",
           "audience": "all",
-          "title": "Search that finds what you mean",
-          "body": "Results come best match first, by your words and by what the photo shows. Dates, people and places in your words narrow the results, as in sea in France or Halloween 2022.",
-          "open_in_app": "/search",
-          "learn_more": "https://docs.librephotos.com/docs/user-guide/search#how-results-are-ranked"
+          "title": "私密空间、连播与漫游",
+          "body": "私密空间采用独立口令与端口隔离，支持视频连播、随机漫游与时长筛选。",
+          "open_in_app": "/reels",
+          "learn_more": "https://lumarcade.asia/guide/"
         },
         {
-          "id": "desktop-apps",
-          "audience": "all",
-          "title": "Lumarcade on your PC and Mac",
-          "body": "LibrePhotos Viewer, a fast picture viewer that can back up to your server, is in the Microsoft Store. The server now comes as a Windows installer and as a Mac app.",
-          "learn_more": "https://docs.librephotos.com/docs/user-guide/desktop"
-        },
-        {
-          "id": "share-and-explore",
-          "audience": "all",
-          "title": "Expiring links, QR codes and camera statistics",
-          "body": "A photo's Share link can expire, and every public link shows a QR code. Statistics has Cameras and a Photos per day heatmap, and the Places map can show a heatmap.",
-          "open_in_app": "/statistics",
-          "learn_more": "https://docs.librephotos.com/docs/user-guide/sharing#qr-codes"
-        },
-        {
-          "id": "lighter-server",
+          "id": "ai-restore-comfyui",
           "audience": "admin",
-          "title": "A server that needs far less memory",
-          "body": "The backend needs a quarter to more than half less memory than 1.6.0, and Scan Faces runs on several workers at once. Parallel workers in the Site settings sets how hard it works.",
+          "title": "AI 局部时序修复（需本机 ComfyUI）",
+          "body": "支持对接本机 ComfyUI 工作流对视频片段进行局部时序修复（需自行安装并启动 ComfyUI，详见使用手册）。",
           "open_in_app": "/admin",
-          "learn_more": "https://docs.librephotos.com/docs/installation/environment-variables#limiting-cpu-and-memory-usage"
+          "learn_more": "https://lumarcade.asia/guide/"
         }
       ],
-      "after_update": [
-        {
-          "id": "search-by-meaning",
-          "audience": "all",
-          "title": "Search by meaning is on",
-          "body": "The update turned semantic search on for everyone. To search by words only, as before: Account menu > Settings, Semantic search max results > Off.",
-          "learn_more": "https://docs.librephotos.com/docs/user-guide/search#enabling-semantic-search"
-        },
-        {
-          "id": "placeholders-for-older-photos",
-          "audience": "admin",
-          "title": "Placeholders for older photos",
-          "body": "Lumarcade makes blurred placeholders for the photos you already had and deletes the old small thumbnails, by itself. Follow it on the Finish the upgrade card.",
-          "open_in_app": "/admin",
-          "learn_more": "https://docs.librephotos.com/docs/installation/upgrading#finish-the-upgrade"
-        },
-        {
-          "id": "check-parallel-workers",
-          "audience": "admin",
-          "title": "Check Parallel workers",
-          "body": "Lumarcade now picks the number of workers from the machine, often fewer than before. They start for work and stop 30 s after it. Admin area > Site settings > Parallel workers.",
-          "open_in_app": "/admin",
-          "learn_more": "https://docs.librephotos.com/docs/installation/environment-variables#limiting-cpu-and-memory-usage"
-        },
-        {
-          "id": "move-to-installed-version",
-          "audience": "admin",
-          "title": "Windows app: move to the installed version",
-          "body": "Optional: Move to the installed version in the Admin area gives Lumarcade a Start menu entry and an Uninstall entry. Your library stays where it is.",
-          "open_in_app": "/admin",
-          "learn_more": "https://docs.librephotos.com/docs/installation/windows-standalone#moving-to-the-installed-version"
-        }
-      ]
+      "after_update": []
     },
     {
       "release": "1.6.0",
       "versions": [
         "1.6.0"
       ],
-      "date": "2026-11-09T12:00:00.000Z",
-      "title": "1.6.0: A fresh look, far fewer wrong things, and your year in photos",
-      "summary": "A fresh look for the whole app, faces to review one click away, far fewer wrong things on your photos, and a Rewind of your year. Everyone should update; multi-user instances right away, for security fixes.",
-      "url": "https://docs.librephotos.com/blog/1-6-0",
+      "date": "2026-10-01T12:00:00.000Z",
+      "title": "1.6.0：Windows 本地独立版与图库整理基础",
+      "summary": "Windows 本地独立版基础架构：开箱即用、局域网手机访问、SQLite 本地库、重复项与完整性管理。",
+      "url": "https://github.com/YuQueMAX/Lumarcade/releases",
       "highlights": [
         {
-          "id": "fresh-look",
+          "id": "windows-standalone",
           "audience": "all",
-          "title": "A fresh look",
-          "body": "Every page got a calmer, cleaner design, also on phones. Customize sidebar pins the pages you use most, and big days load fast without jumping.",
-          "open_in_app": "/",
-          "learn_more": "https://docs.librephotos.com/docs/user-guide/viewing-photos#timeline-home"
-        },
-        {
-          "id": "review-faces",
-          "audience": "all",
-          "title": "Faces to review, one click away",
-          "body": "The People page says how many faces wait for you and opens them in one click. You can also pin Faces to the sidebar.",
-          "open_in_app": "/album/persons",
-          "learn_more": "https://docs.librephotos.com/docs/user-guide/face-recognition#open-the-face-dashboard"
-        },
-        {
-          "id": "fewer-wrong-things",
-          "audience": "all",
-          "title": "Far fewer wrong things",
-          "body": "Photos get fewer things, like beach or dog, and far fewer wrong ones. Find things again for all photos on the Library page updates the photos you already have.",
+          "title": "Windows 本地独立运行",
+          "body": "无需 Docker，解压即可在本机运行并支持家庭局域网手机浏览器访问。",
           "open_in_app": "/library",
-          "learn_more": "https://docs.librephotos.com/docs/user-guide/albums#things-albums"
+          "learn_more": "https://lumarcade.asia/guide/"
         },
         {
-          "id": "rewind",
+          "id": "duplicate-cleanup",
           "audience": "all",
-          "title": "Your year in photos",
-          "body": "From 20 December to 6 January, Rewind shows your year once: your busiest day, and the people and places you photographed most. Your server works it out.",
-          "learn_more": "https://docs.librephotos.com/docs/user-guide/settings#site-settings"
-        },
-        {
-          "id": "error-reports",
-          "audience": "admin",
-          "title": "Error reports stay on your server",
-          "body": "When something breaks, Lumarcade keeps a cleaned-up report on your server. Nothing is sent until you choose to share it with the maintainers or your own server.",
-          "open_in_app": "/admin",
-          "learn_more": "https://docs.librephotos.com/docs/user-guide/error-reporting#the-choices"
+          "title": "重复项与存储空间清理",
+          "body": "支持完全副本与视觉相似项检测，辅助释放冗余磁盘空间。",
+          "open_in_app": "/organizing/duplicates",
+          "learn_more": "https://lumarcade.asia/guide/"
         }
       ],
-      "after_update": [
-        {
-          "id": "find-things-again",
-          "audience": "all",
-          "title": "Recommended: find things again",
-          "body": "Account menu > Library, under Things the arrow next to Find > Find things again for all photos. Gives the photos you already had the better things.",
-          "open_in_app": "/library",
-          "learn_more": "https://docs.librephotos.com/docs/user-guide/albums#things-albums"
-        },
-        {
-          "id": "choose-error-reporting",
-          "audience": "admin",
-          "title": "Choose where error reports go",
-          "body": "Lumarcade asks once. Off keeps every report on this server. You can change it any time under Account menu > Admin area > Error reporting.",
-          "open_in_app": "/admin",
-          "learn_more": "https://docs.librephotos.com/docs/user-guide/error-reporting#the-choices"
-        }
-      ]
-    },
-    {
-      "release": "1.5.1",
-      "versions": [
-        "1.5.1"
-      ],
-      "date": "2026-10-31T16:00:00.000Z",
-      "title": "1.5.1: Faces in the right place, an upgrade step that finishes on SQLite",
-      "summary": "Fixes a step of the 1.4.0 upgrade that kept failing on SQLite, puts faces from turned photos on the face, and stops asking about the same faces on every run.",
-      "url": "https://docs.librephotos.com/blog/1-5-1",
-      "highlights": [],
-      "after_update": [
-        {
-          "id": "retry-shutter-speeds",
-          "audience": "admin",
-          "title": "Retry Read shutter speeds again",
-          "body": "If this step had stopped on the Finish the upgrade card, click Retry next to it. It now finishes on SQLite too.",
-          "open_in_app": "/admin",
-          "learn_more": "https://docs.librephotos.com/docs/installation/upgrading#refresh-exposure-time"
-        },
-        {
-          "id": "move-turned-faces",
-          "audience": "admin",
-          "title": "Optional: move faces tagged on a turned picture",
-          "body": "If the Finish the upgrade card lists it, Start moves faces that sit a quarter turn away from the face onto it.",
-          "open_in_app": "/admin",
-          "learn_more": "https://docs.librephotos.com/docs/user-guide/job-system#repair-turned-faces"
-        }
-      ]
-    },
-    {
-      "release": "1.5.0",
-      "versions": [
-        "1.5.0"
-      ],
-      "date": "2026-10-28T12:00:00.000Z",
-      "title": "1.5.0: Share your library, faces made easier, photos on the map, updates from the app",
-      "summary": "Share your library or one person, label faces faster, see photos on the map where they were taken, and update the Windows app from the app. Everyone should update; multi-user instances and public links right away, for security fixes.",
-      "url": "https://docs.librephotos.com/blog/1-5-0",
-      "highlights": [
-        {
-          "id": "share-library",
-          "audience": "all",
-          "title": "Share your library, a person or an album",
-          "body": "Share your whole library or one person with another user, and let them add their photos to your albums. You decide what they see.",
-          "open_in_app": "/sharing",
-          "learn_more": "https://docs.librephotos.com/docs/user-guide/sharing#sharing-your-whole-library"
-        },
-        {
-          "id": "faces-made-easier",
-          "audience": "all",
-          "title": "Faces, made easier",
-          "body": "Draw a rough box and the face is found in it. Similar faces sit together, and one label covers the whole burst.",
-          "learn_more": "https://docs.librephotos.com/docs/user-guide/face-recognition#add-a-face-the-scan-missed"
-        },
-        {
-          "id": "photos-on-the-map",
-          "audience": "all",
-          "title": "Photos on the map",
-          "body": "The Places map shows every photo where it was taken, and Add place names your own spots, like Home.",
-          "learn_more": "https://docs.librephotos.com/docs/user-guide/places#the-places-page"
-        },
-        {
-          "id": "photo-spheres",
-          "audience": "all",
-          "title": "360° photos, originals and oldest first",
-          "body": "Photo spheres open in a 360° view, zooming in loads the original, and your lists can run oldest first.",
-          "learn_more": "https://docs.librephotos.com/docs/user-guide/viewing-photos#photo-spheres"
-        },
-        {
-          "id": "updates-from-the-app",
-          "audience": "admin",
-          "title": "Updates from the app",
-          "body": "Admins see when a new release is out. The Windows app downloads it and restarts into it.",
-          "learn_more": "https://docs.librephotos.com/docs/installation/windows-standalone#update-from-the-app"
-        },
-        {
-          "id": "any-gpu",
-          "audience": "admin",
-          "title": "Any GPU, one image",
-          "body": "The regular Docker image runs faces, search and tags on Intel, AMD and NVIDIA GPUs. The separate GPU image is gone.",
-          "learn_more": "https://docs.librephotos.com/docs/installation/environment-variables#utilizing-gpu-acceleration"
-        }
-      ],
-      "after_update": [
-        {
-          "id": "rescan-once",
-          "audience": "all",
-          "title": "Recommended: rescan once",
-          "body": "Account menu > Library, arrow next to Scan > Rescan. Finds photo spheres, time zones and copyright in photos you already had.",
-          "open_in_app": "/library",
-          "learn_more": "https://docs.librephotos.com/docs/user-guide/library#library-actions"
-        },
-        {
-          "id": "windows-scans-of-1-4-0",
-          "audience": "all",
-          "title": "Windows app: click Scan once",
-          "body": "1.3.0 and 1.4.0 on Windows left new photos without date, place and camera. Account menu > Library > Scan reads them again.",
-          "open_in_app": "/library",
-          "learn_more": "https://docs.librephotos.com/docs/installation/upgrading#windows-1-4-0"
-        },
-        {
-          "id": "public-links-follow-switches",
-          "audience": "all",
-          "title": "Public links show only what you allow",
-          "body": "Public pages now follow your Public Sharing Defaults everywhere. Check them under Settings if visitors should see dates or places.",
-          "open_in_app": "/settings",
-          "learn_more": "https://docs.librephotos.com/docs/user-guide/sharing#photo-details"
-        }
-      ]
+      "after_update": []
     }
   ]
 }
