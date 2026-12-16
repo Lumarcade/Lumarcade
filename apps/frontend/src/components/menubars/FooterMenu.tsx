@@ -1,7 +1,7 @@
 import { Divider, Flex, Menu, UnstyledButton } from "@mantine/core";
 import { useDisclosure } from "@mantine/hooks";
 import { Link, useLocation, useNavigate } from "@tanstack/react-router";
-import React from "react";
+import React, { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { useLogoutMutation } from "../../api_client/auth";
 import { useCurrentUserSelfDetailsQuery } from "../../api_client/user/hooks/useCurrentUserSelfDetailsQuery";
@@ -26,6 +26,40 @@ export function FooterMenu(): React.JSX.Element {
   const { requestLogout, modalProps } = useLogoutGuard(() => logout());
   const { canQuit, requestQuit, modalProps: quitModalProps } = useQuitDesktopApp(user);
   const [sheetOpened, { open: openSheet, close: closeSheet }] = useDisclosure(false);
+  const lastVideoTapRef = useRef(0);
+  const videoTapTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(
+    () => () => {
+      if (videoTapTimerRef.current !== null) {
+        clearTimeout(videoTapTimerRef.current);
+      }
+    },
+    []
+  );
+
+  const handleVideosTap = (event: React.MouseEvent) => {
+    event.preventDefault();
+    const now = Date.now();
+    if (now - lastVideoTapRef.current <= 280) {
+      if (videoTapTimerRef.current !== null) {
+        clearTimeout(videoTapTimerRef.current);
+        videoTapTimerRef.current = null;
+      }
+      lastVideoTapRef.current = 0;
+      void navigate({ to: "/reels" });
+      return;
+    }
+    lastVideoTapRef.current = now;
+    if (videoTapTimerRef.current !== null) {
+      clearTimeout(videoTapTimerRef.current);
+    }
+    videoTapTimerRef.current = setTimeout(() => {
+      videoTapTimerRef.current = null;
+      lastVideoTapRef.current = 0;
+      void navigate({ to: "/videos" });
+    }, 280);
+  };
 
   // Three sections and the account button (1.6.0.26): Trash and the private
   // space are rare destinations, so they sit in the account sheet, as Google
@@ -64,6 +98,7 @@ export function FooterMenu(): React.JSX.Element {
         aria-current={active ? "page" : undefined}
         className={classes.tab}
         data-active={active}
+        onClick={item.link === "/videos" ? handleVideosTap : undefined}
       >
         {content}
       </UnstyledButton>

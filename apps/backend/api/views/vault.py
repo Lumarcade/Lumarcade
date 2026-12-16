@@ -42,6 +42,7 @@ from api.serializers.vault import (
     VaultAlbumPageResponse,
     VaultAlbumRequest,
     VaultAlbumResponse,
+    VaultGestureConfigRequest,
     VaultItemIdsRequest,
     VaultItemPageResponse,
     VaultItemResponse,
@@ -56,7 +57,7 @@ from api.serializers.vault import (
 )
 from api.vault import importing, media, storage, unlock
 from api.vault import thumbnails as vault_thumbnails
-from api.vault.models import VaultAlbum, VaultItem
+from api.vault.models import VaultAlbum, VaultItem, VaultSpace
 
 VAULT_TOKEN = OpenApiParameter(
     "X-Vault-Token",
@@ -154,6 +155,18 @@ def item_payload(item: VaultItem) -> dict[str, Any]:
     }
 
 
+def _status_payload(space: VaultSpace, token: str | None) -> dict[str, Any]:
+    return {
+        "has_passphrase": space.has_passphrase,
+        "unlocked": space.has_passphrase
+        and unlock.grant_valid(space, token, touch=False),
+        "expires_at": space.grant_expires_at if space.grant_active() else None,
+        "has_gesture": space.has_gesture,
+        "gesture_enabled": space.gesture_enabled,
+        "default_unlock_method": space.effective_default_unlock_method,
+    }
+
+
 class VaultStatusView(APIView):
     permission_classes = (IsAuthenticated,)
 
@@ -161,14 +174,7 @@ class VaultStatusView(APIView):
     def get(self, request: Request) -> Response:
         user = request_user(request)
         space = unlock.space_for(user)
-        return Response(
-            {
-                "has_passphrase": space.has_passphrase,
-                "unlocked": space.has_passphrase
-                and unlock.grant_valid(space, token_of(request), touch=False),
-                "expires_at": space.grant_expires_at if space.grant_active() else None,
-            }
-        )
+        return Response(_status_payload(space, token_of(request)))
 
 
 class VaultPassphraseView(APIView):
@@ -188,11 +194,61 @@ class VaultPassphraseView(APIView):
         space.set_passphrase(data["passphrase"])
         space.clear_grant()
         response = Response(
-            {"has_passphrase": True, "unlocked": False, "expires_at": None},
+            _status_payload(space, None),
             status=status.HTTP_200_OK,
         )
         clear_vault_grant_cookie(response, request)
         return response
+
+
+class VaultGestureView(APIView):
+    permission_classes = (IsAuthenticated,)
+
+    @extend_schema(
+        parameters=[VAULT_TOKEN],
+        request=VaultGestureConfigRequest,
+        responses=VaultStatusResponse,
+    )
+    def post(self, request: Request) -> Response:
+        user = request_user(request)
+        token = token_of(request)
+        space = unlock.require_unlocked(user, token)
+        data = parse_body(request, VaultGestureConfigRequest)
+
+        if data.get("clear"):
+            space.clear_gesture()
+            return Response(_status_payload(space, token), status=status.HTTP_200_OK)
+
+        if "gesture" in data:
+            canonical = unlock.normalize_gesture(data["gesture"])
+            space.set_gesture(canonical)
+            if "enabled" not in data:
+                space.gesture_enabled = True
+                space.save(update_fields=["gesture_enabled"])
+
+        if "enabled" in data:
+            enabled = bool(data["enabled"])
+            if enabled and not space.has_gesture:
+                raise ValidationError(
+                    "Set a gesture before enabling gesture unlock.",
+                    code="vault_gesture_missing",
+                )
+            space.gesture_enabled = enabled
+            if not enabled:
+                space.default_unlock_method = VaultSpace.UNLOCK_PASSPHRASE
+            space.save(update_fields=["gesture_enabled", "default_unlock_method"])
+
+        if "default_unlock_method" in data:
+            method = data["default_unlock_method"]
+            if method == VaultSpace.UNLOCK_GESTURE and not space.gesture_active:
+                raise ValidationError(
+                    "Enable gesture unlock before setting it as default.",
+                    code="vault_gesture_disabled",
+                )
+            space.default_unlock_method = method
+            space.save(update_fields=["default_unlock_method"])
+
+        return Response(_status_payload(space, token), status=status.HTTP_200_OK)
 
 
 class VaultUnlockView(APIView):
@@ -210,7 +266,19 @@ class VaultUnlockView(APIView):
                 "Too many wrong attempts; try again later.",
                 code="vault_locked_out",
             )
-        if not space.passphrase_matches(data["passphrase"]):
+        if "gesture" in data:
+            if not space.gesture_active:
+                raise PermissionDenied(
+                    "Gesture unlock is not enabled.",
+                    code="vault_gesture_disabled",
+                )
+            canonical = unlock.normalize_gesture(data["gesture"])
+            if not space.gesture_matches(canonical):
+                unlock.record_failure(space)
+                raise PermissionDenied(
+                    "The gesture is wrong.", code="vault_gesture_wrong"
+                )
+        elif not space.passphrase_matches(data["passphrase"]):
             unlock.record_failure(space)
             raise PermissionDenied(
                 "The passphrase is wrong.", code="vault_passphrase_wrong"

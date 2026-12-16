@@ -1,5 +1,4 @@
-import { ActionIcon, Alert, Button, Center, Code, Group, Loader, Stack, Text, Tooltip } from "@mantine/core";
-import { IconCopy as CopyIcon } from "@tabler/icons-react";
+import { Center, Loader, Stack, Text } from "@mantine/core";
 import React, { memo, useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useAccessToken } from "../../api_client/auth/hooks";
@@ -8,9 +7,11 @@ import { probeMedia } from "../../api_client/media/mediaUrl";
 import { copyText } from "../../util/util";
 import type { FaceSpot } from "./lightbox.types";
 import { useAutoplay } from "./useAutoplay";
+import { useReelsPlayerSync } from "./useReelsPlayerSync";
 import { useSeekShortcut } from "./useSeekShortcut";
 import { useVideoPlaybackState } from "./useVideoPlayback";
 import { useVideoStart } from "./useVideoStart";
+import { VideoErrorView } from "./VideoErrorView";
 import { VideoFaceSpot } from "./VideoFaceSpot";
 import type { DiagnosticFact, VideoErrorKind } from "./videoFailure";
 import { classifyVideoFailure, factToText, formatSeekDistance, REMEDY_KEYS, VIDEO_ERROR_TITLES } from "./videoFailure";
@@ -39,6 +40,10 @@ type VideoPlayerProps = {
   mediaHash?: string;
   muted?: boolean;
   onMutedChange?: (muted: boolean) => void;
+  playbackRate?: number;
+  onPlaybackRateChange?: (rate: number) => void;
+  initialTime?: number;
+  onTimeChange?: (currentTime: number, duration: number, ended: boolean) => void;
   onPlaying?: () => void;
   onEnded?: () => void;
   onUnplayable?: () => void;
@@ -108,6 +113,10 @@ export const VideoPlayer = memo(function VideoPlayer({
   mediaHash,
   muted,
   onMutedChange,
+  playbackRate,
+  onPlaybackRateChange,
+  initialTime,
+  onTimeChange,
   onPlaying,
   onEnded,
   onUnplayable,
@@ -127,6 +136,17 @@ export const VideoPlayer = memo(function VideoPlayer({
   const videoStart = useVideoStart(videoRef, start, src);
   const copiedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const seekHint = useSeekShortcut(videoRef, url);
+  const playerSync = useReelsPlayerSync({
+    videoRef,
+    src,
+    hasFaceStart: start !== undefined,
+    muted,
+    playbackRate,
+    initialTime,
+    onMutedChange,
+    onPlaybackRateChange,
+    onTimeChange,
+  });
 
   const shown = shownError(playback);
   const errorKind = shown?.kind ?? null;
@@ -183,7 +203,21 @@ export const VideoPlayer = memo(function VideoPlayer({
   }, [failed]);
   useAutoplay(videoRef, playing, ready, onUnplayable);
 
-  const handleCanPlay = useCallback(() => dispatch({ type: "canPlay" }), [dispatch]);
+  const handleCanPlay = useCallback(() => {
+    playerSync.restoreInitialTime();
+    playerSync.applyPlaybackRate();
+    dispatch({ type: "canPlay" });
+  }, [dispatch, playerSync]);
+  const handleLoadedMetadata = useCallback(() => {
+    videoStart.onLoadedMetadata();
+    playerSync.restoreInitialTime();
+    playerSync.applyPlaybackRate();
+  }, [videoStart, playerSync]);
+  const handlePlay = useCallback(() => playerSync.applyPlaybackRate(), [playerSync]);
+  const handlePlaying = useCallback(() => {
+    playerSync.applyPlaybackRate();
+    onPlaying?.();
+  }, [playerSync, onPlaying]);
   const handleError = useCallback(() => dispatch({ type: "error", hasConversion }), [dispatch, hasConversion]);
   const handleRetry = useCallback(() => dispatch({ type: "retry" }), [dispatch]);
 
@@ -273,87 +307,21 @@ export const VideoPlayer = memo(function VideoPlayer({
       copiedTimerRef.current = setTimeout(() => setCopied(false), 1200);
     });
 
-  const renderDiagnostics = () => {
-    const facts = diagnosticFacts();
-    if (!facts.length) return null;
-
-    return (
-      <Stack gap={4} mt="sm">
-        <Text size="xs" fw={600}>
-          {t("lightbox.videoerror.diagnosticstitle")}
-        </Text>
-        {facts.map(fact => (
-          <Text key={factToText(fact)} size="xs">
-            {fact.label} {fact.code ? <Code>{fact.code}</Code> : null}
-            {fact.suffix ? ` - ${fact.suffix}` : null}
-          </Text>
-        ))}
-      </Stack>
-    );
-  };
-
   if (hasError) {
     const color = errorKind === "driveaway" || errorKind === "anotherdrive" ? "orange" : "red";
     return (
-      <div
-        style={{
-          width: "100%",
-          height,
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          backgroundImage: posterUrl ? `url(${posterUrl})` : undefined,
-          backgroundSize: "contain",
-          backgroundPosition: "center",
-          backgroundRepeat: "no-repeat",
-          borderRadius: "8px",
-        }}
-      >
-        <Alert
-          color={color}
-          title={errorTitle()}
-          style={{ maxWidth: 560, backdropFilter: "blur(8px)", background: "var(--app-scrim-black-75)" }}
-          // The box is dark in both colour schemes, but the light scheme colours
-          // the message black.
-          styles={{
-            message: { color: "var(--mantine-color-white)" },
-            title: { color: `var(--mantine-color-${color}-4)` },
-          }}
-        >
-          {probing ? (
-            <Group gap="xs">
-              <Loader size="xs" color="red" />
-              <Text size="sm">{t("lightbox.videoerror.checking")}</Text>
-            </Group>
-          ) : (
-            <>
-              <Text size="sm">{errorBody()}</Text>
-              {renderDiagnostics()}
-            </>
-          )}
-          <Group gap="xs" mt="sm">
-            <Button variant="light" color={color} size="xs" onClick={handleRetry}>
-              {t("lightbox.videoerror.retry")}
-            </Button>
-            {!probing && (
-              <Tooltip
-                label={copied ? t("lightbox.videoerror.copied") : t("lightbox.videoerror.copy")}
-                opened={copied ? true : undefined}
-              >
-                <ActionIcon
-                  variant="light"
-                  color={color}
-                  size="sm"
-                  aria-label={t("lightbox.videoerror.copy")}
-                  onClick={handleCopy}
-                >
-                  <CopyIcon size={16} />
-                </ActionIcon>
-              </Tooltip>
-            )}
-          </Group>
-        </Alert>
-      </div>
+      <VideoErrorView
+        posterUrl={posterUrl}
+        height={height}
+        color={color}
+        title={errorTitle()}
+        body={errorBody()}
+        probing={probing}
+        copied={copied}
+        facts={diagnosticFacts()}
+        onRetry={handleRetry}
+        onCopy={handleCopy}
+      />
     );
   }
 
@@ -381,10 +349,15 @@ export const VideoPlayer = memo(function VideoPlayer({
         poster={posterUrl}
         controls={controls}
         autoPlay={playing}
+        muted={muted}
         onCanPlay={handleCanPlay}
-        onLoadedMetadata={videoStart.onLoadedMetadata}
+        onLoadedMetadata={handleLoadedMetadata}
+        onPlay={handlePlay}
+        onPlaying={handlePlaying}
+        onRateChange={playerSync.onRateChange}
+        onVolumeChange={playerSync.onVolumeChange}
+        onTimeUpdate={playerSync.onTimeUpdate}
         onError={handleError}
-        onPlaying={onPlaying}
         onEnded={onEnded}
         crossOrigin="use-credentials"
         controlsList="nodownload"

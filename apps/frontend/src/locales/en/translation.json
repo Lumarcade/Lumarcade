@@ -1949,14 +1949,15 @@
     "similartitle": "Photos like this one",
     "explore": "Explore",
     "exploresubtitle": "People, places and things in your library",
+    "scopeHint": "Matches filename, people, places, tags/things, captions, OCR text, and date",
     "matches": "Matching people, places and things",
     "recent": "Recent searches",
     "recentclear": "Clear",
     "recentforget": "Forget {{query}}"
   },
   "spotlight": {
-    "placeholder": "Search photos, run commands...",
-    "triggerPlaceholder": "Search photos, people and places",
+    "placeholder": "Search filename, people, places, tags, captions, OCR, date, or run commands…",
+    "triggerPlaceholder": "Search filename, people, places, tags…",
     "nothingFound": "No results found",
     "suggestionsFailed": "Search suggestions could not be loaded. Try again",
     "searchFor": "Search for \"{{query}}\"",
@@ -3693,7 +3694,7 @@
       }
     },
     "search": {
-      "title": "No matching photos",
+      "title": "No matching items",
       "description": "Nothing matched \"{{query}}\". Try other words, a place, a person or a date."
     },
     "personnophotos": {
@@ -5839,6 +5840,22 @@
     "workflowPlaceholders": "Placeholders: {{INPUT_MEDIA}}, {{MASK_IMAGE}}, {{PROMPT}}, {{NEGATIVE_PROMPT}}, {{WIDTH}}, {{HEIGHT}}, {{FRAMES}}, {{FPS}}, {{SEED}}"
   },
   "vault": {
+    "unlockByGesture": "Gesture",
+    "unlockByPassphrase": "Passphrase",
+    "gesturePadLabel": "3x3 gesture grid",
+    "gestureHint": "Connect at least 4 dots to unlock",
+    "gestureTooShort": "Connect at least 4 dots.",
+    "wrongGesture": "The gesture is wrong.",
+    "gestureSettingsTitle": "Gesture unlock",
+    "gestureEnableSwitch": "Enable gesture unlock",
+    "defaultUnlockMethod": "Default unlock method",
+    "setGesture": "Set gesture",
+    "changeGesture": "Change gesture",
+    "clearGesture": "Clear gesture",
+    "gestureDrawFirst": "Draw a new gesture pattern (at least 4 dots)",
+    "gestureDrawConfirm": "Draw the same gesture again to confirm",
+    "gestureMismatch": "The two gestures did not match. Try again.",
+    "gestureSaved": "Gesture saved.",
     "moveTitle": "Move {{count}} to the private space?",
     "moveExplanation": "The photos leave the library and appear in the private space. Nothing is copied: the private space shows the files where they are. Removing them from it puts them back.",
     "moveConfirm": "Move {{count}}",
@@ -6051,6 +6068,8 @@
   "reels": {
     "title": "Reels",
     "back": "Back",
+    "favorite": "Favorite",
+    "unfavorite": "Unfavorite",
     "orientation": {
       "all": "All",
       "portrait": "Portrait",

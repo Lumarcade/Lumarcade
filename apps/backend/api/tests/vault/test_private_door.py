@@ -222,3 +222,48 @@ class PrivateDoorTest(APITestCase):
         self.library.refresh_from_db()
         self.assertFalse(self.private.in_trashcan)
         self.assertTrue(self.library.in_trashcan)
+
+    def test_private_port_blocks_gesture_config_when_locked_and_allows_gesture_unlock(
+        self,
+    ) -> None:
+        token = self.open_door()
+        cfg = self.client.post(
+            "/api/vault/gesture/",
+            {"gesture": [0, 1, 2, 5, 8], "default_unlock_method": "gesture"},
+            content_type="application/json",
+            SERVER_PORT=str(PORT),
+            HTTP_X_VAULT_TOKEN=token,
+        )
+        self.assertEqual(cfg.status_code, 200, cfg.content)
+
+        # Lock the vault
+        self.client.post("/api/vault/lock/", HTTP_X_VAULT_TOKEN=token)
+        self.client.cookies.pop("vault_grant", None)
+
+        # /api/vault/gesture/ must be blocked with 403 on private port when locked
+        blocked = self.private_post(
+            "/api/vault/gesture/",
+            {"enabled": False},
+            "application/json",
+        )
+        self.assertEqual(blocked.status_code, 403)
+        self.assertEqual(blocked.json()["errors"][0]["code"], "vault_locked")
+
+        # Lock page shows gesture mode for authenticated JWT user
+        self.client.force_authenticate(user=None)
+        self.client.cookies["jwt"] = str(
+            RefreshToken.for_user(self.user).access_token
+        )
+        page = self.private_get("/")
+        self.assertEqual(page.status_code, 200)
+        self.assertIn("GESTURE_ENABLED = true", page.content.decode())
+
+        # Gesture unlock on private port succeeds and sets grant cookie
+        unlocked = self.client.post(
+            "/api/vault/unlock/",
+            {"gesture": [0, 1, 2, 5, 8]},
+            content_type="application/json",
+            SERVER_PORT=str(PORT),
+        )
+        self.assertEqual(unlocked.status_code, 200, unlocked.content)
+        self.assertTrue(unlocked.json()["unlocked"])

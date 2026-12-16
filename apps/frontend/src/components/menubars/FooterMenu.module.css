@@ -14,6 +14,9 @@
   gap: 2px;
   min-width: 0;
   min-height: 44px;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
   color: light-dark(var(--mantine-color-gray-7), var(--mantine-color-dark-1));
   text-decoration: none;
   transition:

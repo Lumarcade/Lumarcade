@@ -78,8 +78,23 @@ export const useSetVaultPassphraseMutation = (options: MutationErrorOptions = {}
 
 export const useUnlockVaultMutation = () =>
   useMutation({
-    mutationFn: (passphrase: string) => endpoints.unlockVault(apiClient, passphrase),
+    mutationFn: (credentials: string | { passphrase?: string; gesture?: number[] }) =>
+      endpoints.unlockVault(apiClient, credentials),
   });
+
+export const useUpdateVaultGestureMutation = (grant: string, options: MutationErrorOptions = {}) => {
+  const refresh = useRefreshVault();
+  return useMutation({
+    meta: mutationErrorMeta(options),
+    mutationFn: (data: {
+      enabled?: boolean;
+      gesture?: number[];
+      default_unlock_method?: "passphrase" | "gesture";
+      clear?: boolean;
+    }) => endpoints.updateVaultGesture(apiClient, data, grant),
+    onSuccess: refresh,
+  });
+};
 
 export const useLockVaultMutation = () => {
   const refresh = useRefreshVault();

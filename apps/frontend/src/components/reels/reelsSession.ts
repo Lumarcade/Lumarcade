@@ -13,6 +13,7 @@ const ReelsSessionSchema = z.object({
       photo: z.object({
         id: z.string(),
         image_hash: z.string(),
+        rating: z.number().optional(),
       }),
     })
   ),

@@ -7,6 +7,8 @@ import { VaultUnlockPanel } from "./VaultUnlockPanel";
 
 type Props = Readonly<{
   hasPassphrase: boolean;
+  gestureEnabled?: boolean;
+  defaultUnlockMethod?: "passphrase" | "gesture";
   unlocked: boolean;
   /** Minutes left on the grant, when it is open. */
   minutesLeft: number;
@@ -17,9 +19,18 @@ type Props = Readonly<{
 
 /**
  * The door into the private space: a centered frosted-glass vault card with a glowing medallion.
- * Offers one-click Enter while the 3-minute grant is live, or passphrase unlock / first-time setup.
+ * Offers one-click Enter while the 3-minute grant is live, or passphrase/gesture unlock / first-time setup.
  */
-export function VaultEntryPanel({ hasPassphrase, unlocked, minutesLeft, onEnter, onLock, onUnlocked }: Props) {
+export function VaultEntryPanel({
+  hasPassphrase,
+  gestureEnabled = false,
+  defaultUnlockMethod = "passphrase",
+  unlocked,
+  minutesLeft,
+  onEnter,
+  onLock,
+  onUnlocked,
+}: Props) {
   const { t } = useTranslation();
 
   if (!hasPassphrase) {
@@ -54,7 +65,12 @@ export function VaultEntryPanel({ hasPassphrase, unlocked, minutesLeft, onEnter,
                 {t("vault.enterExpired")}
               </Text>
             </Stack>
-            <VaultUnlockPanel hasPassphrase onUnlocked={onUnlocked} />
+            <VaultUnlockPanel
+              hasPassphrase
+              gestureEnabled={gestureEnabled}
+              defaultUnlockMethod={defaultUnlockMethod}
+              onUnlocked={onUnlocked}
+            />
           </Stack>
         </div>
       </div>

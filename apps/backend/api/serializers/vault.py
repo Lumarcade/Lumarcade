@@ -7,8 +7,13 @@ from typing import Any
 from rest_framework import serializers
 
 from api.drf.params import ClampedIntegerField, required_string
-from api.vault.models import VaultItem
-from api.vault.unlock import MIN_PASSPHRASE_LENGTH
+from api.vault.models import VaultItem, VaultSpace
+from api.vault.unlock import (
+    MAX_GESTURE_POINTS,
+    MIN_GESTURE_POINTS,
+    MIN_PASSPHRASE_LENGTH,
+    normalize_gesture,
+)
 
 
 class VaultPassphraseField(serializers.CharField):
@@ -38,16 +43,72 @@ class VaultSetPassphraseRequest(serializers.Serializer[Any]):
     )
 
 
+class VaultGestureField(serializers.ListField):
+    """A 3x3 gesture sequence of 4..9 unique dot indices (0..8), never echoed."""
+
+    def __init__(self, **kwargs: Any) -> None:
+        super().__init__(
+            child=serializers.IntegerField(min_value=0, max_value=8),
+            min_length=MIN_GESTURE_POINTS,
+            max_length=MAX_GESTURE_POINTS,
+            error_messages={
+                "min_length": f"Connect at least {MIN_GESTURE_POINTS} dots.",
+                "max_length": f"Connect at most {MAX_GESTURE_POINTS} dots.",
+            },
+            **kwargs,
+        )
+
+    def to_internal_value(self, data: Any) -> list[int]:
+        points = super().to_internal_value(data)
+        try:
+            normalize_gesture(points)
+        except ValueError as exc:
+            raise serializers.ValidationError(str(exc)) from exc
+        return points
+
+
 class VaultUnlockRequest(serializers.Serializer[Any]):
     passphrase = serializers.CharField(
-        trim_whitespace=False, help_text="The passphrase of this user's vault."
+        required=False,
+        allow_blank=False,
+        trim_whitespace=False,
+        help_text="The passphrase of this user's vault.",
     )
+    gesture = VaultGestureField(
+        required=False,
+        help_text="A 3x3 gesture pattern (4 to 9 unique dot indices 0-8).",
+    )
+
+    def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
+        has_passphrase = "passphrase" in attrs
+        has_gesture = "gesture" in attrs
+        if has_passphrase == has_gesture:
+            raise serializers.ValidationError(
+                "Provide either a passphrase or a gesture."
+            )
+        return attrs
+
+
+class VaultGestureConfigRequest(serializers.Serializer[Any]):
+    enabled = serializers.BooleanField(required=False)
+    gesture = VaultGestureField(required=False)
+    default_unlock_method = serializers.ChoiceField(
+        choices=[VaultSpace.UNLOCK_PASSPHRASE, VaultSpace.UNLOCK_GESTURE],
+        required=False,
+    )
+    clear = serializers.BooleanField(required=False, default=False)
 
 
 class VaultStatusResponse(serializers.Serializer[Any]):
     has_passphrase = serializers.BooleanField()
     unlocked = serializers.BooleanField()
     expires_at = serializers.DateTimeField(allow_null=True)
+    has_gesture = serializers.BooleanField(default=False)
+    gesture_enabled = serializers.BooleanField(default=False)
+    default_unlock_method = serializers.ChoiceField(
+        choices=[VaultSpace.UNLOCK_PASSPHRASE, VaultSpace.UNLOCK_GESTURE],
+        default=VaultSpace.UNLOCK_PASSPHRASE,
+    )
 
 
 class VaultUnlockResponse(serializers.Serializer[Any]):

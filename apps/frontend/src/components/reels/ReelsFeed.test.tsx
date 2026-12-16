@@ -10,27 +10,45 @@ import type { ReelsBatchFetcher, ReelsPhoto } from "./useReelsQueue";
 const playerStubs = vi.hoisted(() => ({
   onEndedById: new Map<string, (() => void) | undefined>(),
   onMutedChangeById: new Map<string, ((muted: boolean) => void) | undefined>(),
+  onTimeChangeById: new Map<string, ((time: number, duration: number, ended: boolean) => void) | undefined>(),
+  setFavorite: vi.fn<(req: { image_hashes: string[]; favorite: boolean }) => void>(),
+}));
+
+vi.mock("../../api_client/photos/hooks", () => ({
+  useSetFavoritePhotosMutation: () => ({ mutate: playerStubs.setFavorite }),
+}));
+
+vi.mock("../../api_client/user/hooks/useCurrentUserSelfDetailsQuery", () => ({
+  useCurrentUserSelfDetailsQuery: () => ({ data: { favorite_min_rating: 4 } }),
 }));
 
 vi.mock("../lightbox/VideoPlayer", () => ({
   VideoPlayer: ({
-    photoId,
+    mediaHash,
     url,
     fallbackUrl,
     muted,
+    playbackRate,
+    initialTime,
     onMutedChange,
+    onTimeChange,
     onEnded,
   }: {
-    photoId?: string;
+    mediaHash?: string;
     url: string;
     fallbackUrl?: string;
     muted?: boolean;
+    playbackRate?: number;
+    initialTime?: number;
     onMutedChange?: (muted: boolean) => void;
+    onTimeChange?: (time: number, duration: number, ended: boolean) => void;
     onEnded?: () => void;
   }) => {
+    const photoId = mediaHash?.replace(/^hash-/, "");
     if (photoId) {
       playerStubs.onEndedById.set(photoId, onEnded);
       playerStubs.onMutedChangeById.set(photoId, onMutedChange);
+      playerStubs.onTimeChangeById.set(photoId, onTimeChange);
     }
     return (
       <div
@@ -39,6 +57,8 @@ vi.mock("../lightbox/VideoPlayer", () => ({
         data-url={url}
         data-fallback-url={fallbackUrl ?? ""}
         data-muted={String(muted ?? false)}
+        data-playback-rate={String(playbackRate ?? 1)}
+        data-initial-time={String(initialTime ?? 0)}
       />
     );
   },
@@ -74,8 +94,11 @@ beforeEach(() => {
   vi.useFakeTimers();
   vi.setSystemTime(1_700_000_000_000);
   clearReelsSession();
+  localStorage.clear();
   playerStubs.onEndedById.clear();
   playerStubs.onMutedChangeById.clear();
+  playerStubs.onTimeChangeById.clear();
+  playerStubs.setFavorite.mockReset();
   class StubIntersectionObserver {
     observe() {}
     unobserve() {}
@@ -207,7 +230,7 @@ describe("ReelsFeed", () => {
     expect(topBar?.getAttribute("data-visible")).toBe("true");
   });
 
-  it("shows a 5-second countdown on video end and auto-advances when it reaches 0", async () => {
+  it("shows a 3-second countdown on video end and auto-advances when it reaches 0", async () => {
     const videos = ["v1", "v2", "v3", "v4"].map(makeVideo);
     const fetcher = vi.fn<ReelsBatchFetcher>().mockResolvedValue(videos);
 
@@ -217,10 +240,10 @@ describe("ReelsFeed", () => {
       playerStubs.onEndedById.get("v1")?.();
     });
 
-    expect(container.textContent).toContain("Next video in 5s");
+    expect(container.textContent).toContain("Next video in 3s");
 
     await act(async () => {
-      vi.advanceTimersByTime(5000);
+      vi.advanceTimersByTime(3000);
     });
 
     expect(container.textContent).not.toContain("Next video in");
@@ -268,7 +291,7 @@ describe("ReelsFeed", () => {
     await act(async () => {
       playerStubs.onEndedById.get("a1")?.();
     });
-    expect(container.textContent).toContain("Next video in 5s");
+    expect(container.textContent).toContain("Next video in 3s");
 
     const portraitBtn = Array.from(container.querySelectorAll("button")).find(btn => btn.textContent === "Portrait");
     expect(portraitBtn).toBeDefined();
@@ -326,5 +349,85 @@ describe("ReelsFeed", () => {
     });
 
     expect(container.querySelector('[data-testid="reels-video-player"]')?.getAttribute("data-photo-id")).toBe("v2");
+  });
+
+  it("toggles favorite via useSetFavoritePhotosMutation and persists rating in session", async () => {
+    const videos = ["v1", "v2"].map(makeVideo);
+    const fetcher = vi.fn<ReelsBatchFetcher>().mockResolvedValue(videos);
+
+    await renderFeed(fetcher);
+
+    const favBtn = container.querySelector<HTMLButtonElement>('[data-testid="reels-favorite-btn"]');
+    expect(favBtn?.getAttribute("aria-pressed")).toBe("false");
+
+    await act(async () => {
+      favBtn?.click();
+    });
+    expect(playerStubs.setFavorite).toHaveBeenCalledWith(
+      { image_hashes: ["hash-v1"], favorite: true },
+      expect.any(Object)
+    );
+    expect(favBtn?.getAttribute("aria-pressed")).toBe("true");
+
+    await act(async () => {
+      favBtn?.click();
+    });
+    expect(playerStubs.setFavorite).toHaveBeenLastCalledWith(
+      { image_hashes: ["hash-v1"], favorite: false },
+      expect.any(Object)
+    );
+    expect(favBtn?.getAttribute("aria-pressed")).toBe("false");
+  });
+
+  it("persists playbackRate across slides and mounts", async () => {
+    const videos = ["v1", "v2", "v3"].map(makeVideo);
+    const fetcher = vi.fn<ReelsBatchFetcher>().mockResolvedValue(videos);
+
+    await renderFeed(fetcher);
+    const speedBtn = container.querySelector<HTMLButtonElement>('[data-testid="reels-speed-btn"]');
+    await act(async () => {
+      speedBtn?.click();
+    });
+    const rate2x = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(el =>
+      el.textContent?.includes("2×")
+    );
+    await act(async () => {
+      rate2x?.click();
+    });
+
+    expect(container.querySelector('[data-testid="reels-video-player"]')?.getAttribute("data-playback-rate")).toBe("2");
+
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown" }));
+    });
+    expect(container.querySelector('[data-testid="reels-video-player"]')?.getAttribute("data-playback-rate")).toBe("2");
+  });
+
+  it("remembers unfinished progress when swiping back, and resets to 0 after video ends", async () => {
+    const videos = ["v1", "v2", "v3"].map(makeVideo);
+    const fetcher = vi.fn<ReelsBatchFetcher>().mockResolvedValue(videos);
+
+    await renderFeed(fetcher);
+    await act(async () => {
+      playerStubs.onTimeChangeById.get("v1")?.(12.5, 60, false);
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown" }));
+    });
+    expect(container.querySelector('[data-testid="reels-video-player"]')?.getAttribute("data-photo-id")).toBe("v2");
+
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp" }));
+    });
+    const restoredV1 = container.querySelector('[data-testid="reels-video-player"]');
+    expect(restoredV1?.getAttribute("data-photo-id")).toBe("v1");
+    expect(restoredV1?.getAttribute("data-initial-time")).toBe("12.5");
+
+    await act(async () => {
+      playerStubs.onEndedById.get("v1")?.();
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown" }));
+    });
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp" }));
+    });
+    expect(container.querySelector('[data-testid="reels-video-player"]')?.getAttribute("data-initial-time")).toBe("0");
   });
 });

@@ -152,9 +152,10 @@ export function NewVaultAlbumModal({
 
 export function VaultPassphraseModal({
   opened,
+  grant = "",
   onClose,
   onChanged,
-}: Readonly<{ opened: boolean; onClose: () => void; onChanged: () => void }>) {
+}: Readonly<{ opened: boolean; grant?: string; onClose: () => void; onChanged: () => void }>) {
   const { t } = useTranslation();
   return (
     <Modal
@@ -164,7 +165,7 @@ export function VaultPassphraseModal({
       title={t("vault.changePassphrase")}
       styles={modalTitleStyles}
     >
-      <VaultChangePassphrase onChanged={onChanged} />
+      <VaultChangePassphrase grant={grant} onChanged={onChanged} />
     </Modal>
   );
 }

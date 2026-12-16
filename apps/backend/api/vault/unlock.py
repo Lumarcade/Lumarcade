@@ -11,6 +11,7 @@ from __future__ import annotations
 import hashlib
 import hmac
 import secrets
+from collections.abc import Sequence
 from datetime import timedelta
 
 from django.utils import timezone
@@ -27,6 +28,26 @@ GRANT_TTL = timedelta(minutes=3)
 MAX_FAILED_ATTEMPTS = 5
 LOCKOUT = timedelta(minutes=5)
 MIN_PASSPHRASE_LENGTH = 8
+MIN_GESTURE_POINTS = 4
+MAX_GESTURE_POINTS = 9
+
+
+def normalize_gesture(points: Sequence[int]) -> str:
+    """Validate and canonicalize a 3x3 grid gesture sequence without echoing input."""
+    if not (MIN_GESTURE_POINTS <= len(points) <= MAX_GESTURE_POINTS):
+        raise ValueError(
+            f"Connect at least {MIN_GESTURE_POINTS} points."
+        )
+    seen: set[int] = set()
+    normalized: list[str] = []
+    for point in points:
+        if isinstance(point, bool) or not isinstance(point, int) or not (0 <= point <= 8):
+            raise ValueError("Invalid gesture pattern.")
+        if point in seen:
+            raise ValueError("Each dot can only be used once.")
+        seen.add(point)
+        normalized.append(str(point))
+    return "-".join(normalized)
 
 
 def space_for(user: User) -> VaultSpace:

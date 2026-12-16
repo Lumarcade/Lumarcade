@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
-const DEFAULT_COUNTDOWN_SECONDS = 5;
+const DEFAULT_COUNTDOWN_SECONDS = 3;
 
 export type AutoAdvanceCountdown = {
   /** Seconds left until auto-advance, or null when idle. */
@@ -12,7 +12,7 @@ export type AutoAdvanceCountdown = {
 };
 
 /**
- * Counts down `seconds` (default 5) in 1-second steps and invokes `onComplete`
+ * Counts down `seconds` (default 3) in 1-second steps and invokes `onComplete`
  * once when the countdown reaches 0.
  */
 export function useAutoAdvanceCountdown(

@@ -4,7 +4,9 @@ import { fetchReelsBatch, type ReelsOrientation } from "../../api_client/photos/
 
 export type { ReelsOrientation };
 
-export type ReelsPhoto = Pick<PigPhoto, "id" | "image_hash">;
+export type ReelsPhoto = Pick<PigPhoto, "id" | "image_hash"> & {
+  rating?: number;
+};
 
 export type ReelsEntry = {
   /** Stable React key unique even when the same video returns in a later round. */
@@ -37,6 +39,7 @@ export type ReelsQueueState = {
   isFetchingMore: boolean;
   error: unknown;
   retry: () => void;
+  updatePhotoRating: (hash: string, rating: number) => void;
 };
 
 /**
@@ -176,6 +179,19 @@ export function useReelsQueue(
     void loadBatch(itemsLengthRef.current === 0);
   }, [loadBatch]);
 
+  const updatePhotoRating = useCallback((hash: string, rating: number) => {
+    setItems(previous =>
+      previous.map(entry => {
+        const entryHash = entry.photo.image_hash || entry.photo.id;
+        if (entryHash !== hash) return entry;
+        return {
+          ...entry,
+          photo: { ...entry.photo, rating },
+        };
+      })
+    );
+  }, []);
+
   return {
     items,
     seenIds,
@@ -183,5 +199,6 @@ export function useReelsQueue(
     isFetchingMore,
     error,
     retry,
+    updatePhotoRating,
   };
 }

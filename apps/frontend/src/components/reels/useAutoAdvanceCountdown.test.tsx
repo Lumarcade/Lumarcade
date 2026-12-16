@@ -41,7 +41,7 @@ async function mount(onComplete: () => void, seconds?: number) {
 }
 
 describe("useAutoAdvanceCountdown", () => {
-  it("counts down from 5 to 0 and invokes onComplete once", async () => {
+  it("counts down from 3 to 0 and invokes onComplete once", async () => {
     const onComplete = vi.fn<() => void>();
     await mount(onComplete);
     expect(latest.remaining).toBeNull();
@@ -49,9 +49,9 @@ describe("useAutoAdvanceCountdown", () => {
     await act(async () => {
       latest.start();
     });
-    expect(latest.remaining).toBe(5);
+    expect(latest.remaining).toBe(3);
 
-    for (const expected of [4, 3, 2, 1]) {
+    for (const expected of [2, 1]) {
       await act(async () => {
         vi.advanceTimersByTime(1000);
       });
@@ -72,35 +72,35 @@ describe("useAutoAdvanceCountdown", () => {
 
     await act(async () => {
       latest.start();
-      vi.advanceTimersByTime(2000);
+      vi.advanceTimersByTime(1000);
     });
-    expect(latest.remaining).toBe(3);
+    expect(latest.remaining).toBe(2);
 
     await act(async () => {
       latest.cancel();
-      vi.advanceTimersByTime(5000);
+      vi.advanceTimersByTime(3000);
     });
     expect(latest.remaining).toBeNull();
     expect(onComplete).not.toHaveBeenCalled();
   });
 
-  it("resets cleanly back to 5 if start is called again mid-countdown", async () => {
+  it("resets cleanly back to 3 if start is called again mid-countdown", async () => {
     const onComplete = vi.fn<() => void>();
     await mount(onComplete);
 
     await act(async () => {
       latest.start();
-      vi.advanceTimersByTime(3000);
+      vi.advanceTimersByTime(2000);
     });
-    expect(latest.remaining).toBe(2);
+    expect(latest.remaining).toBe(1);
 
     await act(async () => {
       latest.start();
     });
-    expect(latest.remaining).toBe(5);
+    expect(latest.remaining).toBe(3);
 
     await act(async () => {
-      vi.advanceTimersByTime(4000);
+      vi.advanceTimersByTime(2000);
     });
     expect(latest.remaining).toBe(1);
     expect(onComplete).not.toHaveBeenCalled();

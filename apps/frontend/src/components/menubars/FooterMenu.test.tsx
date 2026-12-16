@@ -1,5 +1,6 @@
 import type { ImportJob } from "@librephotos/api-client";
 import { MantineProvider } from "@mantine/core";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import React, { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -10,6 +11,7 @@ import { FooterMenu } from "./FooterMenu";
 
 const stubs = vi.hoisted(() => ({
   logout: vi.fn<() => void>(),
+  navigate: vi.fn<(options: { to: string }) => void>(),
   queue: { items: [], run: "idle" } as QueueState,
   openImports: [] as ImportJob[],
   canQuit: false,
@@ -17,9 +19,13 @@ const stubs = vi.hoisted(() => ({
 }));
 
 vi.mock("@tanstack/react-router", () => ({
-  Link: ({ children }: { children: React.ReactNode }) => <a href="/">{children}</a>,
+  Link: ({ children, onClick }: { children: React.ReactNode; onClick?: (e: React.MouseEvent) => void }) => (
+    <a href="/" onClick={onClick}>
+      {children}
+    </a>
+  ),
   useLocation: () => ({ pathname: "/" }),
-  useNavigate: () => vi.fn<(options: { to: string }) => void>(),
+  useNavigate: () => stubs.navigate,
 }));
 vi.mock("../desktopapp/useQuitDesktopApp", () => ({
   useQuitDesktopApp: () => ({
@@ -51,15 +57,22 @@ const queue = (isUploading: boolean): QueueState => ({
 let root: Root;
 let container: HTMLDivElement;
 
-const openMenu = async () => {
+const renderMenu = async () => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   await act(async () => {
     root.render(
-      // env="test" renders the menu and the dialog inline and without transitions.
-      <MantineProvider env="test">
-        <FooterMenu />
-      </MantineProvider>
+      <QueryClientProvider client={client}>
+        {/* env="test" renders the menu and the dialog inline and without transitions. */}
+        <MantineProvider env="test">
+          <FooterMenu />
+        </MantineProvider>
+      </QueryClientProvider>
     );
   });
+};
+
+const openMenu = async () => {
+  await renderMenu();
   await act(async () =>
     defined(container.querySelector<HTMLButtonElement>('button[aria-label="Account menu"]')).click()
   );
@@ -158,5 +171,40 @@ describe("FooterMenu upload imports (#2739)", () => {
     ];
     await openMenu();
     expect(document.querySelector('[data-testid="import-job-section"]')?.textContent).toContain("3 / 8 ready");
+  });
+});
+
+describe("FooterMenu Videos double-tap shortcut", () => {
+  it("navigates to /videos on single tap and /reels on double tap", async () => {
+    vi.useFakeTimers();
+    try {
+      await renderMenu();
+      const videosTab = [...container.querySelectorAll<HTMLElement>("a")].find(el =>
+        el.textContent?.includes("Videos")
+      );
+      expect(videosTab).toBeDefined();
+
+      await act(async () => {
+        videosTab?.click();
+      });
+      expect(stubs.navigate).not.toHaveBeenCalled();
+
+      await act(async () => {
+        vi.advanceTimersByTime(300);
+      });
+      expect(stubs.navigate).toHaveBeenCalledTimes(1);
+      expect(stubs.navigate).toHaveBeenLastCalledWith({ to: "/videos" });
+
+      stubs.navigate.mockClear();
+      await act(async () => {
+        videosTab?.click();
+        vi.advanceTimersByTime(100);
+        videosTab?.click();
+      });
+      expect(stubs.navigate).toHaveBeenCalledTimes(1);
+      expect(stubs.navigate).toHaveBeenLastCalledWith({ to: "/reels" });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

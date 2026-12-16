@@ -1736,11 +1736,12 @@
     "resultsfor": "“{{query}}”的搜索结果",
     "explore": "探索",
     "exploresubtitle": "图库中的人物、地点和事物",
+    "scopeHint": "可按文件名、人物、地点、标签/事物、描述、图中文字（OCR）和拍摄日期检索",
     "matches": "匹配的人物、地点和事物"
   },
   "spotlight": {
-    "placeholder": "搜索照片、运行命令…",
-    "triggerPlaceholder": "搜索照片、人物和地点",
+    "placeholder": "支持文件名、人物、地点、标签、描述、图中文字和日期，或运行命令…",
+    "triggerPlaceholder": "搜索文件名、人物、地点、标签…",
     "nothingFound": "未找到结果",
     "searchFor": "搜索“{{query}}”",
     "groups": {
@@ -3243,7 +3244,7 @@
       }
     },
     "search": {
-      "title": "没有匹配的照片",
+      "title": "没有匹配的项目",
       "description": "没有与“{{query}}”匹配的结果。请尝试其他关键词、地点、人物或日期。"
     }
   },
@@ -4512,6 +4513,22 @@
     "prompt_review_other": "查看 {{count}} 份已保存的报告"
   },
   "vault": {
+    "unlockByGesture": "手势解锁",
+    "unlockByPassphrase": "口令解锁",
+    "gesturePadLabel": "九宫格手势锁",
+    "gestureHint": "连接至少 4 个点以解锁",
+    "gestureTooShort": "请至少连接 4 个点。",
+    "wrongGesture": "手势不对。",
+    "gestureSettingsTitle": "九宫格手势解锁",
+    "gestureEnableSwitch": "启用手势解锁",
+    "defaultUnlockMethod": "默认解锁方式",
+    "setGesture": "设置手势",
+    "changeGesture": "修改手势",
+    "clearGesture": "清除手势",
+    "gestureDrawFirst": "请绘制新的手势图案（至少 4 个点）",
+    "gestureDrawConfirm": "请再次绘制同一手势以确认",
+    "gestureMismatch": "两次绘制的手势不一致，请重新绘制。",
+    "gestureSaved": "手势已保存。",
     "albumName": "相册名称",
     "changePassphrase": "修改口令",
     "createAlbum": "创建相册",

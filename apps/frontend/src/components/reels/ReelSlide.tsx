@@ -1,4 +1,7 @@
+import { ActionIcon, Menu } from "@mantine/core";
+import { IconHeart, IconHeartFilled } from "@tabler/icons-react";
 import React, { memo } from "react";
+import { useTranslation } from "react-i18next";
 import { mediaUrl } from "../../api_client/media/mediaUrl";
 import { convertedUrl } from "../../util/videoPlayback";
 import { VideoPlayer } from "../lightbox/VideoPlayer";
@@ -7,12 +10,20 @@ import type { ReelsPhoto } from "./useReelsQueue";
 
 export type ReelSlot = "active" | "adjacent" | "far";
 
+const PLAYBACK_RATES = [0.5, 0.75, 1, 1.25, 1.5, 2] as const;
+
 type ReelSlideProps = {
   photo: ReelsPhoto;
   slot: ReelSlot;
   muted: boolean;
+  playbackRate: number;
+  initialTime?: number;
+  isFavorite: boolean;
   preloadNext?: boolean;
   onMutedChange: (muted: boolean) => void;
+  onPlaybackRateChange: (rate: number) => void;
+  onTimeChange: (currentTime: number, duration: number, ended: boolean) => void;
+  onToggleFavorite: () => void;
   onEnded: () => void;
   onPlay: () => void;
 };
@@ -27,11 +38,18 @@ export const ReelSlide = memo(function ReelSlide({
   photo,
   slot,
   muted,
+  playbackRate,
+  initialTime = 0,
+  isFavorite,
   preloadNext = false,
   onMutedChange,
+  onPlaybackRateChange,
+  onTimeChange,
+  onToggleFavorite,
   onEnded,
   onPlay,
 }: ReelSlideProps) {
+  const { t } = useTranslation();
   const hash = photo.image_hash || photo.id;
   const posterUrl = mediaUrl.bigThumbnail(hash);
   const videoUrl = mediaUrl.video(hash);
@@ -70,9 +88,56 @@ export const ReelSlide = memo(function ReelSlide({
         controls
         playing
         muted={muted}
+        playbackRate={playbackRate}
+        initialTime={initialTime}
         onMutedChange={onMutedChange}
+        onPlaybackRateChange={onPlaybackRateChange}
+        onTimeChange={onTimeChange}
         onEnded={onEnded}
       />
+      <div
+        className={classes.sideActions}
+        onClick={event => event.stopPropagation()}
+        onTouchStart={event => event.stopPropagation()}
+        onPointerDown={event => event.stopPropagation()}
+      >
+        <ActionIcon
+          data-testid="reels-favorite-btn"
+          variant="subtle"
+          size="xl"
+          radius="xl"
+          aria-label={isFavorite ? t("reels.unfavorite") : t("reels.favorite")}
+          aria-pressed={isFavorite}
+          className={isFavorite ? `${classes.actionButton} ${classes.favoriteActive}` : classes.actionButton}
+          onClick={onToggleFavorite}
+        >
+          {isFavorite ? <IconHeartFilled size={22} /> : <IconHeart size={22} />}
+        </ActionIcon>
+
+        <Menu position="left-end" withinPortal>
+          <Menu.Target>
+            <button
+              type="button"
+              data-testid="reels-speed-btn"
+              aria-label={t("lightbox.video.speed")}
+              className={classes.speedButton}
+            >
+              {playbackRate}×
+            </button>
+          </Menu.Target>
+          <Menu.Dropdown>
+            {PLAYBACK_RATES.map(rate => (
+              <Menu.Item
+                key={rate}
+                data-active={Math.abs(playbackRate - rate) < 0.01 ? "true" : undefined}
+                onClick={() => onPlaybackRateChange(rate)}
+              >
+                {rate === 1 ? t("lightbox.video.speednormal") : `${rate}×`}
+              </Menu.Item>
+            ))}
+          </Menu.Dropdown>
+        </Menu>
+      </div>
     </div>
   );
 });

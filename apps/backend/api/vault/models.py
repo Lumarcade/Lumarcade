@@ -28,10 +28,22 @@ class VaultSpace(models.Model):
     single-passphrase vault should do.
     """
 
+    UNLOCK_PASSPHRASE = "passphrase"
+    UNLOCK_GESTURE = "gesture"
+    UNLOCK_METHODS = (
+        (UNLOCK_PASSPHRASE, "Passphrase"),
+        (UNLOCK_GESTURE, "Gesture"),
+    )
+
     user = models.OneToOneField(
         User, on_delete=models.CASCADE, related_name="vault_space"
     )
     passphrase_hash = models.CharField(max_length=256, blank=True, default="")
+    gesture_hash = models.CharField(max_length=256, blank=True, default="")
+    gesture_enabled = models.BooleanField(default=False)
+    default_unlock_method = models.CharField(
+        max_length=16, choices=UNLOCK_METHODS, default=UNLOCK_PASSPHRASE
+    )
     grant_hash = models.CharField(max_length=64, blank=True, default="")
     grant_expires_at = models.DateTimeField(null=True, blank=True)
     failed_attempts = models.PositiveIntegerField(default=0)
@@ -53,6 +65,37 @@ class VaultSpace(models.Model):
 
     def passphrase_matches(self, passphrase: str) -> bool:
         return self.has_passphrase and check_password(passphrase, self.passphrase_hash)
+
+    @property
+    def has_gesture(self) -> bool:
+        return bool(self.gesture_hash)
+
+    @property
+    def gesture_active(self) -> bool:
+        return self.gesture_enabled and self.has_gesture
+
+    @property
+    def effective_default_unlock_method(self) -> str:
+        if self.default_unlock_method == self.UNLOCK_GESTURE and self.gesture_active:
+            return self.UNLOCK_GESTURE
+        return self.UNLOCK_PASSPHRASE
+
+    def set_gesture(self, canonical_gesture: str) -> None:
+        self.gesture_hash = make_password(canonical_gesture)
+        self.save(update_fields=["gesture_hash"])
+
+    def clear_gesture(self) -> None:
+        self.gesture_hash = ""
+        self.gesture_enabled = False
+        self.default_unlock_method = self.UNLOCK_PASSPHRASE
+        self.save(
+            update_fields=["gesture_hash", "gesture_enabled", "default_unlock_method"]
+        )
+
+    def gesture_matches(self, canonical_gesture: str) -> bool:
+        return self.gesture_active and check_password(
+            canonical_gesture, self.gesture_hash
+        )
 
     @property
     def is_locked_out(self) -> bool:

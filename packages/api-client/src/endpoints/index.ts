@@ -3640,10 +3640,33 @@ export async function setVaultPassphrase(
   return parseResponse(S.VaultStatus, res, "vault passphrase");
 }
 
-/** Unlock with the passphrase; the answer's token opens the vault for a while. */
-export async function unlockVault(client: ApiClient, passphrase: string): Promise<S.VaultUnlock> {
-  const res = await client.post<unknown>("/vault/unlock/", { passphrase });
+/** Unlock with the passphrase or gesture; the answer's token opens the vault for a while. */
+export async function unlockVault(
+  client: ApiClient,
+  credentials: string | { passphrase?: string; gesture?: number[] }
+): Promise<S.VaultUnlock> {
+  const payload = typeof credentials === "string" ? { passphrase: credentials } : credentials;
+  const res = await client.post<unknown>("/vault/unlock/", payload);
   return parseResponse(S.VaultUnlock, res, "vault unlock");
+}
+
+/** Configure the vault's 3x3 gesture lock (requires an active unlock grant). */
+export async function updateVaultGesture(
+  client: ApiClient,
+  data: {
+    enabled?: boolean;
+    gesture?: number[];
+    default_unlock_method?: "passphrase" | "gesture";
+    clear?: boolean;
+  },
+  token: string
+): Promise<S.VaultStatus> {
+  const res = await client.request<unknown>("/vault/gesture/", {
+    method: "POST",
+    body: data,
+    headers: vaultHeaders(token),
+  });
+  return parseResponse(S.VaultStatus, res, "vault gesture");
 }
 
 /** Lock now; the grant this client holds stops working. */

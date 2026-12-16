@@ -13,6 +13,9 @@ export const VaultStatus = z.object({
   unlocked: z.boolean(),
   // When the current grant ends; null while locked.
   expires_at: z.string().nullable(),
+  has_gesture: z.boolean().optional().default(false),
+  gesture_enabled: z.boolean().optional().default(false),
+  default_unlock_method: z.enum(["passphrase", "gesture"]).optional().default("passphrase"),
 });
 export type VaultStatus = z.infer<typeof VaultStatus>;
 

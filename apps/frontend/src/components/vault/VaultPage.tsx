@@ -61,6 +61,8 @@ export function VaultPage() {
       ) : (
         <VaultEntryPanel
           hasPassphrase={status.data?.has_passphrase ?? false}
+          gestureEnabled={status.data?.gesture_enabled ?? false}
+          defaultUnlockMethod={status.data?.default_unlock_method ?? "passphrase"}
           minutesLeft={minutesLeft}
           onEnter={() => setEntered(true)}
           onLock={lockNow}

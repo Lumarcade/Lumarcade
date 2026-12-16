@@ -286,6 +286,7 @@ export function VaultBrowser({ grant, onLock }: Readonly<{ grant: string; onLock
 
       <VaultPassphraseModal
         opened={passphraseOpen}
+        grant={grant}
         onClose={closePassphrase}
         onChanged={() => {
           closePassphrase();

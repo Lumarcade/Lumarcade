@@ -20,11 +20,13 @@ from django.db.models.functions import Greatest
 
 from api.models import Face, Photo, Tag
 from api.models.photo_search import fold
+from api.search.filters import build_filename_q
 from api.search.semantic import OPENCLIP
 
 FIELD_WEIGHTS: Mapping[str, float] = {
     "people": 6.0,
     "place": 5.0,
+    "filename": 4.5,
     "things": 4.0,
     "caption": 3.0,
     "ocr": 2.0,
@@ -60,6 +62,7 @@ def field_q(term: str) -> dict[str, Q]:
     return {
         "people": _named(pattern),
         "place": Q(search_instance__search_location__iregex=pattern),
+        "filename": build_filename_q(term),
         "things": Q(**{f"{captions}__{OPENCLIP}__tags__iregex": pattern})
         | _tagged(pattern),
         "caption": Q(**{f"{captions}__user_caption__iregex": pattern})
@@ -76,14 +79,17 @@ def candidate_q(group: Sequence[str]) -> Q:
             Q(search_instance__search_folded__icontains=term)
             | Q(ocr__text__icontains=term)
             | _tagged(term_pattern(term))
+            | build_filename_q(term)
             for term in group
         ),
     )
 
 
 def phrase_q(phrase: str) -> Q:
-    return Q(search_instance__search_folded__icontains=fold(phrase)) | Q(
-        ocr__text__icontains=phrase
+    return (
+        Q(search_instance__search_folded__icontains=fold(phrase))
+        | Q(ocr__text__icontains=phrase)
+        | build_filename_q(phrase)
     )
 
 

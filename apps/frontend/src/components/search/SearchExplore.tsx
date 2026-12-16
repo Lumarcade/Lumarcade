@@ -153,7 +153,7 @@ export function SearchExplore({ filters, onChange, onClear, filterPanel }: Props
     <>
       <PageHeader
         title={t("search.explore")}
-        subtitle={t("search.exploresubtitle")}
+        subtitle={t("search.scopeHint")}
         actions={
           <SearchFilterButton
             filters={filters}

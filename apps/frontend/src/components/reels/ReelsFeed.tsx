@@ -2,6 +2,10 @@ import { Button, Loader, Text } from "@mantine/core";
 import { IconVideo } from "@tabler/icons-react";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { z } from "zod";
+import { useSetFavoritePhotosMutation } from "../../api_client/photos/hooks";
+import { useCurrentUserSelfDetailsQuery } from "../../api_client/user/hooks/useCurrentUserSelfDetailsQuery";
+import { STORAGE_KEYS, useStoredState } from "../../util/storage";
 import { ErrorState } from "../common/ErrorState";
 import classes from "./ReelsFeed.module.css";
 import { ReelSlide, type ReelSlot } from "./ReelSlide";
@@ -13,6 +17,8 @@ import { useReelsQueue, type ReelsBatchFetcher, type ReelsOrientation } from "./
 const WHEEL_THRESHOLD_PX = 24;
 const WHEEL_COOLDOWN_MS = 380;
 const TOP_BAR_IDLE_MS = 3000;
+const AUTO_ADVANCE_SECONDS = 3;
+const PlaybackRateSchema = z.number().min(0.5).max(4).catch(1);
 
 type ReelsFeedProps = {
   onBack: () => void;
@@ -84,12 +90,34 @@ function useTopBarAutoFade(alwaysVisible: boolean) {
   return { visible: visible || alwaysVisible, reveal, setHovered };
 }
 
+function ReelsEmptyState({ orientation, onShowAll }: { orientation: ReelsOrientation; onShowAll: () => void }) {
+  const { t } = useTranslation();
+  return (
+    <div className={classes.centerState}>
+      <IconVideo size={40} opacity={0.65} />
+      <Text size="sm" c="gray.3">
+        {orientation === "all" ? t("reels.empty.all") : t("reels.empty.filtered")}
+      </Text>
+      {orientation !== "all" && (
+        <Button variant="white" color="dark" size="xs" radius="xl" onClick={onShowAll}>
+          {t("reels.empty.showAll")}
+        </Button>
+      )}
+    </div>
+  );
+}
+
 export function ReelsFeed({ onBack, fetcher }: ReelsFeedProps) {
   const { t } = useTranslation();
+  const { data: currentUser } = useCurrentUserSelfDetailsQuery();
+  const favoriteMinRating = currentUser?.favorite_min_rating ?? 4;
+  const setFavoriteMutation = useSetFavoritePhotosMutation();
   const [restoredSession] = useState(() => loadReelsSession());
   const [orientation, setOrientation] = useState<ReelsOrientation>(() => restoredSession?.orientation ?? "all");
   const [activeIndex, setActiveIndex] = useState(() => restoredSession?.activeIndex ?? 0);
   const [muted, setMuted] = useState(() => restoredSession?.muted ?? true);
+  const [playbackRate, setPlaybackRate] = useStoredState(STORAGE_KEYS.reelsPlaybackRate, PlaybackRateSchema, 1);
+  const progressByKeyRef = useRef<Map<string, number>>(new Map());
 
   const scrollerRef = useRef<HTMLDivElement | null>(null);
   const slideRefs = useRef<Array<HTMLDivElement | null>>([]);
@@ -138,7 +166,33 @@ export function ReelsFeed({ onBack, fetcher }: ReelsFeedProps) {
     }
   }, [scrollToIndex]);
 
-  const countdown = useAutoAdvanceCountdown(handleAdvanceComplete, 5);
+  const countdown = useAutoAdvanceCountdown(handleAdvanceComplete, AUTO_ADVANCE_SECONDS);
+
+  const handleTimeChange = useCallback((key: string, currentTime: number, duration: number, ended: boolean) => {
+    if (ended || (Number.isFinite(duration) && duration > 0 && currentTime >= duration - 0.5)) {
+      progressByKeyRef.current.delete(key);
+    } else if (currentTime > 0.25) {
+      progressByKeyRef.current.set(key, currentTime);
+    }
+  }, []);
+
+  const handleToggleFavorite = useCallback(
+    (hash: string, currentRating: number) => {
+      const wasFavorite = currentRating >= favoriteMinRating;
+      const nextFavorite = !wasFavorite;
+      const optimisticRating = nextFavorite ? favoriteMinRating : 0;
+      queue.updatePhotoRating(hash, optimisticRating);
+      setFavoriteMutation.mutate(
+        { image_hashes: [hash], favorite: nextFavorite },
+        {
+          onError: () => {
+            queue.updatePhotoRating(hash, currentRating);
+          },
+        }
+      );
+    },
+    [favoriteMinRating, queue, setFavoriteMutation]
+  );
 
   useEffect(() => {
     if (!pendingAdvanceRef.current) return;
@@ -266,39 +320,43 @@ export function ReelsFeed({ onBack, fetcher }: ReelsFeedProps) {
           <ErrorState failure={{ onRetry: queue.retry, retrying: queue.isInitialLoading }} />
         </div>
       ) : queue.items.length === 0 ? (
-        <div className={classes.centerState}>
-          <IconVideo size={40} opacity={0.65} />
-          <Text size="sm" c="gray.3">
-            {orientation === "all" ? t("reels.empty.all") : t("reels.empty.filtered")}
-          </Text>
-          {orientation !== "all" && (
-            <Button variant="white" color="dark" size="xs" radius="xl" onClick={() => handleOrientationChange("all")}>
-              {t("reels.empty.showAll")}
-            </Button>
-          )}
-        </div>
+        <ReelsEmptyState orientation={orientation} onShowAll={() => handleOrientationChange("all")} />
       ) : (
         <div ref={scrollerRef} data-testid="reels-scroller" className={classes.scroller} onWheel={handleWheel}>
-          {queue.items.map((entry, index) => (
-            <div
-              key={entry.key}
-              data-reel-index={index}
-              ref={element => {
-                slideRefs.current[index] = element;
-              }}
-              className={classes.slide}
-            >
-              <ReelSlide
-                photo={entry.photo}
-                slot={slotFor(index, activeIndex)}
-                muted={muted}
-                preloadNext={index === activeIndex + 1}
-                onMutedChange={setMuted}
-                onEnded={countdown.start}
-                onPlay={cancelCountdown}
-              />
-            </div>
-          ))}
+          {queue.items.map((entry, index) => {
+            const hash = entry.photo.image_hash || entry.photo.id;
+            const rating = entry.photo.rating ?? 0;
+            const isFavorite = rating >= favoriteMinRating;
+            return (
+              <div
+                key={entry.key}
+                data-reel-index={index}
+                ref={element => {
+                  slideRefs.current[index] = element;
+                }}
+                className={classes.slide}
+              >
+                <ReelSlide
+                  photo={entry.photo}
+                  slot={slotFor(index, activeIndex)}
+                  muted={muted}
+                  playbackRate={playbackRate}
+                  initialTime={progressByKeyRef.current.get(entry.key) ?? 0}
+                  isFavorite={isFavorite}
+                  preloadNext={index === activeIndex + 1}
+                  onMutedChange={setMuted}
+                  onPlaybackRateChange={nextRate => setPlaybackRate(() => nextRate)}
+                  onTimeChange={(time, duration, ended) => handleTimeChange(entry.key, time, duration, ended)}
+                  onToggleFavorite={() => handleToggleFavorite(hash, rating)}
+                  onEnded={() => {
+                    progressByKeyRef.current.delete(entry.key);
+                    countdown.start();
+                  }}
+                  onPlay={cancelCountdown}
+                />
+              </div>
+            );
+          })}
         </div>
       )}
 

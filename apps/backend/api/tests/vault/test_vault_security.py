@@ -268,3 +268,72 @@ class VaultIsolationTest(VaultTestCase):
         self.assertEqual(item.name, "escape.jpg")
         path = storage.item_path(self.user.pk, item.stored_name)
         self.assertNotIn("..", str(path))
+
+
+class VaultGestureTest(VaultTestCase):
+    def test_gesture_requires_grant_and_stores_hashed(self) -> None:
+        self.set_passphrase()
+        # Refused without unlock grant
+        resp = self.client.post(
+            "/api/vault/gesture/",
+            {"gesture": [0, 1, 2, 5, 8]},
+            content_type="application/json",
+        )
+        self.assertEqual(resp.status_code, 403)
+
+        token = self.unlock()
+        resp = self.client.post(
+            "/api/vault/gesture/",
+            {"gesture": [0, 1, 2, 5, 8], "default_unlock_method": "gesture"},
+            content_type="application/json",
+            HTTP_X_VAULT_TOKEN=token,
+        )
+        self.assertEqual(resp.status_code, 200, resp.content)
+        body = resp.json()
+        self.assertTrue(body["has_gesture"])
+        self.assertTrue(body["gesture_enabled"])
+        self.assertEqual(body["default_unlock_method"], "gesture")
+
+        space = VaultSpace.objects.get(user=self.user)
+        self.assertNotIn("0-1-2-5-8", space.gesture_hash)
+        self.assertTrue(space.gesture_matches("0-1-2-5-8"))
+
+        # Unlock with gesture
+        unlock_resp = self.client.post(
+            "/api/vault/unlock/",
+            {"gesture": [0, 1, 2, 5, 8]},
+            content_type="application/json",
+        )
+        self.assertEqual(unlock_resp.status_code, 200, unlock_resp.content)
+        new_token = unlock_resp.json()["token"]
+        self.assertTrue(unlock_resp.json()["unlocked"])
+
+        # Wrong gesture is rejected with 403
+        bad_resp = self.client.post(
+            "/api/vault/unlock/",
+            {"gesture": [0, 4, 8, 7]},
+            content_type="application/json",
+        )
+        self.assertEqual(bad_resp.status_code, 403)
+        self.assertEqual(bad_resp.json()["errors"][0]["code"], "vault_gesture_wrong")
+
+        # Disable gesture resets default to passphrase and blocks gesture unlock
+        disable_resp = self.client.post(
+            "/api/vault/gesture/",
+            {"enabled": False},
+            content_type="application/json",
+            HTTP_X_VAULT_TOKEN=new_token,
+        )
+        self.assertEqual(disable_resp.status_code, 200)
+        self.assertFalse(disable_resp.json()["gesture_enabled"])
+        self.assertEqual(disable_resp.json()["default_unlock_method"], "passphrase")
+
+        blocked_resp = self.client.post(
+            "/api/vault/unlock/",
+            {"gesture": [0, 1, 2, 5, 8]},
+            content_type="application/json",
+        )
+        self.assertEqual(blocked_resp.status_code, 403)
+        self.assertEqual(
+            blocked_resp.json()["errors"][0]["code"], "vault_gesture_disabled"
+        )

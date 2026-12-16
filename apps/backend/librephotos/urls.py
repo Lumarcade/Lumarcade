@@ -449,6 +449,7 @@ urlpatterns = [
     path("api/ai-restore/start/", ai_restore.AIRestoreStartView.as_view()),
     path("api/vault/status/", vault.VaultStatusView.as_view()),
     path("api/vault/passphrase/", vault.VaultPassphraseView.as_view()),
+    path("api/vault/gesture/", vault.VaultGestureView.as_view()),
     path("api/vault/unlock/", vault.VaultUnlockView.as_view()),
     path("api/vault/lock/", vault.VaultLockView.as_view()),
     path("api/vault/albums/", vault.VaultAlbumView.as_view()),

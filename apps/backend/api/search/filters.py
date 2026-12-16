@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 import operator
+import re
 from functools import reduce
 from typing import TypeVar, cast
 
@@ -51,6 +52,14 @@ def annotate_ocr_search[ModelT: Model, RowT](
             ocr_search=SearchVector("ocr__text", config=OCR_SEARCH_CONFIG)
         ),
     )
+
+
+def build_filename_q(term: str) -> Q:
+    """Return a ``Q`` matching a photo whose main filename contains ``term``
+    (case-insensitive, basename only so parent directory names do not match).
+    """
+    pattern = rf"[^/\\]*{re.escape(term)}[^/\\]*$"
+    return Q(main_file__path__iregex=pattern)
 
 
 def build_ocr_search_q(search_term: str, vendor: str) -> Q:
@@ -195,6 +204,7 @@ class SemanticSearchFilter(filters.SearchFilter):
             queries = [Q(**{orm_lookup: search_term}) for orm_lookup in orm_lookups]
             queries.append(build_folded_search_q(fold(search_term), folded_tags))
             queries.append(build_user_place_q(fold(search_term), folded_places))
+            queries.append(build_filename_q(search_term))
 
             # OR the OCR match in per-term, matching the shape of the field
             # lookups above: each term may be satisfied by any field or by the

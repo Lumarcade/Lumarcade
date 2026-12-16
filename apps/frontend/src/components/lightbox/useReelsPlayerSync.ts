@@ -1,0 +1,112 @@
+import type React from "react";
+import { useCallback, useEffect, useRef } from "react";
+
+type Options = {
+  videoRef: React.RefObject<HTMLVideoElement | null>;
+  src: string;
+  hasFaceStart: boolean;
+  muted?: boolean;
+  playbackRate?: number;
+  initialTime?: number;
+  onMutedChange?: (muted: boolean) => void;
+  onPlaybackRateChange?: (rate: number) => void;
+  onTimeChange?: (currentTime: number, duration: number, ended: boolean) => void;
+};
+
+/** Keeps playbackRate, muted state, initial resume timestamp, and time updates synced on `<video>`. */
+export function useReelsPlayerSync({
+  videoRef,
+  src,
+  hasFaceStart,
+  muted,
+  playbackRate,
+  initialTime,
+  onMutedChange,
+  onPlaybackRateChange,
+  onTimeChange,
+}: Options) {
+  const restoredInitialTimeRef = useRef(false);
+  const onTimeChangeRef = useRef(onTimeChange);
+  onTimeChangeRef.current = onTimeChange;
+  const onMutedChangeRef = useRef(onMutedChange);
+  onMutedChangeRef.current = onMutedChange;
+  const onPlaybackRateChangeRef = useRef(onPlaybackRateChange);
+  onPlaybackRateChangeRef.current = onPlaybackRateChange;
+
+  const applyPlaybackRate = useCallback(() => {
+    const video = videoRef.current;
+    if (!video || playbackRate === undefined) return;
+    if (video.defaultPlaybackRate !== playbackRate) {
+      video.defaultPlaybackRate = playbackRate;
+    }
+    if (Math.abs(video.playbackRate - playbackRate) > 0.01) {
+      video.playbackRate = playbackRate;
+    }
+  }, [videoRef, playbackRate]);
+
+  useEffect(() => {
+    restoredInitialTimeRef.current = false;
+  }, [src]);
+
+  useEffect(() => {
+    applyPlaybackRate();
+  }, [applyPlaybackRate, src]);
+
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video || muted === undefined) return;
+    if (video.muted !== muted) {
+      video.muted = muted;
+    }
+  }, [videoRef, muted, src]);
+
+  useEffect(() => {
+    const video = videoRef.current;
+    return () => {
+      if (video && onTimeChangeRef.current) {
+        onTimeChangeRef.current(video.currentTime, video.duration, video.ended);
+      }
+    };
+  }, [videoRef, src]);
+
+  const restoreInitialTime = useCallback(() => {
+    if (restoredInitialTimeRef.current || hasFaceStart || !initialTime || initialTime <= 0) {
+      return;
+    }
+    const video = videoRef.current;
+    if (!video || video.readyState < 1) return;
+    if (Number.isFinite(video.duration) && video.duration > 0 && initialTime >= video.duration - 0.5) {
+      restoredInitialTimeRef.current = true;
+      return;
+    }
+    try {
+      video.currentTime = initialTime;
+    } catch {
+      // Ignore seek errors on unseekable streams
+    }
+    restoredInitialTimeRef.current = true;
+  }, [videoRef, initialTime, hasFaceStart]);
+
+  const onRateChange = useCallback(() => {
+    const video = videoRef.current;
+    if (!video || video.readyState < 1) return;
+    if (playbackRate !== undefined && Math.abs(video.playbackRate - playbackRate) <= 0.01) {
+      return;
+    }
+    onPlaybackRateChangeRef.current?.(video.playbackRate);
+  }, [videoRef, playbackRate]);
+
+  const onVolumeChange = useCallback(() => {
+    const video = videoRef.current;
+    if (!video) return;
+    onMutedChangeRef.current?.(video.muted);
+  }, [videoRef]);
+
+  const onTimeUpdate = useCallback(() => {
+    const video = videoRef.current;
+    if (!video) return;
+    onTimeChangeRef.current?.(video.currentTime, video.duration, video.ended);
+  }, [videoRef]);
+
+  return { applyPlaybackRate, restoreInitialTime, onRateChange, onVolumeChange, onTimeUpdate };
+}
