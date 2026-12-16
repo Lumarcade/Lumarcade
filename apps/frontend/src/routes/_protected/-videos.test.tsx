@@ -8,8 +8,11 @@ import i18n from "../../i18n";
 import { defined } from "../../util/defined.test-utils";
 
 type PhotoListViewProps = React.ComponentProps<typeof PhotoListView>;
-type RouteOptions = { component?: React.ComponentType };
-type ListOptions = { photosetType: Photoset; order?: PhotoOrder };
+type RouteOptions = {
+  component?: React.ComponentType;
+  validateSearch?: (search: Record<string, unknown>) => Record<string, unknown>;
+};
+type ListOptions = { photosetType: Photoset; order?: PhotoOrder; minVideoSeconds?: number };
 type Asked = [string, MediaType | undefined, SearchFilters | undefined, SearchSort | undefined, unknown];
 
 const video = PigPhoto.parse({
@@ -21,6 +24,8 @@ const video = PigPhoto.parse({
 
 const stubs = vi.hoisted(() => ({
   routes: {} as Record<string, RouteOptions>,
+  search: {} as { minDuration?: number; photo?: string },
+  navigate: vi.fn<(opts: unknown) => void>(),
   order: "newest" as PhotoOrder,
   listOptions: [] as [ListOptions, { skip?: boolean } | undefined][],
   dayOptions: [] as [ListOptions, { skip?: boolean } | undefined][],
@@ -39,7 +44,10 @@ const stubs = vi.hoisted(() => ({
 vi.mock("@tanstack/react-router", () => ({
   createFileRoute: (path: string) => (options: RouteOptions) => {
     stubs.routes[path] = options;
-    return {};
+    return {
+      useNavigate: () => stubs.navigate,
+      useSearch: () => stubs.search,
+    };
   },
 }));
 vi.mock("../../api_client/albums/hooks", () => ({
@@ -84,6 +92,8 @@ beforeAll(async () => {
 
 afterEach(() => {
   stubs.order = "newest";
+  stubs.search = {};
+  stubs.navigate.mockReset();
   stubs.listOptions = [];
   stubs.dayOptions = [];
   stubs.asked = [];
@@ -139,5 +149,24 @@ describe("the Videos page sort", () => {
 
     expect(props.photoset).toEqual([]);
     expect(props.headerActions).toBeUndefined();
+  });
+
+  it("initializes and preserves the duration filter from the minDuration URL search param", async () => {
+    const validate = defined(stubs.routes["/_protected/videos"]?.validateSearch);
+    expect(validate({ minDuration: "30", photo: "abc" })).toEqual({ minDuration: 30, photo: "abc" });
+    expect(validate({ minDuration: "0" })).toEqual({});
+    expect(validate({ minDuration: "bad" })).toEqual({});
+
+    stubs.search = { minDuration: 30 };
+    await renderVideos();
+
+    expect(stubs.listOptions.at(-1)).toEqual([
+      { photosetType: Photoset.VIDEOS, order: "newest", minVideoSeconds: 30 },
+      { skip: false },
+    ]);
+    expect(stubs.dayOptions.at(-1)).toEqual([
+      { photosetType: Photoset.VIDEOS, order: "newest", minVideoSeconds: 30 },
+      { skip: false },
+    ]);
   });
 });

@@ -1,5 +1,5 @@
 import { Button, Stack } from "@mantine/core";
-import React, { useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { z } from "zod";
 import { useLockVaultMutation, useVaultStatusQuery } from "../../api_client/vault/hooks";
@@ -32,10 +32,43 @@ export function VaultPage() {
   const unlocked = Boolean(grant) && status.data?.unlocked === true;
   const minutesLeft = Math.max(1, Math.round((GRACE_MS - (Date.now() - saved.at)) / 60000));
 
-  const lockNow = () => {
+  const lockNow = useCallback(() => {
     setEntered(false);
+    setSaved(() => ({ token: "", at: 0 }));
     lock.mutate(undefined, { onSettled: () => setSaved(() => ({ token: "", at: 0 })) });
-  };
+  }, [lock, setSaved]);
+
+  useEffect(() => {
+    if (entered && status.data?.unlocked === false) {
+      setEntered(false);
+      setSaved(() => ({ token: "", at: 0 }));
+    }
+  }, [entered, status.data?.unlocked, setSaved]);
+
+  useEffect(() => {
+    const recheck = () => {
+      if (!saved.token || Date.now() - saved.at >= GRACE_MS) {
+        setEntered(false);
+        if (saved.token || saved.at) {
+          setSaved(() => ({ token: "", at: 0 }));
+        }
+        return;
+      }
+      void status.refetch();
+    };
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "visible") recheck();
+    };
+    const onPageShow = (event: PageTransitionEvent) => {
+      if (event.persisted) recheck();
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    window.addEventListener("pageshow", onPageShow);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+      window.removeEventListener("pageshow", onPageShow);
+    };
+  }, [saved.at, saved.token, setSaved, status]);
 
   const onUnlocked = (token: string) => {
     setSaved(() => ({ token, at: Date.now() }));

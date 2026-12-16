@@ -102,6 +102,26 @@ export function writeStored(key: StorageKey, value: unknown): void {
   listeners.get(key)?.forEach(listener => listener());
 }
 
+/** Removes `key` (and any legacy alias) from localStorage and tells subscribers. */
+export function removeStored(key: StorageKey): void {
+  try {
+    localStorage.removeItem(key);
+    const legacyKey = LEGACY_KEYS[key];
+    if (legacyKey !== undefined) localStorage.removeItem(legacyKey);
+  } catch (e) {
+    console.error(`Error removing ${key} from localStorage:`, e);
+  }
+  listeners.get(key)?.forEach(listener => listener());
+}
+
+/** Clears per-user playback, roam, and private-space grant state on account/session boundaries. */
+export function clearUserSessionStorage(): void {
+  removeStored(STORAGE_KEYS.reelsSession);
+  removeStored(STORAGE_KEYS.reelsPlaybackRate);
+  removeStored(STORAGE_KEYS.roamState);
+  removeStored(STORAGE_KEYS.vaultGrant);
+}
+
 const LANGUAGE_STORAGE_KEY = "i18nextLng.v2";
 
 export function readStoredLanguage(area: "local" | "session"): string | undefined {

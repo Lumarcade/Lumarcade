@@ -10,6 +10,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import React, { act, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { STORAGE_KEYS } from "../../../util/storage";
 import { useLogoutMutation } from "./useLogoutMutation";
 
 const post = vi.fn<(endpoint: string, data?: unknown) => Promise<unknown>>();
@@ -98,5 +99,20 @@ describe("useLogoutMutation", () => {
     expect(beginLogout).toHaveBeenCalledTimes(1);
     expect(seen).toEqual(['settling with cookies ""', "blacklist"]);
     expect(post).toHaveBeenCalledWith("/auth/token/blacklist/", { refresh: "r" });
+  });
+
+  it("clears per-user playback, roam, and vault storage on logout", async () => {
+    post.mockResolvedValue({});
+    localStorage.setItem(STORAGE_KEYS.reelsSession, JSON.stringify({ items: ["v1"] }));
+    localStorage.setItem(STORAGE_KEYS.reelsPlaybackRate, JSON.stringify(1.5));
+    localStorage.setItem(STORAGE_KEYS.roamState, JSON.stringify({ ids: ["p1"] }));
+    localStorage.setItem(STORAGE_KEYS.vaultGrant, JSON.stringify({ token: "secret", at: Date.now() }));
+
+    await logOut();
+
+    expect(localStorage.getItem(STORAGE_KEYS.reelsSession)).toBeNull();
+    expect(localStorage.getItem(STORAGE_KEYS.reelsPlaybackRate)).toBeNull();
+    expect(localStorage.getItem(STORAGE_KEYS.roamState)).toBeNull();
+    expect(localStorage.getItem(STORAGE_KEYS.vaultGrant)).toBeNull();
   });
 });

@@ -19,8 +19,11 @@ import {
 import { useNavigate } from "@tanstack/react-router";
 import React from "react";
 import { useTranslation } from "react-i18next";
+import { queryClient } from "../../api_client/api";
 import { useFetchImageTagQuery } from "../../api_client/server";
+import { useLockVaultMutation } from "../../api_client/vault/hooks";
 import { isPrivateDoor, libraryUrl, privateAlbumUrl } from "../../util/privateDoor";
+import { clearUserSessionStorage } from "../../util/storage";
 import { BottomSheet } from "../common/BottomSheet";
 import { UserAvatar, userDisplayName } from "../common/UserAvatar";
 import classes from "./AccountSheet.module.css";
@@ -58,6 +61,17 @@ export function AccountSheet({ opened, onClose, user, imports, onLogout }: Props
   const door = isPrivateDoor();
   const albumUrl = door ? null : privateAlbumUrl();
   const library = door ? libraryUrl() : null;
+  const lockVault = useLockVaultMutation();
+  const lockPrivateDoor = () => {
+    onClose();
+    lockVault.mutate(undefined, {
+      onSettled: () => {
+        queryClient.clear();
+        clearUserSessionStorage();
+        window.location.replace(window.location.href);
+      },
+    });
+  };
   const openPrivateAlbum = () => {
     onClose();
     if (albumUrl) {
@@ -92,7 +106,9 @@ export function AccountSheet({ opened, onClose, user, imports, onLogout }: Props
         ]
       : []),
     { icon: IconArrowsShuffle, label: t("sidemenu.roam"), onClick: go("/roam") },
-    ...(door ? [] : [{ icon: IconLock, label: t("sidemenu.privatespace"), onClick: openPrivateAlbum }]),
+    ...(door
+      ? [{ icon: IconLock, label: t("vault.lock"), onClick: lockPrivateDoor }]
+      : [{ icon: IconLock, label: t("sidemenu.privatespace"), onClick: openPrivateAlbum }]),
     { icon: IconTrash, label: t("photos.deleted"), onClick: go(TRASH_LINK) },
     ...(user?.is_superuser && !door
       ? [{ icon: IconAdjustments, label: t("topmenu.adminarea"), onClick: go("/admin") }]

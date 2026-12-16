@@ -2,7 +2,7 @@ import { Photoset } from "@librephotos/api-client";
 import type { BulkPhotoQuery } from "@librephotos/api-client";
 import { IconVideo as Video } from "@tabler/icons-react";
 import { createFileRoute } from "@tanstack/react-router";
-import React, { useMemo, useState } from "react";
+import React, { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { useDateAlbumDayPages, useFetchDateAlbumsQuery } from "../../api_client/albums/hooks";
 import { useSearchPhotosQuery } from "../../api_client/search/hooks";
@@ -11,7 +11,7 @@ import { useListFailure } from "../../components/common/useListFailure";
 import { DurationChips } from "../../components/photolist/DurationChips";
 import { PhotoListView } from "../../components/photolist/PhotoListView";
 import type { EmptyStateConfig } from "../../components/photolist/PhotoListView";
-import { validatePhotoSearch } from "../../components/photolist/photoSearch";
+import { withPhotoSearch } from "../../components/photolist/photoSearch";
 import { isSizeSort } from "../../components/photolist/photoSort";
 import { PhotoSortMenu } from "../../components/photolist/PhotoSortMenu";
 import { useGroupedPhotos } from "../../components/photolist/useGroupedPhotos";
@@ -22,15 +22,31 @@ import { STORAGE_KEYS } from "../../util/storage";
 const VIDEOS_BY_DAY: BulkPhotoQuery = { video: true };
 const VIDEOS_BY_SIZE: BulkPhotoQuery = { ...VIDEOS_BY_DAY, show_all_stack_photos: true };
 
+type VideosSearch = { minDuration?: number };
+
+function validateVideosSearch(search: Record<string, unknown>): VideosSearch {
+  const raw = search.minDuration;
+  const parsed = typeof raw === "number" ? raw : typeof raw === "string" && raw.trim() !== "" ? Number(raw) : NaN;
+  return Number.isFinite(parsed) && parsed > 0 ? { minDuration: parsed } : {};
+}
+
 export const Route = createFileRoute("/_protected/videos")({
   component: OnlyVideos,
-  validateSearch: validatePhotoSearch,
+  validateSearch: withPhotoSearch(validateVideosSearch),
 });
 
 function OnlyVideos() {
   const { t } = useTranslation();
+  const navigate = Route.useNavigate();
+  const search = Route.useSearch();
   // 时长筛选（1.6.0.73）：0 表示不限，其余是秒数。
-  const [minSeconds, setMinSeconds] = useState(0);
+  const minSeconds = search.minDuration ?? 0;
+  const setMinSeconds = (next: number) => {
+    void navigate({
+      search: prev => ({ ...prev, minDuration: next > 0 ? next : undefined }),
+      replace: true,
+    });
+  };
   const { order: photoOrder } = usePhotoOrder();
   const photoSort = usePhotoSort(STORAGE_KEYS.photoSortVideos, photoOrder);
   const { sort } = photoSort;

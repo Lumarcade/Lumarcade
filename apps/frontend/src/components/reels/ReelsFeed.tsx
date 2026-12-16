@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { z } from "zod";
 import { useSetFavoritePhotosMutation } from "../../api_client/photos/hooks";
+import { currentUser as currentSessionUserId } from "../../api_client/session";
 import { useCurrentUserSelfDetailsQuery } from "../../api_client/user/hooks/useCurrentUserSelfDetailsQuery";
 import { STORAGE_KEYS, useStoredState } from "../../util/storage";
 import { ErrorState } from "../common/ErrorState";
@@ -112,7 +113,8 @@ export function ReelsFeed({ onBack, fetcher }: ReelsFeedProps) {
   const { data: currentUser } = useCurrentUserSelfDetailsQuery();
   const favoriteMinRating = currentUser?.favorite_min_rating ?? 4;
   const setFavoriteMutation = useSetFavoritePhotosMutation();
-  const [restoredSession] = useState(() => loadReelsSession());
+  const [restoredSession] = useState(() => loadReelsSession(Date.now(), currentSessionUserId()));
+  const activeUserId = currentUser?.id ?? currentSessionUserId();
   const [orientation, setOrientation] = useState<ReelsOrientation>(() => restoredSession?.orientation ?? "all");
   const [activeIndex, setActiveIndex] = useState(() => restoredSession?.activeIndex ?? 0);
   const [muted, setMuted] = useState(() => restoredSession?.muted ?? true);
@@ -145,9 +147,23 @@ export function ReelsFeed({ onBack, fetcher }: ReelsFeedProps) {
   }, [queue.items.length, restoredSession]);
 
   useEffect(() => {
+    if (currentUser?.id !== undefined && restoredSession && (restoredSession.userId ?? null) !== currentUser.id) {
+      progressByKeyRef.current.clear();
+      clearReelsSession();
+    }
+  }, [currentUser?.id, restoredSession]);
+
+  useEffect(() => {
     if (queue.isInitialLoading || queue.items.length === 0) return;
-    saveReelsSession({ orientation, items: queue.items, activeIndex, seenIds: [...queue.seenIds], muted });
-  }, [orientation, queue.items, queue.seenIds, queue.isInitialLoading, activeIndex, muted]);
+    saveReelsSession({
+      userId: activeUserId,
+      orientation,
+      items: queue.items,
+      activeIndex,
+      seenIds: [...queue.seenIds],
+      muted,
+    });
+  }, [activeUserId, orientation, queue.items, queue.seenIds, queue.isInitialLoading, activeIndex, muted]);
 
   const scrollToIndex = useCallback((nextIndex: number) => {
     const clamped = Math.max(0, Math.min(nextIndex, itemsLengthRef.current - 1));

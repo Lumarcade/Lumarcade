@@ -207,4 +207,38 @@ describe("FooterMenu Videos double-tap shortcut", () => {
       vi.useRealTimers();
     }
   });
+
+  it("renders a visible Reels tab and cancels delayed /videos navigation when tapping another tab or Account", async () => {
+    vi.useFakeTimers();
+    try {
+      await renderMenu();
+      const tabs = [...container.querySelectorAll<HTMLElement>("a")];
+      const videosTab = tabs.find(el => el.textContent?.includes("Videos"));
+      const reelsTab = tabs.find(el => el.textContent?.includes("Reels"));
+      const photosTab = tabs.find(el => el.textContent?.includes("Photos"));
+      const accountBtn = container.querySelector<HTMLButtonElement>('button[aria-label="Account menu"]');
+
+      expect(reelsTab).toBeDefined();
+      expect(photosTab).toBeDefined();
+      expect(accountBtn).not.toBeNull();
+
+      await act(async () => {
+        videosTab?.click();
+        vi.advanceTimersByTime(100);
+        reelsTab?.click();
+        vi.advanceTimersByTime(300);
+      });
+      expect(stubs.navigate).not.toHaveBeenCalledWith({ to: "/videos" });
+
+      await act(async () => {
+        videosTab?.click();
+        vi.advanceTimersByTime(100);
+        accountBtn?.click();
+        vi.advanceTimersByTime(300);
+      });
+      expect(stubs.navigate).not.toHaveBeenCalledWith({ to: "/videos" });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

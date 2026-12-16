@@ -97,10 +97,15 @@ export const useUpdateVaultGestureMutation = (grant: string, options: MutationEr
 };
 
 export const useLockVaultMutation = () => {
-  const refresh = useRefreshVault();
+  const queryClient = useQueryClient();
+  const purge = () => {
+    queryClient.removeQueries({ queryKey: vaultKeys.all });
+    queryClient.removeQueries({ queryKey: vaultRoamKeys.all });
+  };
   return useMutation({
     mutationFn: () => endpoints.lockVault(apiClient),
-    onSettled: refresh,
+    onMutate: purge,
+    onSettled: purge,
   });
 };
 

@@ -26,6 +26,8 @@ export function useReelsPlayerSync({
   onTimeChange,
 }: Options) {
   const restoredInitialTimeRef = useRef(false);
+  const needsInitialRestoreRef = useRef(false);
+  needsInitialRestoreRef.current = !hasFaceStart && Boolean(initialTime && initialTime > 0) && !restoredInitialTimeRef.current;
   const onTimeChangeRef = useRef(onTimeChange);
   onTimeChangeRef.current = onTimeChange;
   const onMutedChangeRef = useRef(onMutedChange);
@@ -63,8 +65,13 @@ export function useReelsPlayerSync({
   useEffect(() => {
     const video = videoRef.current;
     return () => {
-      if (video && onTimeChangeRef.current) {
-        onTimeChangeRef.current(video.currentTime, video.duration, video.ended);
+      if (video) {
+        if (!needsInitialRestoreRef.current && onTimeChangeRef.current) {
+          onTimeChangeRef.current(video.currentTime, video.duration, video.ended);
+        }
+        if (!video.paused) {
+          video.pause();
+        }
       }
     };
   }, [videoRef, src]);
@@ -77,6 +84,7 @@ export function useReelsPlayerSync({
     if (!video || video.readyState < 1) return;
     if (Number.isFinite(video.duration) && video.duration > 0 && initialTime >= video.duration - 0.5) {
       restoredInitialTimeRef.current = true;
+      needsInitialRestoreRef.current = false;
       return;
     }
     try {
@@ -85,6 +93,7 @@ export function useReelsPlayerSync({
       // Ignore seek errors on unseekable streams
     }
     restoredInitialTimeRef.current = true;
+    needsInitialRestoreRef.current = false;
   }, [videoRef, initialTime, hasFaceStart]);
 
   const onRateChange = useCallback(() => {
@@ -104,7 +113,7 @@ export function useReelsPlayerSync({
 
   const onTimeUpdate = useCallback(() => {
     const video = videoRef.current;
-    if (!video) return;
+    if (!video || needsInitialRestoreRef.current) return;
     onTimeChangeRef.current?.(video.currentTime, video.duration, video.ended);
   }, [videoRef]);
 

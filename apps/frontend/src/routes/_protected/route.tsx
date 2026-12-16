@@ -1,6 +1,8 @@
+import { endpoints } from "@librephotos/api-client";
 import { AppShell } from "@mantine/core";
 import { createFileRoute, Navigate, Outlet, useLocation } from "@tanstack/react-router";
-import React from "react";
+import React, { useEffect } from "react";
+import { apiClient, queryClient } from "../../api_client/api";
 import { useIsAuthenticatedQuery, usePendingSetup } from "../../api_client/auth";
 import { PhoneNotices } from "../../components/common/PhoneNotices";
 import { DesktopAppExtras } from "../../components/desktopapp/DesktopAppExtras";
@@ -20,6 +22,8 @@ import { SupportProvider } from "../../components/support/SupportProvider";
 import { UploadDropTarget, UploadProgressCard, UploadProvider } from "../../components/upload";
 import { WhatsNewProvider } from "../../components/whatsnew/WhatsNewProvider";
 import { FOOTER_HEIGHT, LEFT_MENU_WIDTH, RAIL_MENU_WIDTH, TOP_MENU_HEIGHT } from "../../uiConstants";
+import { isPrivateDoor } from "../../util/privateDoor";
+import { clearUserSessionStorage } from "../../util/storage";
 
 export const Route = createFileRoute("/_protected")({
   component: AppShellProtected,
@@ -35,6 +39,34 @@ function AppShellProtected() {
   const { step: pendingSetupStep } = usePendingSetup();
   // Keep the query string too, so the login can return to exactly this view.
   const { pathname, search } = window.location;
+
+  useEffect(() => {
+    if (!isPrivateDoor()) return undefined;
+    const verifyDoor = async () => {
+      try {
+        const status = await endpoints.fetchVaultStatus(apiClient);
+        if (!status.unlocked) {
+          queryClient.clear();
+          clearUserSessionStorage();
+          window.location.replace(window.location.href);
+        }
+      } catch {
+        // 403 vault_locked is already handled in api.ts; ignore transient errors here.
+      }
+    };
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "visible") void verifyDoor();
+    };
+    const onPageShow = (event: PageTransitionEvent) => {
+      if (event.persisted) void verifyDoor();
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    window.addEventListener("pageshow", onPageShow);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+      window.removeEventListener("pageshow", onPageShow);
+    };
+  }, []);
 
   if (!isAuthenticated) {
     // The server's address opens the public gallery when the admin opened it to everyone (#434).

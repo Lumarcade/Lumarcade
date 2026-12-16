@@ -46,6 +46,12 @@ def _is_asset(path: str) -> bool:
     return "." in path.rsplit("/", 1)[-1]
 
 
+def _no_store(response: HttpResponse) -> HttpResponse:
+    response["Cache-Control"] = "no-store, private"
+    response["Pragma"] = "no-cache"
+    return response
+
+
 class PrivateDoorMiddleware:
     def __init__(self, get_response: Callable[[HttpRequest], HttpResponse]) -> None:
         self.get_response = get_response
@@ -63,24 +69,26 @@ class PrivateDoorMiddleware:
 
     def dispatch(self, request: HttpRequest) -> HttpResponse:
         if _is_api_allowed(request.path):
-            return self.get_response(request)
+            return _no_store(self.get_response(request))
         if request.path.startswith("/api/"):
             if _grant_valid(_token_of(request)):
-                return self.get_response(request)
-            return JsonResponse(
-                {
-                    "errors": [
-                        {
-                            "field": "detail",
-                            "message": LOCKED_MESSAGE,
-                            "code": "vault_locked",
-                        }
-                    ]
-                },
-                status=403,
+                return _no_store(self.get_response(request))
+            return _no_store(
+                JsonResponse(
+                    {
+                        "errors": [
+                            {
+                                "field": "detail",
+                                "message": LOCKED_MESSAGE,
+                                "code": "vault_locked",
+                            }
+                        ]
+                    },
+                    status=403,
+                )
             )
         if _is_asset(request.path):
             return self.get_response(request)
         if _grant_valid(_token_of(request)):
-            return self.get_response(request)
-        return locked_page(request)
+            return _no_store(self.get_response(request))
+        return _no_store(locked_page(request))

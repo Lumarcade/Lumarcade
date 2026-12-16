@@ -1,7 +1,7 @@
 import { Divider, Flex, Menu, UnstyledButton } from "@mantine/core";
 import { useDisclosure } from "@mantine/hooks";
 import { Link, useLocation, useNavigate } from "@tanstack/react-router";
-import React, { useEffect, useRef } from "react";
+import React, { useCallback, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { useLogoutMutation } from "../../api_client/auth";
 import { useCurrentUserSelfDetailsQuery } from "../../api_client/user/hooks/useCurrentUserSelfDetailsQuery";
@@ -29,24 +29,25 @@ export function FooterMenu(): React.JSX.Element {
   const lastVideoTapRef = useRef(0);
   const videoTapTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  useEffect(
-    () => () => {
-      if (videoTapTimerRef.current !== null) {
-        clearTimeout(videoTapTimerRef.current);
-      }
-    },
-    []
-  );
+  const cancelPendingVideoTap = useCallback(() => {
+    if (videoTapTimerRef.current !== null) {
+      clearTimeout(videoTapTimerRef.current);
+      videoTapTimerRef.current = null;
+    }
+    lastVideoTapRef.current = 0;
+  }, []);
+
+  useEffect(() => cancelPendingVideoTap, [cancelPendingVideoTap]);
+
+  useEffect(() => {
+    cancelPendingVideoTap();
+  }, [pathname, cancelPendingVideoTap]);
 
   const handleVideosTap = (event: React.MouseEvent) => {
     event.preventDefault();
     const now = Date.now();
     if (now - lastVideoTapRef.current <= 280) {
-      if (videoTapTimerRef.current !== null) {
-        clearTimeout(videoTapTimerRef.current);
-        videoTapTimerRef.current = null;
-      }
-      lastVideoTapRef.current = 0;
+      cancelPendingVideoTap();
       void navigate({ to: "/photos" });
       return;
     }
@@ -85,7 +86,7 @@ export function FooterMenu(): React.JSX.Element {
       </>
     );
     const link = item.submenu ? (
-      <UnstyledButton key={key} className={classes.tab} data-active={active}>
+      <UnstyledButton key={key} className={classes.tab} data-active={active} onClick={cancelPendingVideoTap}>
         {content}
       </UnstyledButton>
     ) : (
@@ -98,7 +99,7 @@ export function FooterMenu(): React.JSX.Element {
         aria-current={active ? "page" : undefined}
         className={classes.tab}
         data-active={active}
-        onClick={item.link === "/videos" ? handleVideosTap : undefined}
+        onClick={item.link === "/videos" ? handleVideosTap : cancelPendingVideoTap}
       >
         {content}
       </UnstyledButton>
@@ -125,6 +126,7 @@ export function FooterMenu(): React.JSX.Element {
                   key={subkey}
                   leftSection={submenuIcon}
                   onClick={() => {
+                    cancelPendingVideoTap();
                     if (submenuLink !== undefined) {
                       void navigate({ to: submenuLink });
                     }
@@ -145,7 +147,14 @@ export function FooterMenu(): React.JSX.Element {
   return (
     <Flex className={classes.bar} justify="space-around" align="center">
       {links}
-      <UnstyledButton className={classes.tab} aria-label={t("topmenu.accountmenu")} onClick={openSheet}>
+      <UnstyledButton
+        className={classes.tab}
+        aria-label={t("topmenu.accountmenu")}
+        onClick={() => {
+          cancelPendingVideoTap();
+          openSheet();
+        }}
+      >
         <span className={classes.pill} aria-hidden>
           <UserAvatar user={user} size={26} />
         </span>

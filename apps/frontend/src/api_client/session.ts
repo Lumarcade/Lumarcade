@@ -1,5 +1,5 @@
 import { userIdFromAccessToken } from "@librephotos/api-client";
-import { forgetOpenKey } from "../util/storage";
+import { clearUserSessionStorage, forgetOpenKey } from "../util/storage";
 import { clearAuthCookies, getAuthCookie } from "./authCookies";
 import { loadPage, reloadPage } from "./pageLoad";
 
@@ -22,6 +22,7 @@ export function onSessionBoundary(listener: () => void): () => void {
 }
 
 function crossSessionBoundary(): void {
+  clearUserSessionStorage();
   boundaryListeners.forEach(listener => listener());
 }
 

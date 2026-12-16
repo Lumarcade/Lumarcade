@@ -1,6 +1,6 @@
 import { endpoints } from "@librephotos/api-client";
 import { useMutation } from "@tanstack/react-query";
-import { forgetOpenKey } from "../../../util/storage";
+import { clearUserSessionStorage, forgetOpenKey } from "../../../util/storage";
 import { apiClient } from "../../api";
 import { clearAuthCookies, getAuthCookie } from "../../authCookies";
 import { beginLogout, redirectToLogin } from "../../session";
@@ -10,6 +10,7 @@ const logout = async () => {
   beginLogout();
   clearAuthCookies();
   forgetOpenKey();
+  clearUserSessionStorage();
   return await endpoints.logout(apiClient, refresh);
 };
 

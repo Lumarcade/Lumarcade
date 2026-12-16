@@ -8,6 +8,7 @@ import {
 import { MutationCache, QueryCache, QueryClient } from "@tanstack/react-query";
 import { notification } from "../service/notifications";
 import { isPrivateDoor } from "../util/privateDoor";
+import { clearUserSessionStorage } from "../util/storage";
 import { ApiError } from "./apiError";
 import { clearAuthCookies, getAuthCookie, setAuthCookie } from "./authCookies";
 import { reportMutationError, reportWriteError } from "./mutationErrors";
@@ -176,7 +177,9 @@ function lockTheDoor(): void {
     return;
   }
   doorReloading = true;
-  window.location.reload();
+  queryClient.clear();
+  clearUserSessionStorage();
+  window.location.replace(window.location.href);
 }
 
 async function call<T>(endpoint: string, run: () => Promise<T>): Promise<T> {

@@ -17,11 +17,14 @@ import {
 import { useNavigate, useRouterState } from "@tanstack/react-router";
 import React, { useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
+import { queryClient } from "../../api_client/api";
 import { useLogoutMutation } from "../../api_client/auth";
 import { useOpenUpgradeTaskCount } from "../../api_client/jobs/hooks/useUpgradeTasks";
 import { useCurrentUserSelfDetailsQuery } from "../../api_client/user/hooks/useCurrentUserSelfDetailsQuery";
+import { useLockVaultMutation } from "../../api_client/vault/hooks";
 import { useJobQueue } from "../../hooks/useJobQueue";
 import { isPrivateDoor, libraryUrl, privateAlbumUrl } from "../../util/privateDoor";
+import { clearUserSessionStorage } from "../../util/storage";
 import { UserAvatar, userDisplayName } from "../common/UserAvatar";
 import { QuitDesktopAppModal } from "../desktopapp/QuitDesktopAppModal";
 import { useQuitDesktopApp } from "../desktopapp/useQuitDesktopApp";
@@ -68,6 +71,17 @@ export function ProfileButton(): React.ReactNode {
   const door = isPrivateDoor();
   const privateUrl = door ? null : privateAlbumUrl();
   const library = door ? libraryUrl() : null;
+  const lockVault = useLockVaultMutation();
+  const lockPrivateDoor = () => {
+    menu.close();
+    lockVault.mutate(undefined, {
+      onSettled: () => {
+        queryClient.clear();
+        clearUserSessionStorage();
+        window.location.replace(window.location.href);
+      },
+    });
+  };
   const openPrivateAlbum = () => {
     menu.close();
     if (privateUrl) {
@@ -182,7 +196,11 @@ export function ProfileButton(): React.ReactNode {
             </>
           )}
 
-          {!door && (
+          {door ? (
+            <Menu.Item leftSection={<Lock size={18} stroke={1.75} />} onClick={lockPrivateDoor}>
+              {t("vault.lock")}
+            </Menu.Item>
+          ) : (
             <Menu.Item leftSection={<Lock size={18} stroke={1.75} />} onClick={openPrivateAlbum}>
               {t("sidemenu.privatespace")}
             </Menu.Item>

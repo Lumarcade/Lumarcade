@@ -24,6 +24,7 @@ describe("reelsSession", () => {
 
     const restored = loadReelsSession(t0 + REELS_SESSION_TTL_MS - 1000);
     expect(restored).toEqual({
+      userId: null,
       orientation: "portrait",
       items: [
         { key: "v1#1", photo: { id: "v1", image_hash: "h1" } },
@@ -34,6 +35,25 @@ describe("reelsSession", () => {
       muted: false,
       savedAt: t0,
     });
+  });
+
+  it("rejects and clears a snapshot belonging to a different user", () => {
+    const t0 = 1_700_000_000_000;
+    saveReelsSession(
+      {
+        userId: 1,
+        orientation: "all",
+        items: [{ key: "v1#1", photo: { id: "v1", image_hash: "h1" } }],
+        activeIndex: 0,
+        seenIds: ["v1"],
+        muted: true,
+      },
+      t0
+    );
+
+    expect(loadReelsSession(t0 + 1000, 1)?.userId).toBe(1);
+    expect(loadReelsSession(t0 + 1000, 2)).toBeNull();
+    expect(loadReelsSession(t0 + 1000, 1)).toBeNull();
   });
 
   it("expires and clears snapshots older than 5 minutes", () => {

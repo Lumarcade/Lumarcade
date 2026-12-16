@@ -267,3 +267,15 @@ class PrivateDoorTest(APITestCase):
         )
         self.assertEqual(unlocked.status_code, 200, unlocked.content)
         self.assertTrue(unlocked.json()["unlocked"])
+
+    def test_private_door_responses_are_no_store(self) -> None:
+        self.open_door()
+        api_res = self.private_get("/api/days/")
+        self.assertEqual(api_res.status_code, 200)
+        self.assertIn("no-store", api_res["Cache-Control"])
+        self.assertEqual(api_res["Pragma"], "no-cache")
+
+        page_res = self.private_get("/")
+        self.assertEqual(page_res.status_code, 200)
+        self.assertIn("no-store", page_res["Cache-Control"])
+        self.assertEqual(page_res["Pragma"], "no-cache")

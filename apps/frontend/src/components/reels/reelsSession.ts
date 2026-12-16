@@ -6,6 +6,7 @@ export const REELS_SESSION_TTL_MS = 5 * 60 * 1000;
 const MAX_STORED_ITEMS = 50;
 
 const ReelsSessionSchema = z.object({
+  userId: z.number().nullable().optional(),
   orientation: z.enum(["all", "portrait", "landscape"]),
   items: z.array(
     z.object({
@@ -24,6 +25,7 @@ const ReelsSessionSchema = z.object({
 });
 
 export type ReelsSessionSnapshot = {
+  userId?: number | null;
   orientation: ReelsOrientation;
   items: ReelsEntry[];
   activeIndex: number;
@@ -32,9 +34,16 @@ export type ReelsSessionSnapshot = {
   savedAt: number;
 };
 
-export function loadReelsSession(now: number = Date.now()): ReelsSessionSnapshot | null {
+export function loadReelsSession(
+  now: number = Date.now(),
+  expectedUserId?: number | null
+): ReelsSessionSnapshot | null {
   const saved = readStored(STORAGE_KEYS.reelsSession, ReelsSessionSchema.nullable(), null);
   if (!saved || saved.items.length === 0) return null;
+  if (expectedUserId !== undefined && (saved.userId ?? null) !== expectedUserId) {
+    clearReelsSession();
+    return null;
+  }
   if (now - saved.savedAt > REELS_SESSION_TTL_MS || now < saved.savedAt) {
     clearReelsSession();
     return null;
@@ -56,6 +65,7 @@ export function saveReelsSession(snapshot: Omit<ReelsSessionSnapshot, "savedAt">
     activeIndex = Math.max(0, Math.min(activeIndex - start, items.length - 1));
   }
   const payload: ReelsSessionSnapshot = {
+    userId: snapshot.userId ?? null,
     orientation: snapshot.orientation,
     items,
     activeIndex,
