@@ -1,4 +1,4 @@
-import { albumKeys, endpoints, photoKeys, statsKeys, vaultKeys, vaultRoamKeys } from "@librephotos/api-client";
+import { albumKeys, endpoints, photoGridKeys, photoKeys, statsKeys, vaultKeys, vaultRoamKeys } from "@librephotos/api-client";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { vaultUploadConcurrencyForTier } from "../../util/performanceTier";
 import { apiClient } from "../api";
@@ -182,8 +182,10 @@ export const useMoveOutVaultItemsMutation = (grant: string, options: MutationErr
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: vaultKeys.all });
       void queryClient.invalidateQueries({ queryKey: photoKeys.all });
+      void queryClient.invalidateQueries({ queryKey: photoGridKeys.all });
       void queryClient.invalidateQueries({ queryKey: albumKeys.all });
       void queryClient.invalidateQueries({ queryKey: statsKeys.counts() });
+      void queryClient.invalidateQueries({ queryKey: statsKeys.photoMonthCounts() });
     },
   });
 };
@@ -196,7 +198,9 @@ export const usePurgeVaultItemsMutation = (grant: string, options: MutationError
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: vaultKeys.all });
       void queryClient.invalidateQueries({ queryKey: photoKeys.all });
+      void queryClient.invalidateQueries({ queryKey: photoGridKeys.all });
       void queryClient.invalidateQueries({ queryKey: statsKeys.counts() });
+      void queryClient.invalidateQueries({ queryKey: statsKeys.photoMonthCounts() });
     },
   });
 };
@@ -248,8 +252,10 @@ export const useImportToVaultMutation = (options: MutationErrorOptions = {}) => 
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: vaultKeys.all });
       void queryClient.invalidateQueries({ queryKey: photoKeys.all });
+      void queryClient.invalidateQueries({ queryKey: photoGridKeys.all });
       void queryClient.invalidateQueries({ queryKey: albumKeys.all });
       void queryClient.invalidateQueries({ queryKey: statsKeys.counts() });
+      void queryClient.invalidateQueries({ queryKey: statsKeys.photoMonthCounts() });
     },
   });
 };
