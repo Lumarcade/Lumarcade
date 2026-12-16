@@ -14,6 +14,21 @@ const stubs = vi.hoisted(() => ({
   data: undefined as Record<string, unknown> | undefined,
   isError: false,
   isFetching: false,
+  scanMutate: vi.fn<() => void>(),
+  deleteMutate: vi.fn<() => void>(),
+  navigate: vi.fn<(opts: unknown) => void>(),
+}));
+
+vi.mock("@tanstack/react-router", () => ({
+  useNavigate: () => stubs.navigate,
+}));
+
+vi.mock("../../api_client/jobs/hooks", () => ({
+  useScanPhotosMutation: () => ({ mutate: stubs.scanMutate, isPending: false }),
+}));
+
+vi.mock("../../api_client/photos/hooks", () => ({
+  useMarkPhotosDeletedMutation: () => ({ mutate: stubs.deleteMutate, isPending: false }),
 }));
 
 vi.mock("../../api_client/integrity/hooks", () => ({
@@ -80,9 +95,11 @@ const text = () =>
 describe("the integrity report", () => {
   it("says how many photos have a problem and lists the first ones", () => {
     expect(text()).toContain("6 of 100 photos have a problem");
+    expect(text()).toContain("a.mp4");
     expect(text()).toContain("abc123");
     expect(text()).toContain(i18n.t("integrity.reason.missing_thumbnail"));
     expect(text()).toContain(i18n.t("integrity.reason.unprobed_video"));
+    expect(text()).toContain(i18n.t("integrity.rescanFix"));
   });
 
   it("says everything is complete when nothing is broken", async () => {

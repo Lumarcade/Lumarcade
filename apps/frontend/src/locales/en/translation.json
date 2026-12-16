@@ -788,7 +788,8 @@
     "backtolibrary": "Back to the library",
     "privatespace": "Private space",
     "reels": "Reels",
-    "roam": "Roam"
+    "roam": "Roam",
+    "videosLongPressHint": "Click for Videos, long-press for Photos"
   },
   "memories": {
     "title": "Memories",
@@ -5767,7 +5768,15 @@
       "unprobed_video": "Video unread"
     },
     "error": "Could not read the report",
-    "errordescription": "The library's integrity report did not load. Try again in a moment."
+    "errordescription": "The library's integrity report did not load. Try again in a moment.",
+    "actionHint": "Missing thumbnails, unread videos, or missing details can usually be fixed by rescanning without deleting anything. If a missing file row refers to a file removed from disk, you can move it to the trash.",
+    "rescanFix": "Rescan & fix",
+    "openLibrary": "Open Library status",
+    "refresh": "Refresh",
+    "trashMissingFiles": "Move {{count}} missing-file entries to trash",
+    "actions": "Actions",
+    "viewItem": "View item",
+    "moveToTrash": "Move to trash"
   },
   "defaulttimezone": "Default timezone",
   "timezoneexplain": "Used by date rules that say \"in user default timezone\" (for example video creation times, which cameras store in UTC) and to decide which day Memories counts as today. It does not change how dates are displayed. Run Rescan after changing it to re-date existing photos.",

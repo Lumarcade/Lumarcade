@@ -1,5 +1,5 @@
 ﻿import { ActionIcon, Menu, Text, Tooltip, useComputedColorScheme, useMantineTheme } from "@mantine/core";
-import { IconChevronRight as ChevronRight, IconCopy as Copy, IconHeart as Heart, IconBook } from "@tabler/icons-react";
+import { IconBrandGithub, IconChevronRight as ChevronRight, IconCopy as Copy, IconBook } from "@tabler/icons-react";
 import { useLocation, useNavigate } from "@tanstack/react-router";
 import React, { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -7,7 +7,7 @@ import { useDuplicateStatsQuery } from "../../api_client/duplicates";
 import { useAuth } from "../../hooks/useAuth";
 import { useFormatLocale } from "../../hooks/useFormatLocale";
 import { useIsDesktopLayout } from "../../hooks/useIsDesktopLayout";
-import { DOCUMENTATION_LINK, SUPPORT_LINK } from "../../uiConstants";
+import { LUMARCADE_GUIDE_LINK, LUMARCADE_REPO_LINK } from "../../uiConstants";
 import { formatFileSize } from "../../util/fileSize";
 import { getNavigationItems, isNavItemActive, TRASH_LINK } from "./navigation";
 import { activePinnedLink, usePinnedDestinations } from "./pinnedDestinations";
@@ -202,7 +202,7 @@ export function SideMenuNarrow(): React.JSX.Element {
             <Tooltip label={t("docs")}>
               <ActionIcon
                 component="a"
-                href={DOCUMENTATION_LINK}
+                href={LUMARCADE_GUIDE_LINK}
                 target="_blank"
                 rel="noreferrer"
                 variant="subtle"
@@ -213,18 +213,18 @@ export function SideMenuNarrow(): React.JSX.Element {
                 <IconBook size={16} stroke={1.75} />
               </ActionIcon>
             </Tooltip>
-            <Tooltip label={t("supportus")}>
+            <Tooltip label="GitHub">
               <ActionIcon
                 component="a"
-                href={SUPPORT_LINK}
+                href={LUMARCADE_REPO_LINK}
                 target="_blank"
                 rel="noreferrer"
                 variant="subtle"
                 color="gray"
                 size="md"
-                aria-label={t("supportus")}
+                aria-label="GitHub"
               >
-                <Heart size={16} stroke={2} />
+                <IconBrandGithub size={16} stroke={1.75} />
               </ActionIcon>
             </Tooltip>
           </div>

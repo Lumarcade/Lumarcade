@@ -4,9 +4,13 @@
  * gap where the page has one.
  */
 .narrow {
-  max-width: 920px;
+  width: 100%;
+  max-width: 1120px;
+  margin-inline: auto;
 }
 
 .wide {
-  max-width: calc(920px + 220px + var(--mantine-spacing-xl));
+  width: 100%;
+  max-width: 1360px;
+  margin-inline: auto;
 }

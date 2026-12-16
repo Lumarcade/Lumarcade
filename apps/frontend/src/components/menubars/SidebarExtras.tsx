@@ -2,7 +2,7 @@ import type { UserAlbumInfo } from "@librephotos/api-client";
 import { Menu, Text, UnstyledButton } from "@mantine/core";
 import { IconAdjustmentsHorizontal, IconCheck, IconLibraryPhoto } from "@tabler/icons-react";
 import { useNavigate } from "@tanstack/react-router";
-import React from "react";
+import React, { useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { z } from "zod";
 import { useFetchSharedAlbumsWithMeQuery, useFetchUserAlbumsQuery } from "../../api_client/albums/hooks";
@@ -26,17 +26,51 @@ type NavRowProps = Readonly<{
   onNavigate: (link: string) => void;
   /** A quiet count after the label (the faces waiting on a pinned Faces row); none at 0. */
   count?: number;
+  onLongPress?: () => void;
+  title?: string;
 }>;
 
+const LONG_PRESS_MS = 450;
+
 /** A sidebar row like the sections above it: a real link, so Ctrl/Cmd-click opens a new tab. */
-function NavRow({ link, active, icon, label, onNavigate, count }: NavRowProps) {
+function NavRow({ link, active, icon, label, onNavigate, count, onLongPress, title }: NavRowProps) {
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const longPressedRef = useRef(false);
+
+  const clearLongPress = () => {
+    if (timerRef.current !== null) {
+      clearTimeout(timerRef.current);
+      timerRef.current = null;
+    }
+  };
+
   return (
     <a
       className={classes.link}
       data-active={active}
       aria-current={active ? "page" : undefined}
       href={link}
+      title={title}
+      onPointerDown={event => {
+        if (!onLongPress || event.button !== 0) return;
+        clearLongPress();
+        longPressedRef.current = false;
+        timerRef.current = setTimeout(() => {
+          timerRef.current = null;
+          longPressedRef.current = true;
+          onLongPress();
+        }, LONG_PRESS_MS);
+      }}
+      onPointerUp={clearLongPress}
+      onPointerLeave={clearLongPress}
+      onPointerCancel={clearLongPress}
       onClick={event => {
+        clearLongPress();
+        if (longPressedRef.current) {
+          longPressedRef.current = false;
+          event.preventDefault();
+          return;
+        }
         if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
         event.preventDefault();
         onNavigate(link);
@@ -124,6 +158,7 @@ export function SidebarExtras({
     <>
       {pinned.map(destination => {
         const link = destination.id === "vault" && privateUrl !== null ? privateUrl : destination.link;
+        const isVideos = destination.id === "videos";
         return (
           <NavRow
             key={destination.id}
@@ -133,6 +168,12 @@ export function SidebarExtras({
             label={t(destination.label)}
             onNavigate={go}
             count={destination.id === "faces" ? facesToReview : undefined}
+            onLongPress={isVideos ? () => go("/photos") : undefined}
+            title={
+              isVideos
+                ? t("sidemenu.videosLongPressHint", { defaultValue: "Click for Videos, long-press for Photos" })
+                : undefined
+            }
           />
         );
       })}

@@ -73,3 +73,19 @@ class IntegrityReportViewTestCase(TestCase):
 
     def test_anonymous_is_refused(self):
         self.assertEqual(401, APIClient().get("/api/integrity/").status_code)
+
+    def test_out_of_library_and_trashed_photos_are_excluded_from_broken(self):
+        vault_photo = create_test_photo(owner=self.user)
+        Photo.objects.filter(pk=vault_photo.pk).update(
+            out_of_library=True, hidden=True, main_file=None
+        )
+        trashed_photo = create_test_photo(owner=self.user)
+        Photo.objects.filter(pk=trashed_photo.pk).update(
+            in_trashcan=True, main_file=None
+        )
+
+        body = self._report()
+
+        self.assertEqual(1, body["total"])
+        self.assertEqual(0, body["broken"])
+        self.assertEqual([], body["entries"])

@@ -40,13 +40,16 @@ export function FooterMenu(): React.JSX.Element {
   useEffect(() => cancelPendingVideoTap, [cancelPendingVideoTap]);
 
   useEffect(() => {
-    cancelPendingVideoTap();
-  }, [pathname, cancelPendingVideoTap]);
+    if (videoTapTimerRef.current !== null) {
+      clearTimeout(videoTapTimerRef.current);
+      videoTapTimerRef.current = null;
+    }
+  }, [pathname]);
 
   const handleVideosTap = (event: React.MouseEvent) => {
     event.preventDefault();
     const now = Date.now();
-    if (now - lastVideoTapRef.current <= 280) {
+    if (now - lastVideoTapRef.current <= 400) {
       cancelPendingVideoTap();
       void navigate({ to: "/photos" });
       return;
@@ -59,7 +62,13 @@ export function FooterMenu(): React.JSX.Element {
       videoTapTimerRef.current = null;
       lastVideoTapRef.current = 0;
       void navigate({ to: "/videos" });
-    }, 280);
+    }, 400);
+  };
+
+  const handleVideosDoubleClick = (event: React.MouseEvent) => {
+    event.preventDefault();
+    cancelPendingVideoTap();
+    void navigate({ to: "/photos" });
   };
 
   // Three sections and the account button (1.6.0.26): Trash and the private
@@ -100,6 +109,7 @@ export function FooterMenu(): React.JSX.Element {
         className={classes.tab}
         data-active={active}
         onClick={item.link === "/videos" ? handleVideosTap : cancelPendingVideoTap}
+        onDoubleClick={item.link === "/videos" ? handleVideosDoubleClick : undefined}
       >
         {content}
       </UnstyledButton>

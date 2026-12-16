@@ -9,6 +9,8 @@ export const PAYPAL_DONATE_LINK = "https://www.paypal.com/donate/?hosted_button_
 export const GITHUB_REPO_LINK = "https://github.com/LibrePhotos/librephotos";
 export const TRANSLATE_LINK = "https://hosted.weblate.org/engage/librephotos/";
 export const DOCUMENTATION_LINK = "https://docs.librephotos.com";
+export const LUMARCADE_GUIDE_LINK = "https://lumarcade.asia/guide/";
+export const LUMARCADE_REPO_LINK = "https://github.com/YuQueMAX/Lumarcade";
 export const IMPRESSUM_LINK = "https://docs.librephotos.com/impressum";
 export const PRIVACY_POLICY_LINK = "https://docs.librephotos.com/datenschutz";
 

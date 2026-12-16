@@ -35,7 +35,6 @@ const SWITCHER_PREFIXES = [
   "/recent",
   "/user/",
   "/photos",
-  "/videos",
   "/screenshots",
   "/documents",
 ];

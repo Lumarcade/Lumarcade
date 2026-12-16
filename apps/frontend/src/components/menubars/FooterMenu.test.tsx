@@ -190,7 +190,7 @@ describe("FooterMenu Videos double-tap shortcut", () => {
       expect(stubs.navigate).not.toHaveBeenCalled();
 
       await act(async () => {
-        vi.advanceTimersByTime(300);
+        vi.advanceTimersByTime(450);
       });
       expect(stubs.navigate).toHaveBeenCalledTimes(1);
       expect(stubs.navigate).toHaveBeenLastCalledWith({ to: "/videos" });
@@ -226,7 +226,7 @@ describe("FooterMenu Videos double-tap shortcut", () => {
         videosTab?.click();
         vi.advanceTimersByTime(100);
         reelsTab?.click();
-        vi.advanceTimersByTime(300);
+        vi.advanceTimersByTime(450);
       });
       expect(stubs.navigate).not.toHaveBeenCalledWith({ to: "/videos" });
 
@@ -234,7 +234,7 @@ describe("FooterMenu Videos double-tap shortcut", () => {
         videosTab?.click();
         vi.advanceTimersByTime(100);
         accountBtn?.click();
-        vi.advanceTimersByTime(300);
+        vi.advanceTimersByTime(450);
       });
       expect(stubs.navigate).not.toHaveBeenCalledWith({ to: "/videos" });
     } finally {

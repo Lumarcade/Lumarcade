@@ -32,7 +32,9 @@ class IntegrityReportView(APIView):
     @extend_schema(responses=IntegrityReportSerializer)
     def get(self, request: Request) -> Response:
         user = request_user(request)
-        photos = Photo.objects.owned_by(user)
+        photos = Photo.objects.owned_by(user).filter(
+            removed=False, out_of_library=False
+        )
 
         # The four ways a photo is incomplete, as OR-combined filters so the list
         # and the counts cannot drift apart.
@@ -43,8 +45,10 @@ class IntegrityReportView(APIView):
             Q(video_codec__isnull=True) | Q(video_codec="")
         )
         # Missing metadata is reported but not breakage: the photo still shows, it just
-        # has no size or camera details.
-        broken = missing_file | missing_thumbnail | unprobed_video
+        # has no size or camera details. Items already in trash are excluded from broken.
+        broken = ~Q(in_trashcan=True) & (
+            missing_file | missing_thumbnail | unprobed_video
+        )
 
         totals = photos.aggregate(
             total=Count("id"),
