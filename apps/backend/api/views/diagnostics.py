@@ -1,12 +1,16 @@
 import json
 import shutil
 import socket
+import sqlite3
 import tempfile
+from contextlib import closing
+from functools import lru_cache
 from pathlib import Path
 
 from django.conf import settings
 from django.db import connection
 from django.db.migrations.executor import MigrationExecutor
+from django.db.migrations.recorder import MigrationRecorder
 from django.http import HttpResponse
 from drf_spectacular.utils import extend_schema
 from rest_framework.permissions import IsAdminUser
@@ -59,15 +63,51 @@ def _grid_thumbnails_complete(root: Path) -> bool:
     return True
 
 
-def status():
-    root = Path(settings.MEDIA_ROOT)
+def valid_backup(path: Path) -> bool:
+    """Check a finished standalone snapshot without creating SQLite side files."""
+    try:
+        if not path.is_file() or path.stat().st_size < 512:
+            return False
+        if any(Path(str(path) + suffix).exists() for suffix in ("-wal", "-journal")):
+            return False
+        with closing(sqlite3.connect(path.as_uri() + "?mode=ro&immutable=1", uri=True)) as db:
+            return (
+                db.execute("PRAGMA quick_check").fetchone() == ("ok",)
+                and db.execute("SELECT 1 FROM django_migrations WHERE app='api' LIMIT 1").fetchone() is not None
+            )
+    except (OSError, sqlite3.Error, ValueError):
+        return False
+
+
+def _migration_check():
     executor = MigrationExecutor(connection)
+    return not executor.migration_plan(executor.loader.graph.leaf_nodes())
+
+
+@lru_cache(maxsize=1)
+def _quick_migration_check(alias, applied):
+    # The graph is fixed for this process. Cache only the verdict, never a
+    # connection or executor. A different applied set forces a fresh plan.
+    return _migration_check()
+
+
+def status(quick=False):
+    root = Path(settings.MEDIA_ROOT)
     db = sqlite_file(connection)
     backup_writable = True if db is None else _dir_writable(backup_dir(db))
-    backup_available = bool(db and any(backup_dir(db).glob("*.sqlite3")))
+    details = {}
+    if not quick:
+        details["更新前备份可用"] = bool(
+            db and any(valid_backup(path) for path in backup_dir(db).glob("*.sqlite3"))
+        )
     grid_dir_ok = (root / GRID_SQUARE_DIR).is_dir()
-    grid_complete = grid_dir_ok and _grid_thumbnails_complete(root)
-    migrated = not executor.migration_plan(executor.loader.graph.leaf_nodes())
+    if not quick:
+        details["网格缩略图完整"] = grid_dir_ok and _grid_thumbnails_complete(root)
+    if quick:
+        applied = frozenset(MigrationRecorder(connection).applied_migrations())
+        migrated = _quick_migration_check(connection.alias, applied)
+    else:
+        migrated = _migration_check()
     media_ok = root.is_dir()
     disk_ok = shutil.disk_usage(root if root.exists() else Path.cwd()).free > 2**30
     core_healthy = all(
@@ -77,16 +117,15 @@ def status():
             disk_ok,
             backup_writable,
             grid_dir_ok,
-            grid_complete,
+            details.get("网格缩略图完整", True),
         )
     )
     return {
         "当前服务可用": True,
-        "普通图库运行健康": core_healthy,
+        ("基础检查通过（未核验备份与缩略图文件）" if quick else "普通图库运行健康"): core_healthy,
         "备份目录可写": backup_writable,
-        "更新前备份可用": backup_available,
+        **details,
         "网格缩略图目录可用": grid_dir_ok,
-        "网格缩略图完整": grid_complete,
         "存在待完成任务": LongRunningJob.objects.filter(finished=False).exists(),
         "存在失败任务": LongRunningJob.objects.filter(failed=True).exists(),
         "数据库迁移完成": migrated,
@@ -103,7 +142,7 @@ class Diagnostics(APIView):
     @extend_schema(parameters=[DiagnosticsQuery], responses={200: REPORT_SCHEMA})
     def get(self, request):
         options = parse_query(request, DiagnosticsQuery)
-        report = status()
+        report = status(quick=True) if options["quick"] and not options["export"] else status()
         if any(not isinstance(value, bool) for value in report.values()):
             raise Conflict("无法安全导出诊断报告")
         body = json.dumps(report, ensure_ascii=False, indent=2)

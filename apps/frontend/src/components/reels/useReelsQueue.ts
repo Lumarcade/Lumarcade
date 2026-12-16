@@ -38,6 +38,7 @@ export type ReelsQueueState = {
   isInitialLoading: boolean;
   isFetchingMore: boolean;
   error: unknown;
+  trimStart: (count: number) => void;
   retry: () => void;
   updatePhotoRating: (hash: string, rating: number) => void;
 };
@@ -66,7 +67,8 @@ export function useReelsQueue(
   const [error, setError] = useState<unknown>(null);
 
   const generationRef = useRef(0);
-  const entrySeqRef = useRef(hasMatchingInitial ? initialSnapshot.items.length : 0);
+  // Restored snapshots may have dropped the beginning of the queue.
+  const entrySeqRef = useRef(Number(items.at(-1)?.key.split("#").at(-1)) || items.length);
   const hydratedOrientationRef = useRef<ReelsOrientation | null>(hasMatchingInitial ? orientation : null);
   const inFlightRef = useRef(false);
   const exhaustedRef = useRef(false);
@@ -194,6 +196,10 @@ export function useReelsQueue(
 
   return {
     items,
+    trimStart(count) {
+      itemsLengthRef.current -= count;
+      setItems(previous => previous.slice(count));
+    },
     seenIds,
     isInitialLoading,
     isFetchingMore,

@@ -17,7 +17,7 @@ const GUIDANCE: Record<string, DiagnosticGuidance> = {
   },
   更新前备份可用: {
     optional: true,
-    impact: "尚未检测到更新前数据库备份文件（全新安装或尚未触发迁移升级时属正常）。",
+    impact: "未找到通过 SQLite 结构检查且含迁移记录的备份（全新安装或尚未触发迁移升级时属正常）。",
     nextStep: "在升级版本前建议保留至少一份可用备份。",
   },
   网格缩略图目录可用: {
@@ -68,7 +68,7 @@ export function DiagnosticsCard() {
   const [error, setError] = useState(false);
   const [loading, setLoading] = useState(false);
 
-  async function run(download: boolean) {
+  async function run(download: boolean, quick = false) {
     setError(false);
     setLoading(true);
     try {
@@ -80,7 +80,7 @@ export function DiagnosticsCard() {
         link.click();
         setTimeout(() => URL.revokeObjectURL(link.href), 1000);
       } else {
-        setReport(await fetchDiagnostics());
+        setReport(await fetchDiagnostics(quick));
       }
     } catch {
       setError(true);
@@ -135,6 +135,9 @@ export function DiagnosticsCard() {
             }}
           >
             检查状态
+          </Button>
+          <Button disabled={loading} variant="light" onClick={() => void run(false, true)}>
+            快速检查
           </Button>
           <Button
             disabled={loading}

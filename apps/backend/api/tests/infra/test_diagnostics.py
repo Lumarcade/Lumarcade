@@ -97,3 +97,48 @@ class TestDiagnostics(APITestCase):
                     409,
                     f"Expected 409 for {payload}",
                 )
+
+    @patch("api.views.diagnostics.listening", return_value=False)
+    @patch("api.views.diagnostics._grid_thumbnails_complete", side_effect=AssertionError)
+    @patch("api.views.diagnostics.valid_backup", side_effect=AssertionError)
+    def test_quick_does_not_certify_unchecked_files(self, *_):
+        self._auth_admin()
+        with tempfile.TemporaryDirectory() as tmp, override_settings(MEDIA_ROOT=tmp):
+            (Path(tmp) / GRID_SQUARE_DIR).mkdir()
+            data = self.client.get(self.url + "?quick=1").json()
+            self.assertIn("当前服务可用", data)
+            self.assertNotIn("网格缩略图完整", data)
+            self.assertNotIn("更新前备份可用", data)
+            self.assertNotIn("普通图库运行健康", data)
+
+    def test_snapshot_validation(self):
+        import sqlite3
+        from contextlib import closing
+        from api.views.diagnostics import valid_backup
+
+        with tempfile.TemporaryDirectory() as tmp:
+            target = Path(tmp) / "test.sqlite3"
+            self.assertFalse(valid_backup(target))
+            for blob in (b"", b"broken", bytes(8192)):
+                target.write_bytes(blob)
+                self.assertFalse(valid_backup(target))
+            target.unlink()
+            with closing(sqlite3.connect(target)) as db:
+                db.execute("CREATE TABLE django_migrations(app TEXT)")
+                self.assertFalse(valid_backup(target))
+                db.execute("INSERT INTO django_migrations VALUES ('api')")
+                db.commit()
+            self.assertTrue(valid_backup(target))
+            target.write_bytes(target.read_bytes()[:512])
+            self.assertFalse(valid_backup(target))
+
+    def test_quick_plan_tracks_applied_migrations(self):
+        from api.views.diagnostics import _quick_migration_check
+
+        self.addCleanup(_quick_migration_check.cache_clear)
+        _quick_migration_check.cache_clear()
+        with patch("api.views.diagnostics._migration_check", side_effect=[False, True]) as plan:
+            self.assertFalse(_quick_migration_check("default", frozenset()))
+            self.assertFalse(_quick_migration_check("default", frozenset()))
+            self.assertTrue(_quick_migration_check("default", frozenset({("api", "0001")})))
+            self.assertEqual(plan.call_count, 2)

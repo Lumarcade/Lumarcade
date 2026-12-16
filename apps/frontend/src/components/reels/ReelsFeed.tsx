@@ -132,6 +132,18 @@ export function ReelsFeed({ onBack, fetcher }: ReelsFeedProps) {
 
   const queue = useReelsQueue(orientation, activeIndex, fetcher, restoredSession);
   itemsLengthRef.current = queue.items.length;
+  const anchor = useRef<HTMLDivElement | null>(null);
+  React.useLayoutEffect(() => {
+    if (anchor.current) {
+      anchor.current.scrollIntoView({ behavior: "instant", block: "start" });
+      anchor.current = null;
+    }
+    if (queue.items.length <= 88 || activeIndex < 48) return;
+    anchor.current = slideRefs.current[activeIndex] ?? null;
+    for (const entry of queue.items.slice(0, 48)) progressByKeyRef.current.delete(entry.key);
+    queue.trimStart(48);
+    setActiveIndex(activeIndex - 48);
+  }, [activeIndex, queue.items]);
   const topBar = useTopBarAutoFade(queue.isInitialLoading || queue.items.length === 0);
 
   useEffect(() => {
@@ -352,7 +364,7 @@ export function ReelsFeed({ onBack, fetcher }: ReelsFeedProps) {
                 }}
                 className={classes.slide}
               >
-                <ReelSlide
+                {Math.abs(index - activeIndex) <= 7 && <ReelSlide
                   photo={entry.photo}
                   slot={slotFor(index, activeIndex)}
                   muted={muted}
@@ -369,7 +381,7 @@ export function ReelsFeed({ onBack, fetcher }: ReelsFeedProps) {
                     countdown.start();
                   }}
                   onPlay={cancelCountdown}
-                />
+                />}
               </div>
             );
           })}

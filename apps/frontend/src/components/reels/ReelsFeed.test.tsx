@@ -135,6 +135,18 @@ async function renderFeed(fetcher: ReelsBatchFetcher, onBack = vi.fn<() => void>
 }
 
 describe("ReelsFeed", () => {
+  it("keeps the active video and bounds the queue over 500 transitions", async () => {
+    let serial = 0;
+    await renderFeed(async () => Array.from({ length: 8 }, () => makeVideo(String(serial++))));
+    for (let step = 1; step <= 500; step++) {
+      await act(async () => {
+        window.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown" }));
+      });
+      expect(container.querySelectorAll("[data-reel-index]").length).toBeLessThanOrEqual(100);
+      expect(container.querySelector('[data-testid="reels-video-player"]')?.getAttribute("data-photo-id")).toBe(String(step));
+    }
+  }, 60000);
+
   it("mounts VideoPlayer muted by default, preloads next metadata, and unmounts distant slides", async () => {
     const videos = ["v1", "v2", "v3", "v4"].map(makeVideo);
     const fetcher = vi.fn<ReelsBatchFetcher>().mockResolvedValue(videos);

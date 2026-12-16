@@ -48,7 +48,7 @@ type Props = Readonly<{
  * The phone's account menu as a bottom sheet over a dimmed page, as Google Photos opens it: who is
  * signed in, the colour scheme as Light / Dark / Auto, then the account pages in finger-sized rows.
  */
-export function AccountSheet({ opened, onClose, user, imports, onLogout }: Props) {
+export function AccountSheet({ opened, onClose, user, imports, onLogout, onQuit }: Props) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const { colorScheme, setColorScheme } = useMantineColorScheme();
@@ -153,6 +153,15 @@ export function AccountSheet({ opened, onClose, user, imports, onLogout }: Props
           </UnstyledButton>
         ))}
         <Divider my={4} />
+        {onQuit && (
+          <UnstyledButton role="menuitem" className={classes.row} onClick={() => {
+            onClose();
+            onQuit();
+          }}>
+            <IconLogout size={20} stroke={1.75} aria-hidden />
+            {t("desktopapp.quit")}
+          </UnstyledButton>
+        )}
         <UnstyledButton
           role="menuitem"
           className={classes.row}

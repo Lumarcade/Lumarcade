@@ -4261,7 +4261,7 @@
       "E001": {
         "title": "This Lumarcade is too old to update in one step",
         "text": "Your photos and settings are unchanged. Install version 1.1.0 first, start it once, then update again.",
-        "details": "The database is older than LibrePhotos 2026w10, the oldest release this version can update from (reason code E001)."
+        "details": "The database is older than Lumarcade 2026w10, the oldest release this version can update from (reason code E001)."
       },
       "E002": {
         "title": "This database belongs to a newer Lumarcade",
