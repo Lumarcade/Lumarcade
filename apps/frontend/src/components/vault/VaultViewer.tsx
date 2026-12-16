@@ -203,6 +203,7 @@ export function VaultViewer({
               <video
                 key={item.id}
                 src={item.file_url}
+                poster={item.thumb_url ?? undefined}
                 className={classes.video}
                 controls
                 autoPlay
@@ -222,6 +223,17 @@ export function VaultViewer({
                 onError={() => setFailed(true)}
               />
             )}
+            {items[index + 1]?.media_type === "video" ? (
+              <video
+                key={`preload-${items[index + 1]?.id}`}
+                src={items[index + 1]?.file_url}
+                preload="metadata"
+                muted
+                playsInline
+                aria-hidden
+                style={{ display: "none" }}
+              />
+            ) : null}
           </div>
           {hasPrevious ? (
             <ActionIcon

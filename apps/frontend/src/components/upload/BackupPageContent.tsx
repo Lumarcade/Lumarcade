@@ -113,6 +113,11 @@ export function BackupPageContent() {
                   value={total > 0 ? ((done + failed) / total) * 100 : 0}
                   color={failed > 0 ? "orange" : undefined}
                 />
+                {failed > 0 && (
+                  <Text size="xs" c="dimmed" mt={4}>
+                    上传中断或失败的文件可点击「重试失败项」续传，已完成的文件不会重复上传。
+                  </Text>
+                )}
                 <Group mt="md">
                   {failed > 0 && (
                     <Button
@@ -136,6 +141,11 @@ export function BackupPageContent() {
                     ? t("backup.hint")
                     : t("backup.checking", { done: progress?.done ?? 0, total: progress?.total ?? 0 })}
                 </Text>
+                {chosen !== null && (progress?.existing ?? 0) > 0 && (
+                  <Text size="xs" c="dimmed" mt={4}>
+                    已识别 {progress?.existing} 项重复文件，将自动跳过。
+                  </Text>
+                )}
                 {chosen !== null && (
                   <Progress
                     mt="sm"
@@ -171,14 +181,21 @@ export function BackupPageContent() {
             ) : (
               <>
                 {result.fresh.length > 0 ? (
-                  <Text size="sm">
-                    {t("backup.summary", {
-                      total: chosen?.length ?? 0,
-                      existing: result.existing.length,
-                      fresh: result.fresh.length,
-                      size: megabytes(result.fresh),
-                    })}
-                  </Text>
+                  <>
+                    <Text size="sm">
+                      {t("backup.summary", {
+                        total: chosen?.length ?? 0,
+                        existing: result.existing.length,
+                        fresh: result.fresh.length,
+                        size: megabytes(result.fresh),
+                      })}
+                    </Text>
+                    {result.existing.length > 0 && (
+                      <Text size="xs" c="dimmed" mt={4}>
+                        已自动跳过 {result.existing.length} 项库内已有文件，仅上传新增内容。
+                      </Text>
+                    )}
+                  </>
                 ) : (
                   <Text size="sm">{t("backup.nonew", { total: chosen?.length ?? 0 })}</Text>
                 )}

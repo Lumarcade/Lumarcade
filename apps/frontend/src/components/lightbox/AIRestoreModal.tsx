@@ -16,6 +16,17 @@ type Props = Readonly<{
 
 const DEFAULT_REGION: AIRestoreRegion = { left: 0.2, top: 0.2, right: 0.8, bottom: 0.8 };
 
+const VIDEO_PRESETS = [
+  { label: "快速预览", resolution: "512", frames: "49" },
+  { label: "均衡修复", resolution: "512", frames: "97" },
+  { label: "高清长段", resolution: "768", frames: "121" },
+] as const;
+
+const PHOTO_PRESETS = [
+  { label: "标准 512×512", resolution: "512" },
+  { label: "高清 768×768", resolution: "768" },
+] as const;
+
 export function AIRestoreModal({ opened, onClose, photo, config, onPhotoSelect }: Props) {
   const { t } = useTranslation();
   const isVideo = Boolean(photo.video);
@@ -91,6 +102,38 @@ export function AIRestoreModal({ opened, onClose, photo, config, onPhotoSelect }
           startTime={startTime}
           onChangeStartTime={setStartTime}
         />
+
+        <Group gap="xs" wrap="wrap">
+          <Text size="xs" c="dimmed">
+            常用预设：
+          </Text>
+          {isVideo
+            ? VIDEO_PRESETS.map(preset => (
+                <Button
+                  key={preset.label}
+                  size="compact-xs"
+                  variant={resolution === preset.resolution && frames === preset.frames ? "filled" : "light"}
+                  disabled={isRunning}
+                  onClick={() => {
+                    setResolution(preset.resolution);
+                    setFrames(preset.frames);
+                  }}
+                >
+                  {preset.label}
+                </Button>
+              ))
+            : PHOTO_PRESETS.map(preset => (
+                <Button
+                  key={preset.label}
+                  size="compact-xs"
+                  variant={resolution === preset.resolution ? "filled" : "light"}
+                  disabled={isRunning}
+                  onClick={() => setResolution(preset.resolution)}
+                >
+                  {preset.label}
+                </Button>
+              ))}
+        </Group>
 
         <Group gap="md" wrap="wrap" align="flex-end">
           <Stack gap={4}>

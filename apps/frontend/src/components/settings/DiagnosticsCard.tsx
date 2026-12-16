@@ -66,11 +66,13 @@ const GUIDANCE: Record<string, DiagnosticGuidance> = {
 export function DiagnosticsCard() {
   const [report, setReport] = useState<Record<string, boolean>>({});
   const [error, setError] = useState(false);
-  const [loading, setLoading] = useState(false);
+  const [loadingMode, setLoadingMode] = useState<"full" | "quick" | "export" | null>(null);
+  const [lastChecked, setLastChecked] = useState<{ mode: "full" | "quick"; at: string } | null>(null);
+  const loading = loadingMode !== null;
 
   async function run(download: boolean, quick = false) {
     setError(false);
-    setLoading(true);
+    setLoadingMode(download ? "export" : quick ? "quick" : "full");
     try {
       if (download) {
         const blob = await exportDiagnostics();
@@ -81,11 +83,12 @@ export function DiagnosticsCard() {
         setTimeout(() => URL.revokeObjectURL(link.href), 1000);
       } else {
         setReport(await fetchDiagnostics(quick));
+        setLastChecked({ mode: quick ? "quick" : "full", at: new Date().toLocaleTimeString() });
       }
     } catch {
       setError(true);
     } finally {
-      setLoading(false);
+      setLoadingMode(null);
     }
   }
 
@@ -126,6 +129,16 @@ export function DiagnosticsCard() {
             </Stack>
           );
         })}
+        {loadingMode === "full" && (
+          <Text size="xs" c="dimmed">
+            正在扫描媒体与备份文件，文件较多时可能需要数秒…
+          </Text>
+        )}
+        {lastChecked && !loading && (
+          <Text size="xs" c="dimmed">
+            最近检查：{lastChecked.mode === "quick" ? "快速检查" : "完整检查"} · {lastChecked.at}
+          </Text>
+        )}
         {error && <Text c="red">诊断未完成，请检查管理员权限或服务状态。</Text>}
         <Group>
           <Button

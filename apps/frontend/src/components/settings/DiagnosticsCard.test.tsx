@@ -78,6 +78,7 @@ describe("DiagnosticsCard", () => {
     // Re-check after recovery
     await act(async () => checkBtn?.click());
     expect(container.textContent).toContain("普通图库运行正常");
+    expect(container.textContent).toContain("最近检查：完整检查");
     expect(container.textContent).not.toContain("普通图库存在需要处理的项");
     expect(container.textContent).toContain("未启用 / 离线（不影响普通图库）");
   });
