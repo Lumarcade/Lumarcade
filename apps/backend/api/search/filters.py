@@ -58,7 +58,9 @@ def build_filename_q(term: str) -> Q:
     """Return a ``Q`` matching a photo whose main filename contains ``term``
     (case-insensitive, basename only so parent directory names do not match).
     """
-    pattern = rf"[^/\\]*{re.escape(term)}[^/\\]*$"
+    # Unanchored search already finds the start. Only the suffix needs
+    # to exclude separators to prevent matches in parent directories.
+    pattern = rf"{re.escape(term)}[^/\\]*$"
     return Q(main_file__path__iregex=pattern)
 
 

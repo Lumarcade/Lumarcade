@@ -76,7 +76,7 @@ class CompatMirrorsTheBackendCommandsTest(SimpleTestCase):
                     render.binaries, "run_tool", return_value=_ran()
                 ) as run:
                     render.create_thumbnail_for_video(
-                        str(SOURCE), "thumbnails_big", "hash", transfer
+                        str(SOURCE), "thumbnails_big", "hash", ".webp", transfer
                     )
                 args = run.call_args.args[1]
                 self.assertEqual(

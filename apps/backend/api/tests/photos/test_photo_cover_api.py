@@ -1,4 +1,4 @@
-﻿from __future__ import annotations
+from __future__ import annotations
 
 from unittest import mock
 
@@ -28,6 +28,13 @@ class PhotoCoverApiTest(TestCase):
         self.photo.refresh_from_db()
         self.assertEqual(self.photo.cover_seconds, 42)
         self.rebuild_mock.assert_called_once()
+
+    def test_render_failure_preserves_previous_cover(self):
+        self.rebuild_mock.side_effect = OSError("test render failed")
+        with self.assertRaises(OSError):
+            self.client.put(self.url, {"seconds": 42}, format="json")
+        self.photo.refresh_from_db()
+        self.assertIsNone(self.photo.cover_seconds)
 
     def test_a_second_past_the_end_is_refused(self) -> None:
         response = self.client.put(self.url, {"seconds": 2000}, format="json")

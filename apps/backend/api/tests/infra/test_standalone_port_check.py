@@ -100,7 +100,7 @@ class PortUnavailableMessageTest(SimpleTestCase):
                 "(python.exe, process ID 1234)."
             )
         )
-        self.assertIn("Close that program and start LibrePhotos again", message)
+        self.assertIn("Close that program and start Lumarcade again", message)
         self.assertIn('"librephotos.exe run --port 8080"', message)
         self.assertIn('"Using another port"', message)
 
@@ -118,7 +118,7 @@ class PortUnavailableMessageTest(SimpleTestCase):
         # WSAEACCES: a port in a range Hyper-V, WSL or Docker reserved.
         error = OSError(errno.EACCES, "access denied")
         message = self.message(None, error)
-        self.assertTrue(message.startswith("LibrePhotos cannot use port 8000"))
+        self.assertTrue(message.startswith("Lumarcade cannot use port 8000"))
         self.assertIn("access denied", message)
         self.assertIn("--port 8080", message)
 
@@ -210,7 +210,7 @@ class ServerExitTest(SimpleTestCase):
         ):
             standalone.main(["run"])
         self.assertEqual(raised.exception.code, 1)
-        self.assertIn("LibrePhotos could not start", str(report.call_args.args[0]))
+        self.assertIn("Lumarcade could not start", str(report.call_args.args[0]))
 
     def test_a_stop_after_a_successful_start_is_left_alone(self) -> None:
         def run(sockets: list[socket.socket]) -> None:

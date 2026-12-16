@@ -88,11 +88,12 @@ class XMPDescriptionIntegrationTest(TestCase):
 
     def setUp(self):
         self.user = create_test_user()
-        # Copy the fixtures to /tmp so the test does not modify the repo copies.
+        # Copy the fixtures to a private temporary directory so the test does not modify the repo copies.
         # The sidecar has to sit next to the photo under the same basename.
+        folder = self.enterContext(tempfile.TemporaryDirectory())
         self.tmp_name = str(uuid.uuid4())
-        self.tmp_path = f"/tmp/{self.tmp_name}.jpg"
-        self.tmp_sidecar = f"/tmp/{self.tmp_name}.xmp"
+        self.tmp_path = os.path.join(folder, f"{self.tmp_name}.jpg")
+        self.tmp_sidecar = os.path.join(folder, f"{self.tmp_name}.xmp")
         shutil.copy2(NIAZ_IMAGE, self.tmp_path)
         shutil.copy2(NIAZ_SIDECAR, self.tmp_sidecar)
 

@@ -30,6 +30,7 @@ defect to the ``photos`` branch.
 
 import io
 import os
+import tempfile
 from unittest.mock import patch
 
 from django.test import TestCase
@@ -67,9 +68,8 @@ class AlwaysTranscodeVideosIgnoredInPhotosTabTest(TestCase):
         # "Always transcode videos" switched ON in the user's settings.
         self.user = create_test_user(transcode_videos=True)
 
-        os.makedirs("/tmp", exist_ok=True)
         self.photo = create_test_photo(owner=self.user, video=True)
-        self.video_path = f"/tmp/{self.photo.image_hash}.mp4"
+        self.video_path = os.path.join(self.enterContext(tempfile.TemporaryDirectory()), f"{self.photo.image_hash}.mp4")
         self.photo.main_file = create_test_file(self.video_path, self.user, MP4_BYTES)
         self.photo.save()
 

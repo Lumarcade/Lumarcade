@@ -75,7 +75,7 @@ class Command(BaseCommand):
                 )
                 continue
             try:
-                render.regenerate_thumbnails(photo.thumbnail, keep_old_on_failure=True)
+                render.regenerate_thumbnails(photo.thumbnail)
             except (
                 render.VideoThumbnailError,
                 pyvips.Error,
@@ -113,4 +113,4 @@ class Command(BaseCommand):
         seconds = clamp_seconds(duration * spread, duration)
         photo.cover_seconds = seconds if abs(seconds - current) >= 1.0 else choices[0]
         photo.save(update_fields=["cover_seconds"])
-        render.regenerate_thumbnails(photo.thumbnail, keep_old_on_failure=True)
+        render.regenerate_thumbnails(photo.thumbnail)

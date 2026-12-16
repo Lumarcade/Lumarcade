@@ -14,7 +14,7 @@ from rest_framework.test import APIClient
 from rest_framework_simplejwt.tokens import AccessToken
 
 from api.accounts.directories import normalize_library_folder, normalize_scan_directory
-from api.models import User
+from api.tests.utils import create_test_user
 from api.photos.media_files import calculate_hash
 from api.views.upload import UploadPhotosChunkedComplete
 
@@ -29,10 +29,11 @@ class MultiDriveAndUploadTargetTests(TestCase):
         self.user_dir = Path(self.root_d.name) / "UserMain"
         self.user_dir.mkdir(parents=True, exist_ok=True)
 
-        self.admin = User.objects.create_superuser(
+        self.admin = create_test_user(
+            is_admin=True,
             username="admin_drive", email="admin_d@example.com", password="secret"
         )
-        self.user = User.objects.create_user(
+        self.user = create_test_user(
             username="user_drive",
             email="user_d@example.com",
             password="secret",
@@ -42,7 +43,7 @@ class MultiDriveAndUploadTargetTests(TestCase):
     def test_scan_directory_and_library_folder_accept_picker_roots(self) -> None:
         sub_d = Path(self.root_d.name) / "Family"
         sub_d.mkdir(parents=True, exist_ok=True)
-        other_user = User.objects.create_user(
+        other_user = create_test_user(
             username="user_other", email="other_d@example.com", password="secret"
         )
         with override_settings(

@@ -9,6 +9,7 @@ The datetime rules and exiftool are mocked; no network, no ML models.
 import datetime
 import json
 import os
+import tempfile
 from unittest.mock import patch
 
 import numpy as np
@@ -239,7 +240,7 @@ class DetachMissingFilesTest(TestCase):
     def test_missing_file_is_detached_and_flagged_present_one_kept(self):
         present = self.photo.main_file
         gone = create_test_file(
-            f"/tmp/{self.photo.image_hash}_gone.png", self.user, b"gone"
+            os.path.join(self.enterContext(tempfile.TemporaryDirectory()), f"{self.photo.image_hash}_gone.png"), self.user, b"gone"
         )
         os.remove(gone.path)
         self.photo.files.add(present, gone)
@@ -266,7 +267,7 @@ class DetachMissingFilesTest(TestCase):
 
     def test_an_edit_survives_even_when_a_file_is_detached(self):
         gone = create_test_file(
-            f"/tmp/{self.photo.image_hash}_gone.png", self.user, b"gone"
+            os.path.join(self.enterContext(tempfile.TemporaryDirectory()), f"{self.photo.image_hash}_gone.png"), self.user, b"gone"
         )
         os.remove(gone.path)
         self.photo.files.add(gone)
@@ -289,7 +290,7 @@ class DetachMissingFilesTest(TestCase):
 
     def test_a_photo_that_lost_a_file_tells_the_sync_feed(self):
         gone = create_test_file(
-            f"/tmp/{self.photo.image_hash}_gone.png", self.user, b"gone"
+            os.path.join(self.enterContext(tempfile.TemporaryDirectory()), f"{self.photo.image_hash}_gone.png"), self.user, b"gone"
         )
         os.remove(gone.path)
         self.photo.files.add(gone)

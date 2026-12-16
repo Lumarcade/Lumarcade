@@ -1,4 +1,4 @@
-﻿[project]
+[project]
 name = "librephotos-backend"
 version = "0"
 requires-python = ">=3.14,<3.15"
@@ -205,7 +205,7 @@ type = "layers"
 layers = [
   "api.views : nextcloud.views",
   "api.serializers",
-  "api.accounts : api.albums : api.classification : api.dataviz : api.directory_watcher : api.drf : api.duplicates : api.editing : api.error_reports : api.faces : api.geocode : api.jobs : api.metadata : api.photos : api.places : api.runtime : api.search : api.serving : api.sharing : api.stacks : api.thumbnails : api.timeline : api.updates : api.vault : api.video",
+  "api.accounts : api.ai_restore : api.albums : api.classification : api.dataviz : api.directory_watcher : api.drf : api.duplicates : api.editing : api.error_reports : api.faces : api.geocode : api.jobs : api.metadata : api.photos : api.places : api.runtime : api.search : api.serving : api.sharing : api.stacks : api.thumbnails : api.timeline : api.updates : api.vault : api.video",
   "api.models",
 ]
 ignore_imports = [

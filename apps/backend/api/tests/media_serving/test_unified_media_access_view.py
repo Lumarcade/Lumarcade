@@ -11,6 +11,7 @@ caller can observe, so a refactor that preserves behaviour keeps them green.
 
 import datetime
 import os
+import tempfile
 from urllib.parse import quote, unquote
 
 from django.conf import settings
@@ -135,7 +136,7 @@ class UnifiedEmbeddedMediaTest(TestCase):
         self.owner = create_test_user(public_sharing_defaults=every_public_switch_on())
         self.other = create_test_user()
         self.photo = create_test_photo(owner=self.owner)
-        embedded_path = f"/tmp/{self.photo.image_hash}-embedded.mp4"
+        embedded_path = os.path.join(self.enterContext(tempfile.TemporaryDirectory()), f"{self.photo.image_hash}-embedded.mp4")
         with open(embedded_path, "wb+") as handle:
             handle.write(ONE_PIXEL_PNG + b"embedded")
         self.embedded = get_or_create_file(embedded_path, self.owner)
@@ -838,7 +839,7 @@ class UnifiedCookieAndHeaderAuthTest(TestCase):
 
     def test_expired_cookie_still_gets_public_embedded_media(self):
         self._make_public()
-        embedded_path = f"/tmp/{self.photo.image_hash}-embedded-auth.mp4"
+        embedded_path = os.path.join(self.enterContext(tempfile.TemporaryDirectory()), f"{self.photo.image_hash}-embedded-auth.mp4")
         with open(embedded_path, "wb+") as handle:
             handle.write(ONE_PIXEL_PNG + b"embedded")
         self.photo.main_file.embedded_media.add(

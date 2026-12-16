@@ -8,6 +8,8 @@ the test settings we patch ``enqueue_task`` so it runs the worker task
 synchronously, exactly as a real worker would.
 """
 
+import os
+import tempfile
 import uuid
 from datetime import timedelta
 from unittest.mock import MagicMock, patch
@@ -126,7 +128,7 @@ class OcrImageSourceHelperTest(TestCase):
 
     def test_raw_original_falls_back_to_thumbnail(self):
         photo = create_test_photo(owner=self.user)
-        raw_path = f"/tmp/{photo.image_hash}.CR2"
+        raw_path = os.path.join(self.enterContext(tempfile.TemporaryDirectory()), f"{photo.image_hash}.CR2")
         # Bytes of its own: the same bytes as the photo's PNG would make the
         # RAW path an exact copy sharing the PNG's File row (#2417).
         raw_file = create_test_file(

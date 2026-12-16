@@ -1,4 +1,4 @@
-﻿"""What an HDR source has to go through before a browser can show it (#455).
+"""What an HDR source has to go through before a browser can show it (#455).
 
 A phone that records in HDR hands over samples on a PQ or HLG transfer curve.
 Every conversion in this codebase ends in libx264, and libx264 given those
@@ -263,7 +263,7 @@ class ConversionSitesTest(SimpleTestCase):
 
         with self._hdr(), self._zscale():
             with mock.patch.object(render.binaries, "run_tool") as run_tool:
-                render.create_thumbnail_for_video("/v.mov", "out", "h")
+                render.create_thumbnail_for_video("/v.mov", "out", "h", ".webp")
         self.assertEqual(_filter_arg(run_tool.call_args[0][1]), TONEMAP)
 
     def test_the_poster_frame_of_an_sdr_video_gains_no_filter(self):
@@ -271,7 +271,7 @@ class ConversionSitesTest(SimpleTestCase):
 
         with self._hdr(False), self._zscale():
             with mock.patch.object(render.binaries, "run_tool") as run_tool:
-                render.create_thumbnail_for_video("/v.mov", "out", "h")
+                render.create_thumbnail_for_video("/v.mov", "out", "h", ".webp")
         self.assertIsNone(_filter_arg(run_tool.call_args[0][1]))
 
 

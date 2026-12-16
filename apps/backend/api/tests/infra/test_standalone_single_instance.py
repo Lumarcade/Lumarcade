@@ -1,4 +1,4 @@
-"""One standalone LibrePhotos per data folder, a tray icon from the first
+"""One standalone Lumarcade per data folder, a tray icon from the first
 second, and the previous start's log kept (#2316).
 
 A second double-click while the first start was still migrating (minutes
@@ -742,18 +742,18 @@ class TrayTest(SimpleTestCase):
         status_item = tray.icon.menu[0]
         self.assertFalse(status_item.enabled)
         self.assertEqual(status_item.text(status_item), "Starting...")
-        self.assertEqual(tray.icon.title, "LibrePhotos: Starting...")
+        self.assertEqual(tray.icon.title, "Lumarcade: Starting...")
 
     def test_a_new_status_reaches_tooltip_and_menu(self):
         tray = make_tray(self)
         tray.set_status(standalone.STATUS_DATABASE_UPDATE.format(done=3, total=7))
-        self.assertEqual(tray.icon.title, "LibrePhotos: Updating the database (3 of 7)")
+        self.assertEqual(tray.icon.title, "Lumarcade: Updating the database (3 of 7)")
         self.assertEqual(tray.icon.menu[0].text(None), "Updating the database (3 of 7)")
         self.assertEqual(tray.icon.updates, 1)
 
     def test_the_name_is_not_said_twice(self):
         tray = make_tray(self, status=standalone.STATUS_RUNNING)
-        self.assertEqual(tray.icon.title, "LibrePhotos is running")
+        self.assertEqual(tray.icon.title, "Lumarcade is running")
 
     def test_open_calls_back(self):
         opened = MagicMock()
@@ -785,7 +785,7 @@ class TrayTest(SimpleTestCase):
                 "Start when the computer starts",
                 "Help",
                 "More",
-                "Quit LibrePhotos",
+                "Quit Lumarcade",
             ],
         )
         more = menu_item(tray, tray_module.MENU_MORE).action
@@ -814,7 +814,7 @@ class TrayTest(SimpleTestCase):
         quit_item.action(tray.icon, quit_item)
         self.assertTrue(startup.cancelled)
         self.assertFalse(tray.icon.stopped.is_set())
-        self.assertEqual(tray.icon.title, "LibrePhotos: Closing...")
+        self.assertEqual(tray.icon.title, "Lumarcade: Closing...")
         self.assertFalse(quit_item.enabled(quit_item))
         startup.close()
         self.assertTrue(tray.icon.stopped.is_set())
@@ -826,7 +826,7 @@ class TrayTest(SimpleTestCase):
         tray.set_status(standalone.STATUS_RUNNING)
         tray.set_update(standalone.STATUS_WAITING, MagicMock())
         self.assertEqual(tray.status, standalone.STATUS_CLOSING)
-        self.assertEqual(tray.icon.title, "LibrePhotos: Closing...")
+        self.assertEqual(tray.icon.title, "Lumarcade: Closing...")
         self.assertFalse(tray._update_enabled(None))
 
     def test_an_update_says_it_restarts(self):
@@ -861,8 +861,8 @@ class TrayTest(SimpleTestCase):
     def test_the_menu_speaks_the_computers_language(self):
         with patch.object(app_texts._chosen, "language", "de"):
             tray = make_tray(self, status=standalone.STATUS_RUNNING)
-            self.assertEqual(tray.icon.title, "LibrePhotos läuft")
-            self.assertEqual(tray.icon.menu[-1].text, "LibrePhotos beenden")
+            self.assertEqual(tray.icon.title, "Lumarcade läuft")
+            self.assertEqual(tray.icon.menu[-1].text, "Lumarcade beenden")
 
     def test_show_tray_is_windows_only_and_survives_a_missing_pystray(self):
         startup = standalone.Startup()

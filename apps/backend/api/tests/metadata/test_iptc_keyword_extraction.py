@@ -16,6 +16,7 @@ After merging and deduplication the expected keywords are:
 
 import os
 import shutil
+import tempfile
 import uuid
 from unittest.mock import patch
 
@@ -86,9 +87,10 @@ class IPTCKeywordIntegrationTest(TestCase):
 
     def setUp(self):
         self.user = create_test_user()
-        # Copy the fixture to /tmp so the test does not modify the repo fixture
+        # Copy the fixture to a private temporary directory so the test does not modify the repo fixture
+        folder = self.enterContext(tempfile.TemporaryDirectory())
         self.tmp_name = str(uuid.uuid4())
-        self.tmp_path = f"/tmp/{self.tmp_name}.jpg"
+        self.tmp_path = os.path.join(folder, f"{self.tmp_name}.jpg")
         shutil.copy2(IPTC_TEST_IMAGE, self.tmp_path)
 
         # Build a Photo with a real File pointing at the fixture copy

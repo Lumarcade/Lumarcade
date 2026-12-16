@@ -54,7 +54,7 @@ class UnreadableVideoExitTest(SimpleTestCase):
 
     def _thumbnail(self, returncode: int) -> None:
         with mock.patch.object(render.binaries, "run_tool", _exits(returncode)):
-            render.create_thumbnail_for_video("/v.mp4", "thumbnails_big", "h")
+            render.create_thumbnail_for_video("/v.mp4", "thumbnails_big", "h", ".webp")
 
     def test_ffmpegs_invalid_data_exit_is_an_unreadable_video(self) -> None:
         for returncode in (WINDOWS_INVALID_DATA, POSIX_INVALID_DATA):
@@ -115,7 +115,7 @@ class UnreadableVideoScanTest(TestCase):
     def test_ffmpeg_finds_no_video_in_the_file(self) -> None:
         with self.assertRaises(render.UnreadableVideoError):
             render.create_thumbnail_for_video(
-                self.video, "thumbnails_big", "h", transfer=""
+                self.video, "thumbnails_big", "h", ".webp", transfer=""
             )
 
     def test_the_scan_counts_it_failed_with_a_warning(self) -> None:

@@ -80,14 +80,8 @@ class VideoCoverGenerationTest(TestCase):
             owner=create_test_user(), video=True, video_length="1200"
         )
 
-        with (
-            mock.patch.object(render, "create_thumbnail_for_video") as create,
-            mock.patch.object(render, "_create_video_squares", return_value=".webp"),
-            mock.patch.object(
-                render, "does_static_thumbnail_exist", return_value=False
-            ),
-        ):
-            render._create_missing_video_thumbnails(photo.thumbnail, ".webp")
+        with mock.patch.object(render, "create_thumbnail_for_video") as create:
+            render._render_video(photo.thumbnail, {render.BIG: "poster.webp"}, False)
 
         self.assertEqual(create.call_args.kwargs["seconds"], 300)
 

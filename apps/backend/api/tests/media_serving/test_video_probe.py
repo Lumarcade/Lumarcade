@@ -317,7 +317,7 @@ class ConversionSitesUseTheStoredValueTest(SimpleTestCase):
     def test_the_poster_frame_and_the_animated_thumbnail(self):
         with _zscale(), mock.patch.object(render, "_run_ffmpeg") as run:
             render.create_thumbnail_for_video(
-                "/v.mov", "out", "h", transfer="smpte2084"
+                "/v.mov", "out", "h", ".webp", transfer="smpte2084"
             )
             render.create_animated_thumbnail(
                 "/v.mov", 500, "out", "h", transfer="smpte2084"

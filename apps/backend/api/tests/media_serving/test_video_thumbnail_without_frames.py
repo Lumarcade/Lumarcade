@@ -1,4 +1,4 @@
-﻿"""A video whose edit list leaves no frame to show still gets its big thumbnail.
+"""A video whose edit list leaves no frame to show still gets its big thumbnail.
 
 An iPhone clip (HEVC, a -90 degree display matrix, the video starting at
 0.9086 s) failed with ffmpeg exit 244: "No filtered frames for output
@@ -114,7 +114,7 @@ class VideoThumbnailWithoutFramesTest(SimpleTestCase):
     def test_the_big_thumbnail_shows_a_frame_the_edit_list_skips(self) -> None:
         clip = self._clip()
 
-        render.create_thumbnail_for_video(clip, "thumbnails_big", "h")
+        render.create_thumbnail_for_video(clip, "thumbnails_big", "h", ".webp")
 
         with Image.open(self.output) as thumbnail:
             self.assertEqual(thumbnail.size, (300, 400))
@@ -131,7 +131,7 @@ class VideoThumbnailWithoutFramesTest(SimpleTestCase):
             mock.patch.object(render.binaries, "run_tool", side_effect=no_frame) as run,
             self.assertRaisesRegex(render.VideoThumbnailError, "no frame"),
         ):
-            render.create_thumbnail_for_video("/v.mov", "thumbnails_big", "h")
+            render.create_thumbnail_for_video("/v.mov", "thumbnails_big", "h", ".webp")
 
         self.assertEqual(run.call_count, 2)
         self.assertEqual(run.call_args.args[1][:2], ["-ignore_editlist", "1"])

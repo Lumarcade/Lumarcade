@@ -392,7 +392,8 @@ class EnvironmentVariablesDocumentedTest(SimpleTestCase):
                 self.assertIn(name, self.reads)
 
     def test_every_variable_read_is_documented_or_internal(self):
-        documented = documented_names(self.page)
+        # MSVC exposes mixed-case variables such as VCToolsVersion.
+        documented = documented_tokens(self.page)
         missing = sorted(
             name
             for name in self.reads

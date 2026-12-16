@@ -201,7 +201,7 @@ class AnswerTest(SimpleTestCase):
                 self.assertEqual(result.content_type, "text/html; charset=utf-8")
                 self.assertEqual(result.headers["Retry-After"], "10")
                 self.assertIn("Content-Security-Policy", result.headers)
-                self.assertIn(b"LibrePhotos is updating", result.body)
+                self.assertIn(b"Lumarcade is updating", result.body)
 
 
 class VersionTest(SimpleTestCase):
@@ -220,19 +220,19 @@ class PageTest(SimpleTestCase):
 
     def test_each_phase_has_its_title_and_tab(self):
         cases = {
-            (UPDATING,): ("LibrePhotos is updating", "Updating · LibrePhotos"),
-            (STARTING,): ("LibrePhotos is starting", "Starting · LibrePhotos"),
+            (UPDATING,): ("Lumarcade is updating", "Updating · Lumarcade"),
+            (STARTING,): ("Lumarcade is starting", "Starting · Lumarcade"),
             (FAILED, "E001"): (
-                "This LibrePhotos is too old to update in one step",
-                "Update failed · LibrePhotos",
+                "This Lumarcade is too old to update in one step",
+                "Update failed · Lumarcade",
             ),
             (FAILED, "E002"): (
-                "This database belongs to a newer LibrePhotos",
-                "Update failed · LibrePhotos",
+                "This database belongs to a newer Lumarcade",
+                "Update failed · Lumarcade",
             ),
             (FAILED, "unknown"): (
                 "The update could not finish",
-                "Update failed · LibrePhotos",
+                "Update failed · Lumarcade",
             ),
         }
         for args, (title, tab) in cases.items():
@@ -293,10 +293,10 @@ class PageTest(SimpleTestCase):
             page = startup_page.render_page(phase("setup"), App("win32"))
             docker = startup_page.render_page(phase(STARTING))
         self.assertIn('<html lang="de">', page)
-        self.assertIn("LibrePhotos wird vorbereitet", page)
+        self.assertIn("Lumarcade wird vorbereitet", page)
         self.assertNotIn("Waiting for", page)
         self.assertIn('<html lang="en">', docker)
-        self.assertIn("LibrePhotos is starting", docker)
+        self.assertIn("Lumarcade is starting", docker)
 
     @skipUnless(TRANSLATIONS.is_file(), "needs the repository checkout (apps/frontend)")
     def test_the_texts_are_the_web_apps(self):
@@ -366,14 +366,14 @@ class ServerTest(SimpleTestCase):
         status, headers, body = request(self.port, "GET", "/api/healthz/ready/?x=1")
         self.assertEqual(status, 503)
         self.assertEqual(headers["Retry-After"], "10")
-        self.assertEqual(headers["Server"], "LibrePhotos")
+        self.assertEqual(headers["Server"], "Lumarcade")
         self.assertEqual(json.loads(body), {"status": UPDATING, "version": "1.4.0"})
 
         self.holder.set(FAILED, "E002")
         _, _, body = request(self.port, "GET", "/api/albums/")
         self.assertEqual(json.loads(body)["reason_code"], "E002")
         _, headers, body = request(self.port, "GET", "/")
-        self.assertIn(b"This database belongs to a newer LibrePhotos", body)
+        self.assertIn(b"This database belongs to a newer Lumarcade", body)
         self.assertEqual(headers["Content-Length"], str(len(body)))
 
     def test_a_failure_counts_as_read_once_a_visible_page_fetched_it(self):
@@ -517,20 +517,20 @@ class AppPageTest(SimpleTestCase):
             phase(startup_page.SETUP), {"status": STARTING, "step": "setup"}
         )
         page = self.page(startup_page.SETUP)
-        self.assertIn('<h1 id="title">LibrePhotos is getting ready</h1>', page)
+        self.assertIn('<h1 id="title">Lumarcade is getting ready</h1>', page)
         self.assertNotIn("updating", page.split("<script")[0])
 
     def test_an_unexpected_failure_says_what_to_do(self) -> None:
         page = html.unescape(self.page(FAILED))
-        self.assertIn('<h1 id="title">LibrePhotos could not start</h1>', page)
-        self.assertIn("Your photos are safe. Open LibrePhotos again", page)
+        self.assertIn('<h1 id="title">Lumarcade could not start</h1>', page)
+        self.assertIn("Your photos are safe. Open Lumarcade again", page)
         self.assertIn("%LOCALAPPDATA%\\LibrePhotos\\logs", page.split("<script")[0])
         self.assertNotIn("Docker", page.split("<script")[0])
 
     def test_another_data_folder_is_never_named(self) -> None:
         texts = startup_page.page_texts(App("win32", usual_logs=False))
         self.assertIn(
-            "inside your LibrePhotos data folder", texts["unknown"]["details"]
+            "inside your Lumarcade data folder", texts["unknown"]["details"]
         )
         self.assertNotIn("%LOCALAPPDATA%", json.dumps(texts))
 
@@ -562,7 +562,7 @@ class AppPageTest(SimpleTestCase):
         for app in (WINDOWS, MAC, None):
             with self.subTest(app=app):
                 texts = startup_page.page_texts(app)["gone"]
-                self.assertTrue(texts["title"].startswith("LibrePhotos"))
+                self.assertTrue(texts["title"].startswith("Lumarcade"))
         self.assertIn('data-patience="3"', self.page(STARTING))
 
     def test_every_text_has_what_the_script_shows(self) -> None:

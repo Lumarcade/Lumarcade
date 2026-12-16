@@ -36,6 +36,7 @@ from api.photos.right_drive import WrongDriveError, on_wrong_drive
 from api.runtime import binaries, sidecars
 from api.runtime.features import feature_enabled
 from api.thumbnails import thumbhash
+from api.thumbnails.covers import cover_seconds_for
 from api.thumbnails.unreadable import UnreadableImageError, undecodable
 from api.video import color
 from api.video.ffmpeg_budget import thumbnail_threads
@@ -587,15 +588,17 @@ def create_thumbnail_for_video(
     input_path: str,
     output_path: str,
     hash: str,
-    file_type: str,
+    file_type: str = ".webp",
     transfer: str | None = None,
+    *,
+    seconds: float = 0.0,
 ) -> None:
     output = _media_path(output_path, hash, file_type)
     command = [
         "-y",
         *thumbnail_threads(),
         "-ss",
-        "00:00:00.000",
+        f"{seconds:.3f}",
         "-i",
         input_path,
         "-vframes",
@@ -609,7 +612,14 @@ def create_thumbnail_for_video(
         command += ["-filter:v", tonemap]
     command.append(output)
 
-    _run_ffmpeg(command, output)
+    try:
+        _run_ffmpeg(command, output)
+    except UnreadableVideoError:
+        if not seconds:
+            raise
+        # Some containers overstate duration. Preserve the first-frame fallback.
+        command[command.index("-ss") + 1] = "0.000"
+        _run_ffmpeg(command, output)
 
 
 def does_static_thumbnail_exist(output_path: str, hash: str) -> bool:
@@ -771,6 +781,7 @@ def _render_video(
             hash=_staged_stem(targets[BIG]),
             file_type=BIG[1],
             transfer=photo.video_color_transfer,
+            seconds=cover_seconds_for(photo),
         )
     made = list(targets)
     if STILL in targets:

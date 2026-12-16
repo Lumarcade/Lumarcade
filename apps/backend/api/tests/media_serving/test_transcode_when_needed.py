@@ -13,6 +13,7 @@ produce, the serializer field, and which requests ``?transcode=1`` converts.
 """
 
 import os
+import tempfile
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -132,7 +133,7 @@ class TranscodeOnRequestTest(TestCase):
         # Every public switch on: visitors get the original files.
         self.owner = create_test_user(public_sharing_defaults=every_public_switch_on())
         self.photo = create_test_photo(owner=self.owner, video=True)
-        path = f"/tmp/{self.photo.image_hash}.mp4"
+        path = os.path.join(self.enterContext(tempfile.TemporaryDirectory()), f"{self.photo.image_hash}.mp4")
         self.photo.main_file = create_test_file(path, self.owner, MP4_BYTES)
         self.photo.save()
         self.addCleanup(lambda: os.path.exists(path) and os.remove(path))
