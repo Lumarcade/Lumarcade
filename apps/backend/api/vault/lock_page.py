@@ -35,6 +35,13 @@ input { width: 100%; padding: 12px 13px; border-radius: 11px; border: 1px solid 
 input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent); }
 button { width: 100%; margin-top: 14px; padding: 12px; border: 0; border-radius: 11px; background: var(--accent); color: #1a1408; font-size: 15px; font-weight: 600; cursor: pointer; }
 button:disabled { opacity: 0.6; cursor: default; }
+.actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 14px; }
+.actions.single { grid-template-columns: 1fr; }
+.actions button { margin-top: 0; }
+.btn-secondary { background: transparent; color: var(--text); border: 1px solid var(--line); }
+.btn-secondary:not(:disabled) { background: var(--accent); color: #1a1408; border-color: transparent; }
+.status { min-height: 20px; margin-top: 10px; color: #2f855a; font-size: 13px; line-height: 1.5; }
+@media (prefers-color-scheme: dark) { .status { color: #68d391; } }
 .hidden { display: none !important; }
 .gesture-wrap { display: flex; flex-direction: column; align-items: center; gap: 10px; }
 .gesture-hint { font-size: 13px; color: var(--muted); text-align: center; }
@@ -68,8 +75,12 @@ button:disabled { opacity: 0.6; cursor: default; }
 <form id="unlock-form" autocomplete="off">
 <label for="passphrase">口令</label>
 <input id="passphrase" type="password" name="passphrase" autocomplete="current-password" autofocus required>
-<button id="submit" type="submit">解锁</button>
 </form>
+<div id="actions" class="actions">
+<button id="submit" type="submit" form="unlock-form">解锁</button>
+<button id="enter-btn" type="button" class="btn-secondary" disabled>进入</button>
+</div>
+<div class="status" id="status" role="status"></div>
 <div class="error" id="error" role="alert"></div>
 <p class="note">私密相册不是加密：它把内容挡在图库和主站外面，但拿到这台电脑或数据目录的人仍然能够读到文件。三分钟没有操作会自动锁上。</p>
 </main>
@@ -80,7 +91,10 @@ const GESTURE_ENABLED = __GESTURE_ENABLED__;
 const DEFAULT_METHOD = __DEFAULT_METHOD__;
 const form = document.getElementById("unlock-form");
 const input = document.getElementById("passphrase");
+const actions = document.getElementById("actions");
 const button = document.getElementById("submit");
+const enterBtn = document.getElementById("enter-btn");
+const statusEl = document.getElementById("status");
 const error = document.getElementById("error");
 const modeTabs = document.getElementById("mode-tabs");
 const tabGesture = document.getElementById("tab-gesture");
@@ -90,6 +104,7 @@ const gesturePad = document.getElementById("gesture-pad");
 const gestureGrid = document.getElementById("gesture-grid");
 const gestureLine = document.getElementById("gesture-line");
 
+let unlocked = false;
 let activeMode = GESTURE_ENABLED && DEFAULT_METHOD === "gesture" ? "gesture" : "passphrase";
 let selected = [];
 let drawing = false;
@@ -101,9 +116,11 @@ function setMode(mode) {
   const isGesture = mode === "gesture";
   gesturePanel.classList.toggle("hidden", !isGesture);
   form.classList.toggle("hidden", isGesture);
+  button.classList.toggle("hidden", isGesture);
+  actions.classList.toggle("single", isGesture);
   tabGesture.classList.toggle("active", isGesture);
   tabPassphrase.classList.toggle("active", !isGesture);
-  if (!isGesture) {
+  if (!isGesture && !unlocked) {
     input.focus();
   }
 }
@@ -198,7 +215,12 @@ async function submitUnlock(payload) {
       });
     }
     if (response.ok) {
-      window.location.replace(NEXT || "/");
+      unlocked = true;
+      enterBtn.disabled = false;
+      input.value = "";
+      button.textContent = "已解锁";
+      button.disabled = true;
+      statusEl.textContent = "已解锁，点击「进入」打开私密相册。";
       return;
     }
     let code = "";
@@ -226,9 +248,16 @@ async function submitUnlock(payload) {
   } catch (failure) {
     error.textContent = "连不上服务器。";
   } finally {
-    button.disabled = false;
+    if (!unlocked) {
+      button.disabled = false;
+    }
   }
 }
+
+enterBtn.addEventListener("click", () => {
+  if (!unlocked) return;
+  window.location.replace(NEXT || "/");
+});
 
 gesturePad.addEventListener("pointerdown", (event) => {
   if (!GESTURE_ENABLED) return;

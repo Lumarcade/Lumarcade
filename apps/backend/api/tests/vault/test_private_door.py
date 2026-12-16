@@ -104,7 +104,11 @@ class PrivateDoorTest(APITestCase):
         self.set_passphrase()
         response = self.private_get("/")
         self.assertEqual(response.status_code, 200)
-        self.assertIn("私密相册", response.content.decode())
+        body = response.content.decode()
+        self.assertIn("私密相册", body)
+        self.assertIn("解锁", body)
+        self.assertIn('id="enter-btn"', body)
+        self.assertIn("进入", body)
 
     def test_an_expired_grant_locks_the_door_again(self) -> None:
         self.open_door()

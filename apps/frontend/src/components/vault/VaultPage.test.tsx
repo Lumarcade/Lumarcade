@@ -41,8 +41,19 @@ vi.mock("./VaultBrowser", () => ({
 }));
 
 vi.mock("./VaultEntryPanel", () => ({
-  VaultEntryPanel: ({ unlocked, onEnter }: { unlocked: boolean; onEnter: () => void }) => (
+  VaultEntryPanel: ({
+    unlocked,
+    onEnter,
+    onUnlocked,
+  }: {
+    unlocked: boolean;
+    onEnter: () => void;
+    onUnlocked: (token: string) => void;
+  }) => (
     <div data-testid="vault-entry" data-unlocked={String(unlocked)}>
+      <button type="button" onClick={() => onUnlocked("tok-new")}>
+        Unlock
+      </button>
       {unlocked && (
         <button type="button" onClick={onEnter}>
           Enter
@@ -126,5 +137,26 @@ describe("VaultPage lock and visibility re-check", () => {
       document.dispatchEvent(new Event("visibilitychange"));
     });
     expect(JSON.parse(localStorage.getItem(STORAGE_KEYS.vaultGrant) ?? "{}")).toEqual({ token: "", at: 0 });
+  });
+
+  it("stays on the entry panel after unlocking until Enter is clicked", async () => {
+    await act(async () => {
+      root?.render(
+        <MantineProvider env="test">
+          <VaultPage />
+        </MantineProvider>
+      );
+    });
+
+    const unlockBtn = Array.from(container.querySelectorAll("button")).find(b => b.textContent === "Unlock");
+    expect(unlockBtn).toBeDefined();
+    await act(async () => unlockBtn?.click());
+
+    expect(container.querySelector('[data-testid="vault-browser"]')).toBeNull();
+    expect(container.querySelector('[data-testid="vault-entry"]')?.getAttribute("data-unlocked")).toBe("true");
+    const enterBtn = Array.from(container.querySelectorAll("button")).find(b => b.textContent === "Enter");
+    expect(enterBtn).toBeDefined();
+    await act(async () => enterBtn?.click());
+    expect(container.querySelector('[data-testid="vault-browser"]')).not.toBeNull();
   });
 });

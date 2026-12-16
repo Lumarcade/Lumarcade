@@ -72,7 +72,7 @@ export function VaultPage() {
 
   const onUnlocked = (token: string) => {
     setSaved(() => ({ token, at: Date.now() }));
-    setEntered(true);
+    setEntered(false);
   };
 
   return (
