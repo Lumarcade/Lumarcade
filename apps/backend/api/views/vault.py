@@ -44,6 +44,8 @@ from api.serializers.vault import (
     VaultAlbumResponse,
     VaultGestureConfigRequest,
     VaultItemIdsRequest,
+    VaultItemNameListResponse,
+    VaultItemNameResponse,
     VaultItemPageResponse,
     VaultItemResponse,
     VaultMediaQuery,
@@ -779,3 +781,75 @@ class VaultAlbumDeleteView(APIView):
             storage.delete_item(item)
         album.delete()
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class VaultItemNamesView(APIView):
+    """Pure-text item name list & search without thumbnails or signed media URLs."""
+
+    permission_classes = (IsAuthenticated,)
+
+    @extend_schema(parameters=[VAULT_TOKEN], responses=VaultItemNameListResponse)
+    def get(self, request: Request) -> Response:
+        user = request_user(request)
+        unlock.require_unlocked(user, token_of(request))
+        items = VaultItem.objects.owned_by(user).filter(trashed_at__isnull=True)
+        album_raw = request.query_params.get("album_id")
+        if album_raw not in (None, ""):
+            try:
+                album_id = int(album_raw)
+            except ValueError as exc:
+                raise ValidationError({"album_id": "Must be an integer."}) from exc
+            items = items.filter(album_id=album_id)
+        query = (request.query_params.get("q") or "").strip()
+        if query:
+            items = items.filter(name__icontains=query)
+        rows = [
+            {
+                "id": item.pk,
+                "album_id": item.album_id,
+                "name": item.name,
+                "media_type": item.media_type,
+                "size": item.size,
+                "created_at": item.created_at,
+                "has_library_photo": bool(item.photo_id or item.source_path),
+            }
+            for item in items.order_by("-created_at", "-id")
+        ]
+        serialized = VaultItemNameResponse(rows, many=True).data
+        response = Response({"count": len(serialized), "results": serialized})
+        response["Cache-Control"] = "no-store, private"
+        return response
+
+
+class VaultItemPullView(APIView):
+    """Mint a single short-lived signed file URL on demand for one named vault item."""
+
+    permission_classes = (IsAuthenticated,)
+
+    @extend_schema(parameters=[VAULT_TOKEN], responses=VaultItemResponse)
+    def get(self, request: Request, item_id: int) -> Response:
+        user = request_user(request)
+        unlock.require_unlocked(user, token_of(request))
+        item = (
+            VaultItem.objects.owned_by(user)
+            .filter(pk=item_id, trashed_at__isnull=True)
+            .first()
+        )
+        if item is None:
+            raise NotFound("item not found")
+        payload = {
+            "id": item.pk,
+            "album_id": item.album_id,
+            "name": item.name,
+            "media_type": item.media_type,
+            "size": item.size,
+            "created_at": item.created_at,
+            "trashed_at": item.trashed_at,
+            "has_library_photo": bool(item.photo_id or item.source_path),
+            "has_thumb": False,
+            "thumb_url": None,
+            "file_url": media.media_url(item, media.FILE),
+        }
+        response = Response(VaultItemResponse(payload).data)
+        response["Cache-Control"] = "no-store, private"
+        return response

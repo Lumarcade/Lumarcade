@@ -3821,6 +3821,32 @@ export async function purgeVaultItems(
   });
 }
 
+/** Pure-text item name list & search without thumbnails or signed URLs. */
+export async function fetchVaultNames(
+  client: ApiClient,
+  token: string,
+  options: { query?: string; albumId?: number | null } = {}
+): Promise<S.VaultNameListResponse> {
+  const params = new URLSearchParams();
+  if (options.query?.trim()) params.set("q", options.query.trim());
+  if (options.albumId !== undefined && options.albumId !== null) {
+    params.set("album_id", String(options.albumId));
+  }
+  const suffix = params.toString();
+  const res = await client.request<unknown>(`/vault/names/${suffix ? `?${suffix}` : ""}`, {
+    headers: vaultHeaders(token),
+  });
+  return parseResponse(S.VaultNameListResponse, res, "vault names");
+}
+
+/** Mint a single short-lived signed file URL on demand for one named vault item. */
+export async function pullVaultItem(client: ApiClient, itemId: number, token: string): Promise<S.VaultItem> {
+  const res = await client.request<unknown>(`/vault/items/${itemId}/pull/`, {
+    headers: vaultHeaders(token),
+  });
+  return parseResponse(S.VaultItem, res, "vault pull item");
+}
+
 /** Delete one item: its file and its still go with it. */
 export async function deleteVaultItem(client: ApiClient, itemId: number, token: string): Promise<void> {
   await client.request<unknown>(`/vault/items/${itemId}/`, {

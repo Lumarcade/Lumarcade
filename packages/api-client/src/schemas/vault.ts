@@ -67,3 +67,20 @@ export const VaultImportResult = z.object({
   skipped: z.array(z.string()),
 });
 export type VaultImportResult = z.infer<typeof VaultImportResult>;
+
+export const VaultNameEntry = z.object({
+  id: IntegerId,
+  album_id: IntegerId.nullable(),
+  name: z.string(),
+  media_type: z.string(),
+  size: z.number(),
+  created_at: z.string(),
+  has_library_photo: z.boolean().optional(),
+});
+export type VaultNameEntry = z.infer<typeof VaultNameEntry>;
+
+export const VaultNameListResponse = z.object({
+  count: z.number(),
+  results: z.array(VaultNameEntry),
+});
+export type VaultNameListResponse = z.infer<typeof VaultNameListResponse>;

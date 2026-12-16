@@ -1,5 +1,5 @@
 import type { VaultAlbum } from "@librephotos/api-client";
-import { ActionIcon, Button, Group, Tooltip } from "@mantine/core";
+import { ActionIcon, Button, Group, SegmentedControl, Tooltip } from "@mantine/core";
 import {
   IconKey as Key,
   IconPlayerPlayFilled as Play,
@@ -8,15 +8,16 @@ import {
   IconTrash as Trash,
   IconUpload as Upload,
 } from "@tabler/icons-react";
-import React from "react";
 import { useTranslation } from "react-i18next";
 import { ConfirmPopover } from "../sharing/ConfirmPopover";
 import classes from "./VaultBrowser.module.css";
 
 export type VaultView = "all" | "trash" | number;
+export type VaultBrowseMode = "names" | "grid";
 
 type Props = Readonly<{
   view: VaultView;
+  browseMode: VaultBrowseMode;
   albums: VaultAlbum[];
   totalCount: number;
   trashCount: number;
@@ -26,6 +27,7 @@ type Props = Readonly<{
   canPlay: boolean;
   deletingAlbum: boolean;
   onView: (view: VaultView) => void;
+  onBrowseMode: (mode: VaultBrowseMode) => void;
   onNewAlbum: () => void;
   onUpload: () => void;
   onToggleRoam: () => void;
@@ -37,6 +39,7 @@ type Props = Readonly<{
 /** The private space's album chips, its upload and album actions, and the roam and play entries. */
 export function VaultToolbar({
   view,
+  browseMode,
   albums,
   totalCount,
   trashCount,
@@ -46,6 +49,7 @@ export function VaultToolbar({
   canPlay,
   deletingAlbum,
   onView,
+  onBrowseMode,
   onNewAlbum,
   onUpload,
   onToggleRoam,
@@ -89,6 +93,18 @@ export function VaultToolbar({
       </div>
 
       <Group gap="xs" wrap="nowrap">
+        {!inTrash && !roaming ? (
+          <SegmentedControl
+            size="xs"
+            value={browseMode}
+            onChange={value => onBrowseMode(value === "grid" ? "grid" : "names")}
+            data={[
+              { value: "names", label: t("vault.pullout.modeNames") },
+              { value: "grid", label: t("vault.pullout.modeGrid") },
+            ]}
+          />
+        ) : null}
+
         {!inTrash ? (
           <Tooltip label={t("vault.roam")}>
             <ActionIcon

@@ -50,7 +50,9 @@ PRIVATE_SPACE = [
     path("api/vault/items/trash/", vault.VaultItemsTrashView.as_view()),
     path("api/vault/items/move-out/", vault.VaultItemsMoveOutView.as_view()),
     path("api/vault/items/purge/", vault.VaultItemsPurgeView.as_view()),
+    path("api/vault/names/", vault.VaultItemNamesView.as_view()),
     path("api/vault/items/<int:item_id>/", vault.VaultItemDeleteView.as_view()),
+    path("api/vault/items/<int:item_id>/pull/", vault.VaultItemPullView.as_view()),
     path("api/vault/items/<int:item_id>/file/", vault.VaultItemFileView.as_view()),
     path("api/vault/items/<int:item_id>/thumb/", vault.VaultItemThumbView.as_view()),
 ]

@@ -51,6 +51,8 @@ export const STORAGE_KEYS = {
   vaultGrant: "lp:vault.grant.v1",
   // Unified performance tier synced from ParallelWorkersSetting (gentle / balanced / fast).
   performanceTier: "lp:perf.tier.v1",
+  // Settings page complexity mode: beginner-friendly "simple" (default) or "full".
+  settingsMode: "lp:settings.mode.v1",
 } as const;
 
 export type StorageKey = (typeof STORAGE_KEYS)[keyof typeof STORAGE_KEYS];

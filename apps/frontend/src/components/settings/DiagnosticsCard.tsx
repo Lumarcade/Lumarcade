@@ -1,5 +1,5 @@
 import { Alert, Button, Group, Stack, Text, Title } from "@mantine/core";
-import React, { useState } from "react";
+import { useState } from "react";
 import { exportDiagnostics, fetchDiagnostics } from "../../api_client/server/hooks";
 import { SettingsCard } from "./SettingsCard";
 
@@ -98,7 +98,10 @@ export function DiagnosticsCard() {
   return (
     <SettingsCard>
       <Stack>
-        <Title order={3}>运行诊断</Title>
+        <Title order={3}>一键体检（运行诊断）</Title>
+        <Text size="sm" c="dimmed">
+          快速检查图库目录、数据库备份、缩略图和私密空间是否正常，有问题会直接给出处理建议。
+        </Text>
         {entries.length > 0 && coreHealthy !== undefined && (
           <Alert color={coreHealthy ? "green" : "orange"} variant="light">
             {coreHealthy ? "普通图库运行正常" : "普通图库存在需要处理的项，请按下方提示排查。"}
@@ -109,11 +112,7 @@ export function DiagnosticsCard() {
           const isAbnormal = guide?.invert ? ok : !ok;
           const isOptionalNote = Boolean(guide?.optional && isAbnormal);
           const statusColor = isAbnormal ? (isOptionalNote ? "dimmed" : "orange") : "green";
-          const statusText = isOptionalNote
-            ? "未启用 / 离线（不影响普通图库）"
-            : ok
-              ? "是"
-              : "否";
+          const statusText = isOptionalNote ? "未启用 / 离线（不影响普通图库）" : ok ? "是" : "否";
 
           return (
             <Stack key={name} gap={2}>
@@ -139,7 +138,7 @@ export function DiagnosticsCard() {
             最近检查：{lastChecked.mode === "quick" ? "快速检查" : "完整检查"} · {lastChecked.at}
           </Text>
         )}
-        {error && <Text c="red">诊断未完成，请检查管理员权限或服务状态。</Text>}
+        {error && <Text c="red">体检未完成，请确认当前为管理员账号并检查服务是否正常运行。</Text>}
         <Group>
           <Button
             disabled={loading}
@@ -147,10 +146,10 @@ export function DiagnosticsCard() {
               void run(false);
             }}
           >
-            检查状态
+            一键体检
           </Button>
           <Button disabled={loading} variant="light" onClick={() => void run(false, true)}>
-            快速检查
+            快速体检
           </Button>
           <Button
             disabled={loading}
@@ -159,7 +158,7 @@ export function DiagnosticsCard() {
               void run(true);
             }}
           >
-            导出脱敏报告
+            导出脱敏体检单
           </Button>
         </Group>
       </Stack>

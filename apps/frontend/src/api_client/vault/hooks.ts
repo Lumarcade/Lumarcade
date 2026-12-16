@@ -1,4 +1,12 @@
-import { albumKeys, endpoints, photoGridKeys, photoKeys, statsKeys, vaultKeys, vaultRoamKeys } from "@librephotos/api-client";
+import {
+  albumKeys,
+  endpoints,
+  photoGridKeys,
+  photoKeys,
+  statsKeys,
+  vaultKeys,
+  vaultRoamKeys,
+} from "@librephotos/api-client";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { vaultUploadConcurrencyForTier } from "../../util/performanceTier";
 import { apiClient } from "../api";
@@ -46,6 +54,19 @@ export const useVaultTrashedItemsQuery = (grant: string) =>
     queryKey: vaultKeys.trashedItems(grant),
     queryFn: () => endpoints.fetchVaultTrashedItems(apiClient, grant),
     enabled: grant !== "",
+  });
+
+export const useVaultNamesQuery = (grant: string, query: string, albumId: number | null) =>
+  useQuery({
+    queryKey: vaultKeys.names(grant, query, albumId),
+    queryFn: () => endpoints.fetchVaultNames(apiClient, grant, { query, albumId }),
+    enabled: grant !== "",
+  });
+
+export const usePullVaultItemMutation = (grant: string, options: MutationErrorOptions = {}) =>
+  useMutation({
+    meta: mutationErrorMeta(options),
+    mutationFn: (itemId: number) => endpoints.pullVaultItem(apiClient, itemId, grant),
   });
 
 /**

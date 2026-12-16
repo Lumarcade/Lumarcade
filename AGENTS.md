@@ -13,3 +13,4 @@ Mantine), `apps/mobile` (Expo), `packages/api-client` (the zod schemas and endpo
 - Keep a PR to one concern; a cross-app PR is fine when one feature needs it.
 - A new convention is a lint rule, test or CI step whose message names the fix. Add a line to an `AGENTS.md`
   only for what no check can catch.
+- Windows customization & targeted testing policy: follow `docs/WINDOWS_MAINTENANCE.md` (do NOT run the full 13,093-test backend suite for routine changes; run only targeted tests + `api.tests.vault.test_private_door` + `api.tests.infra.test_windows_contracts`).

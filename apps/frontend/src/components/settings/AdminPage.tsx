@@ -1,7 +1,6 @@
 import { Button, Flex, Group, Modal, Stack, Text, Title } from "@mantine/core";
 import { useDisclosure } from "@mantine/hooks";
 import { IconLock as Lock, IconTrash as Trash } from "@tabler/icons-react";
-import React from "react";
 import { useTranslation } from "react-i18next";
 import { useDeleteAllAutoAlbumsMutation } from "../../api_client/albums/hooks";
 import { useUpgradeTasksQuery } from "../../api_client/jobs/hooks/useUpgradeTasks";
@@ -15,6 +14,7 @@ import { JobList } from "../job/JobList";
 import { PageHeader } from "../PageHeader";
 import { SettingsPageFrame } from "../SettingsPageFrame";
 import { AdminUserTable } from "./AdminUserTable";
+import { AdvancedSettingsGroup } from "./AdvancedSettingsGroup";
 import { AIRestoreCard } from "./AIRestoreCard";
 import { CheckFileContentsTool } from "./CheckFileContentsTool";
 import { DeduplicateFacesTool } from "./DeduplicateFacesTool";
@@ -30,10 +30,12 @@ import { SectionNav } from "./SectionNav";
 import { ServerLogsCard } from "./ServerLogsCard";
 import { ServiceList } from "./ServiceList";
 import { SettingsCard } from "./SettingsCard";
+import { SettingsModeSwitch } from "./SettingsModeSwitch";
 import { SectionLink, SettingsSection } from "./SettingsSection";
 import { SiteSettings } from "./SiteSettings";
 import { StripThumbnailMetadataTool } from "./StripThumbnailMetadataTool";
 import { UpdateAvailableCard } from "./UpdateAvailableCard";
+import { useSettingsMode } from "./useSettingsMode";
 
 const ADMIN_TOOL_MIN_WIDTH = 120;
 
@@ -139,6 +141,7 @@ export function AdminPage() {
   // A newer release is out (#2311), unless skipped or closed this week.
   const update = useUpdateNotice(currentUser?.is_superuser === true);
   const move = useMoveNotice(currentUser?.is_superuser === true);
+  const { mode, setMode, isFull } = useSettingsMode();
 
   if (isPending) {
     return <PageLoader />;
@@ -178,6 +181,7 @@ export function AdminPage() {
     <SettingsPageFrame withSectionNav header={<PageHeader title={t("adminarea.header")} />}>
       <SectionNav sections={sections}>
         <Stack>
+          <SettingsModeSwitch mode={mode} onChange={setMode} />
           {update ? (
             <SettingsSection id={ADMIN_SECTIONS.update}>
               <UpdateAvailableCard status={update} />
@@ -196,39 +200,56 @@ export function AdminPage() {
           <SettingsSection id={ADMIN_SECTIONS.devices}>
             <OtherDevicesCard />
           </SettingsSection>
-          <SettingsSection id={ADMIN_SECTIONS.site}>
-            <SiteSettings />
-          </SettingsSection>
-          <SettingsSection id={ADMIN_SECTIONS.gallery}>
-            <PublicGallerySetting />
-          </SettingsSection>
-          <SettingsSection id={ADMIN_SECTIONS.errors}>
-            <ErrorReportingCard />
-          </SettingsSection>
-          <SettingsSection id={ADMIN_SECTIONS.features}>
-            <FeaturesCard />
-          </SettingsSection>
-          <SettingsSection id={ADMIN_SECTIONS.ai}>
-            <AIRestoreCard />
-          </SettingsSection>
-          {/* Anchors itself (admin-email). */}
-          <EmailSettings />
-          <SettingsSection id={ADMIN_SECTIONS.tools}>
-            <AdminTools />
-          </SettingsSection>
-          <SettingsSection id={ADMIN_SECTIONS.logs}>
-            <DiagnosticsCard />
-            <ServerLogsCard />
-          </SettingsSection>
-          <SettingsSection id={ADMIN_SECTIONS.services}>
-            <ServiceList />
-          </SettingsSection>
           <SettingsSection id={ADMIN_SECTIONS.users}>
             <AdminUserTable />
           </SettingsSection>
-          <SettingsSection id={ADMIN_SECTIONS.jobs}>
-            <JobList />
-          </SettingsSection>
+          <AdvancedSettingsGroup
+            isFull={isFull}
+            description={t("settingsMode.adminAdvancedHint")}
+            sectionIds={[
+              ADMIN_SECTIONS.site,
+              ADMIN_SECTIONS.gallery,
+              ADMIN_SECTIONS.errors,
+              ADMIN_SECTIONS.features,
+              ADMIN_SECTIONS.ai,
+              ADMIN_SECTIONS.email,
+              ADMIN_SECTIONS.tools,
+              ADMIN_SECTIONS.logs,
+              ADMIN_SECTIONS.services,
+              ADMIN_SECTIONS.jobs,
+            ]}
+          >
+            <SettingsSection id={ADMIN_SECTIONS.site}>
+              <SiteSettings />
+            </SettingsSection>
+            <SettingsSection id={ADMIN_SECTIONS.gallery}>
+              <PublicGallerySetting />
+            </SettingsSection>
+            <SettingsSection id={ADMIN_SECTIONS.errors}>
+              <ErrorReportingCard />
+            </SettingsSection>
+            <SettingsSection id={ADMIN_SECTIONS.features}>
+              <FeaturesCard />
+            </SettingsSection>
+            <SettingsSection id={ADMIN_SECTIONS.ai}>
+              <AIRestoreCard />
+            </SettingsSection>
+            {/* Anchors itself (admin-email). */}
+            <EmailSettings />
+            <SettingsSection id={ADMIN_SECTIONS.tools}>
+              <AdminTools />
+            </SettingsSection>
+            <SettingsSection id={ADMIN_SECTIONS.logs}>
+              <DiagnosticsCard />
+              <ServerLogsCard />
+            </SettingsSection>
+            <SettingsSection id={ADMIN_SECTIONS.services}>
+              <ServiceList />
+            </SettingsSection>
+            <SettingsSection id={ADMIN_SECTIONS.jobs}>
+              <JobList />
+            </SettingsSection>
+          </AdvancedSettingsGroup>
         </Stack>
       </SectionNav>
     </SettingsPageFrame>

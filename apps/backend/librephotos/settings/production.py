@@ -395,7 +395,7 @@ CONSTANCE_CONFIG = {
         float,
     ),
     "ACCESS_LOCAL_ONLY": (
-        env_flag("ACCESS_LOCAL_ONLY", False),
+        env_flag("ACCESS_LOCAL_ONLY", True),
         "Answer only this machine, the home network and the tunnel (100.64.0.0/10)",
         bool,
     ),

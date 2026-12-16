@@ -425,7 +425,40 @@
     "galleryShown": "显示",
     "galleryHidden": "隐藏",
     "galleryNever": "永不显示：文件名和文件夹、图库列表中的具体位置、你未命名的人物、隐藏、归档和私人照片、相册、标签、收藏和评分。其余内容由上方的开关决定。",
-    "galleryUndated": "没有日期的照片会集中列在「无时间戳」下，不按特定顺序排列。"
+    "galleryUndated": "没有日期的照片会集中列在「无时间戳」下，不按特定顺序排列。",
+    "access": "手机怎么连进来（局域网访问）",
+    "accesshttp": "局域网极速连接 (HTTP)",
+    "accesshttps": "加密连接 (HTTPS)",
+    "accesshttpnote": "普通 HTTP 连接速度最快，仅限本机和家里同一个 Wi-Fi 下使用。",
+    "accesshttpsnote": "已启用 HTTPS 加密传输，适合在外面远程访问时使用。",
+    "accesslan": "家里 Wi-Fi 地址（推荐用手机扫码直连）：",
+    "accessnolan": "暂未检测到局域网地址（可能未联网或仅绑定了本机）。",
+    "accesstunnel": "远程隧道地址（Tailscale / WireGuard）：",
+    "accesscurrent": "你当前正在通过 {{host}} 访问。",
+    "accesscopy": "复制",
+    "accesscopied": "已复制",
+    "accessqrlabel": "局域网扫码直连二维码",
+    "accessqrhint": "手机连上家里同一个 Wi-Fi，用相机或微信扫一扫就能打开，不用手输地址。",
+    "accessqrselect": "生成二维码",
+    "databasebackup": "数据防丢备份",
+    "databasebackupdescription": "相册整理、人脸姓名、收藏评分都保存在数据库里。系统每天会自动备份一次，你也可以随时手动备份。",
+    "databasebackupnone": "还没有备份记录。",
+    "databasebackupwhen": "备份时间",
+    "databasebackupsize": "文件大小",
+    "databasebackupbutton": "立即备份一份",
+    "databasebackupran": "备份已完成，数据已安全保存。",
+    "videoCacheTitle": "临时播放空间",
+    "videoCacheDescription": "少数浏览器播不动的视频会在播放时临时转码，方便下次直接拖动进度条。",
+    "videoCacheUsed": "已占用 {{used}} / 上限 {{limit}}",
+    "videoCacheCount": "共 {{count}} 个视频",
+    "videoCacheFree": "所在磁盘剩余可用空间 {{free}}",
+    "videoCacheInFlight": "正在转换 {{count}} 个视频…",
+    "videoCacheClear": "清理临时播放空间",
+    "videoCacheEmpty": "当前没有占用空间的临时播放文件。",
+    "videoCacheClearTitle": "要清理临时播放空间吗？",
+    "videoCacheClearMessage": "你的原片视频不会被删除；下次再播到这些视频时会重新临时转换。",
+    "videoCacheCleared": "已清理 {{count}} 个临时播放文件",
+    "videoCacheDisabled": "当前未开启临时播放缓存。"
   },
   "checkfilecontents": {
     "title": "检查文件内容",
@@ -4833,7 +4866,17 @@
     "unlockExplanation": "输入此空间的口令。它与你的账户密码无关。",
     "unlockedExplanation": "这些相册不会出现在你的时间线、相册、搜索或分享中，没有口令任何内容都打不开。",
     "upload": "上传",
-    "wrongPassphrase": "口令错误。"
+    "wrongPassphrase": "口令错误。",
+    "pullout": {
+      "modeNames": "按名查看（防窥）",
+      "modeGrid": "网格浏览",
+      "hint": "当前为纯文字名称模式，不加载任何缩略图。找到需要的条目后可点「临时拽出查看」（仅加载这一条，关闭即清空记录），或直接「移出回图库」。",
+      "searchPlaceholder": "输入项目名称关键词检索…",
+      "noMatch": "没有找到名称匹配的私密条目。",
+      "pullView": "临时拽出查看",
+      "photo": "照片",
+      "video": "视频"
+    }
   },
   "largefiles": {
     "ascending": "从小到大",
@@ -4860,12 +4903,12 @@
     "email_not_configured": "尚未配置电子邮件。",
     "email_send_failed": "邮件发送失败。",
     "error_reporting_unavailable": "错误报告不可用。",
-    "exiftool_failed": "ExifTool 无法读取该文件。",
+    "exiftool_failed": "读取这张照片的拍摄信息时出错，可能是文件已损坏或格式不支持。",
     "face_tags_off": "人脸标签已关闭。",
     "feature_locked": "此功能已锁定。",
     "file_missing": "该照片的文件不在磁盘上。",
     "folder_exists": "此处已有同名文件夹。",
-    "folder_not_writable": "无法写入此文件夹。",
+    "folder_not_writable": "没有权限写入这个文件夹，请换一个有写入权限的位置。",
     "future_date": "出生日期不能是未来。",
     "invalid_cursor": "同步游标无效。",
     "invalid_date_rule": "日期规则无效。",
@@ -4892,9 +4935,9 @@
     "path_outside_library": "路径在图库之外。",
     "photo_ids_or_path": "请提供 photo_ids 或 path，不要同时提供。",
     "public_gallery_self_only": "只能显示你自己的公开图库。",
-    "queue_busy": "任务队列繁忙。",
-    "reverse_geocoding_disabled": "反向地理编码已关闭。",
-    "scan_running": "扫描已在运行。",
+    "queue_busy": "后台正在忙着整理照片，请稍等几秒再试。",
+    "reverse_geocoding_disabled": "尚未开启地点名称解析功能。",
+    "scan_running": "正在扫描图库中，请等这次扫描完成后再操作。",
     "self_merge": "相册不能与自身合并。",
     "service_disabled": "此服务已关闭。",
     "slug_taken": "此地址已被占用。",
@@ -4923,7 +4966,9 @@
     "You_can_only_delete_your_own_comments": "只能删除你自己的评论。",
     "You_can_only_edit_your_own_comments": "只能编辑你自己的评论。",
     "You_cannot_add_photos_to_this_album": "不能向此相册添加照片。",
-    "You_cannot_remove_photos_from_this_album": "不能从此相册移除照片。"
+    "You_cannot_remove_photos_from_this_album": "不能从此相册移除照片。",
+    "not_home": "当前处于纯本地保护模式，只允许在本机、家里 Wi-Fi 或私有隧道下访问。",
+    "private_door_lan_only": "私密空间（8001 端口）仅允许本机和家庭局域网访问，已拦截远程或公网请求。"
   },
   "reels": {
     "title": "连播",
@@ -4943,5 +4988,48 @@
       "filtered": "当前方向下没有视频。",
       "showAll": "查看全部视频"
     }
+  },
+  "settingsMode": {
+    "title": "设置显示模式",
+    "hint": "简洁模式只保留日常高频设置，把专业参数和运维开关收进下方「高级设置」。",
+    "simple": "简洁模式（默认）",
+    "full": "完整模式",
+    "advancedTitle": "高级设置",
+    "advancedHint": "包含识别模型参数、一键体检、AI 修复、临时播放空间与运维开关，平时无需调整。",
+    "libraryAdvancedHint": "包含后台处理进度详情、批量识别工具、重建元数据与 Nextcloud 同步。",
+    "adminAdvancedHint": "包含扫描/识别模型参数、ComfyUI AI 修复、一键体检、服务日志与后台任务队列。",
+    "showAdvanced": "展开高级设置",
+    "hideAdvanced": "收起高级设置",
+    "scanHint": "新增照片或视频后，点击扫描即可把它们整理进图库。",
+    "videoCacheHint": "浏览器无法直接播放的视频会临时转码缓存在这里，可随时清理释放空间。"
+  },
+  "databasebackup": {
+    "exportlabel": "把最新备份复制到其他位置（防硬盘损坏）",
+    "exporthint": "填一个现有文件夹路径（比如 U 盘或外接移动硬盘），否则备份只存在本机硬盘里。",
+    "exportbutton": "复制到这里"
+  },
+  "accesslimit": {
+    "title": "纯本地保护与远程访问",
+    "description": "默认只允许本机、家里局域网和私有隧道访问，外网公网无法直接连接，最安全。",
+    "switch": "仅限本机、家庭局域网与私有隧道访问（推荐开启）",
+    "note": "关闭此开关前请先确认外层已有安全登录保护，否则不建议直接暴露到公网。"
+  },
+  "remoteAccess": {
+    "badgeLocal": "默认纯本地（最安全）",
+    "badgeRemote": "已放行代理/远程（仅 8000）",
+    "optionalTitle": "需要出门在外看照片？查看可选远程访问设置",
+    "showGuide": "展开远程访问引导",
+    "hideGuide": "收起引导",
+    "isolationTitle": "双端口安全隔离：仅放行 8000 主图库，8001 私密空间绝不外露",
+    "isolationBody": "开启远程访问时，请只转发或映射 8000 主图库端口。8001 私密空间端口严格留在家庭局域网内（系统后端已自动拦截一切公网和远程隧道对 8001 的访问）。",
+    "accountSecurity": "账号安全提醒：开启远程访问前，请务必为所有账号设置高强度密码，并在公用设备使用后及时退出登录。",
+    "tailscaleTab": "Tailscale（最简单推荐）",
+    "cloudflareTab": "Cloudflare Tunnel（免公网 IP）",
+    "tailscaleStep1": "在电脑和手机上安装 Tailscale 并登录同一个账号（点对点加密直连，不用开路由器端口）。",
+    "tailscaleStep2": "保持上方「仅限本机、家庭局域网与私有隧道访问」处于开启状态即可。",
+    "tailscaleStep3": "出门时在手机浏览器打开上方显示的 100.x.x.x:8000 地址即可看主图库（8001 私密门不会通过隧道放行）。",
+    "cfStep1": "在 Cloudflare Zero Trust 控制台创建 Tunnel（建议同时开启 Cloudflare Access 邮箱验证保护）。",
+    "cfStep2": "隧道转发目标只填写主图库地址：",
+    "cfStep3": "切勿映射 8001 端口；仅当你已配好 Cloudflare Access 等外层登录校验时，才关闭上方纯本地开关。"
   }
 }

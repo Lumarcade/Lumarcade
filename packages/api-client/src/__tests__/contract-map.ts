@@ -392,6 +392,8 @@ export const UNMAPPED: Readonly<Record<string, string>> = {
   MaintenanceReport: { schema: S.MaintenanceReport, components: ["MaintenanceReport"] },
   MaintenanceVacuum: { schema: S.MaintenanceVacuum, components: ["MaintenanceVacuum"] },
   OutOfLibraryPhoto: "a hand-built list of photos moved out of the library; no component",
+  VaultNameEntry: "Windows private-vault name lookup entry (not in upstream openapi.json)",
+  VaultNameListResponse: "Windows private-vault name lookup response (not in upstream openapi.json)",
   GalleryPlacesResponse:
     "a {results} envelope around rows compared on their own (GalleryPlace); the client reads every page into it",
   GalleryPeopleResponse:

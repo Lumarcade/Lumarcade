@@ -126,6 +126,7 @@ let container: HTMLDivElement;
 let root: ReturnType<typeof createRoot>;
 
 beforeEach(() => {
+  localStorage.setItem("lp:settings.mode.v1", JSON.stringify("full"));
   mocks.deleteAll.mockReset();
   mocks.users = [];
   mocks.upgradeTasks = [];
@@ -213,6 +214,7 @@ describe("AdminPage", () => {
       "#admin-gallery",
       "#admin-errors",
       "#admin-features",
+      "#admin-ai",
       "#admin-email",
       "#admin-tools",
       "#admin-logs",

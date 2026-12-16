@@ -153,12 +153,18 @@ beforeAll(async () => {
     removeEventListener: () => {},
     dispatchEvent: () => false,
   });
+  globalThis.ResizeObserver = class ResizeObserverStub implements ResizeObserver {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  };
 });
 
 let container: HTMLDivElement;
 let root: ReturnType<typeof createRoot>;
 
 beforeEach(async () => {
+  localStorage.setItem("lp:settings.mode.v1", JSON.stringify("full"));
   mocks.save.mockReset().mockImplementation(async user => user);
   mocks.nextcloud = { isFetching: false, isSuccess: false, isError: false };
   mocks.generateAutoAlbums.mockReset();

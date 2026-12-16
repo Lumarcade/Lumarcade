@@ -65,7 +65,7 @@ describe("DiagnosticsCard", () => {
       );
     });
 
-    const checkBtn = Array.from(container.querySelectorAll("button")).find(b => b.textContent === "检查状态");
+    const checkBtn = Array.from(container.querySelectorAll("button")).find(b => b.textContent === "一键体检");
     expect(checkBtn).toBeDefined();
 
     await act(async () => checkBtn?.click());

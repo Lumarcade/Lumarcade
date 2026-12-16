@@ -217,3 +217,20 @@ class VaultItemPageResponse(serializers.Serializer[Any]):
 
 class VaultUploadResponse(serializers.Serializer[Any]):
     item = VaultItemResponse()
+
+
+class VaultItemNameResponse(serializers.Serializer[Any]):
+    """Pure-text item entry for on-demand pull-out: never exposes thumb_url or file_url."""
+
+    id = serializers.IntegerField()
+    album_id = serializers.IntegerField(allow_null=True)
+    name = serializers.CharField()
+    media_type = serializers.ChoiceField(choices=[VaultItem.PHOTO, VaultItem.VIDEO])
+    size = serializers.IntegerField()
+    created_at = serializers.DateTimeField()
+    has_library_photo = serializers.BooleanField()
+
+
+class VaultItemNameListResponse(serializers.Serializer[Any]):
+    count = serializers.IntegerField()
+    results = VaultItemNameResponse(many=True)

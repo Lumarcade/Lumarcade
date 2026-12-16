@@ -1,8 +1,8 @@
-import { Anchor, Stack, Title } from "@mantine/core";
+import { Anchor, Stack, Text, Title } from "@mantine/core";
 import { useDisclosure } from "@mantine/hooks";
 import { IconChevronRight } from "@tabler/icons-react";
 import { Link } from "@tanstack/react-router";
-import React, { useState } from "react";
+import { useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { useAccessToken } from "../../api_client/auth/hooks";
 import { useFetchNextcloudDirsQuery } from "../../api_client/folders/hooks/useFetchNextcloudDirsQuery";
@@ -23,6 +23,8 @@ import { SettingsPageFrame } from "../SettingsPageFrame";
 import { PhotoFolderModal } from "../setup/PhotoFolderModal";
 import { AccessCard } from "./AccessCard";
 import { AccessLimitSetting } from "./AccessLimitSetting";
+import { AdvancedSettingsGroup } from "./AdvancedSettingsGroup";
+import { DatabaseBackupCard } from "./DatabaseBackupCard";
 import { JobQueueBusyNotice } from "./JobQueueBusyNotice";
 import classes from "./Library.module.css";
 import { LibraryActions } from "./LibraryActions";
@@ -32,6 +34,8 @@ import { ProcessingStatusCard } from "./ProcessingStatusCard";
 import { SaveChangesDialog } from "./SaveChangesDialog";
 import { ScanLibraryRow } from "./ScanLibraryRow";
 import { SettingsCard } from "./SettingsCard";
+import { SettingsModeSwitch } from "./SettingsModeSwitch";
+import { useSettingsMode } from "./useSettingsMode";
 import { useUserSettingsDraft } from "./useUserSettingsDraft";
 
 export function Library() {
@@ -60,6 +64,7 @@ export function Library() {
   const scanPhotos = useScanPhotosMutation();
   const rescanPhotos = useRescanPhotosMutation();
   const watch = useLibraryWatch();
+  const { mode, setMode, isFull } = useSettingsMode();
 
   const isAdmin = !!auth?.access?.is_admin;
   // Without a scan directory an admin can still set one up from the Scan button; anyone else has
@@ -104,24 +109,21 @@ export function Library() {
       }
     >
       <Stack>
+        <SettingsModeSwitch mode={mode} onChange={setMode} />
         <CountStats />
         <LibraryFoldersCard user={userSelfDetails} isAdmin={isAdmin} />
-        <ProcessingStatusCard busyReason={busyReason} uploadOnly={!hasScanDirectory} />
         {isAdmin && <AccessCard />}
         {isAdmin && <AccessLimitSetting />}
+        {isAdmin && <DatabaseBackupCard />}
         <SettingsCard>
           <Stack>
             <Title order={4}>
               <Trans i18nKey="settings.photos" />
               <MissingPhotosBadge count={countStats.num_missing_photos} />
             </Title>
-
-            {/*
-              Every row below is a description plus an action. The description column takes whatever
-              is left over ("auto") and the action column is sized to its content ("content"), so
-              that a translated label longer than the English one still fits instead of being cut
-              off by a fixed column width.
-            */}
+            <Text size="sm" c="dimmed">
+              {t("settingsMode.scanHint")}
+            </Text>
 
             {queue.busy && <JobQueueBusyNotice job={queue.job} />}
 
@@ -132,27 +134,34 @@ export function Library() {
               onScan={() => guardScan(() => scanPhotos.mutate())}
               onRescan={() => guardScan(() => rescanPhotos.mutate())}
             />
-
-            <LibraryActions
-              busyReason={busyReason}
-              isAdmin={isAdmin}
-              isOcrEnabled={isOcrEnabled}
-              isCaptioningAvailable={isCaptioningAvailable}
-              isThingsAvailable={isThingsAvailable}
-            />
-            {isNextcloudEnabled && (
-              <NextcloudSettings
-                userSelfDetails={userSelfDetails}
-                editedUser={draft.user}
-                onEdit={draft.edit}
-                busyReason={busyReason}
-                isNextcloudFetching={isNextcloudFetching}
-                isNextcloudSuccess={isNextcloudSuccess}
-                isNextcloudError={isNextcloudError}
-              />
-            )}
           </Stack>
         </SettingsCard>
+
+        <AdvancedSettingsGroup isFull={isFull} description={t("settingsMode.libraryAdvancedHint")}>
+          <ProcessingStatusCard busyReason={busyReason} uploadOnly={!hasScanDirectory} />
+          <SettingsCard>
+            <Stack>
+              <LibraryActions
+                busyReason={busyReason}
+                isAdmin={isAdmin}
+                isOcrEnabled={isOcrEnabled}
+                isCaptioningAvailable={isCaptioningAvailable}
+                isThingsAvailable={isThingsAvailable}
+              />
+              {isNextcloudEnabled && (
+                <NextcloudSettings
+                  userSelfDetails={userSelfDetails}
+                  editedUser={draft.user}
+                  onEdit={draft.edit}
+                  busyReason={busyReason}
+                  isNextcloudFetching={isNextcloudFetching}
+                  isNextcloudSuccess={isNextcloudSuccess}
+                  isNextcloudError={isNextcloudError}
+                />
+              )}
+            </Stack>
+          </SettingsCard>
+        </AdvancedSettingsGroup>
 
         <PhotoFolderModal opened={scanDirectorySetupOpen} onClose={closeScanDirectorySetup} />
 

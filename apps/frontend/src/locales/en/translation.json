@@ -455,7 +455,11 @@
     "usersharingdesc": "What the users you share photos and albums with see. They always see each photo's date, place and things.",
     "sharepeoplenamesdesc": "Only the people you named. Unnamed faces and suggestions are never shown. Public links use the switches under Public sharing defaults.",
     "changescandirectories": "Change scan directories in the Admin area",
-    "galleryNever": "Never shown: file names and folders, the exact spot on the gallery's lists, people you did not name, hidden, archived and private photos, albums, tags, favorites and ratings. The switches above decide the rest."
+    "galleryNever": "Never shown: file names and folders, the exact spot on the gallery's lists, people you did not name, hidden, archived and private photos, albums, tags, favorites and ratings. The switches above decide the rest.",
+    "accessqrlabel": "QR code for home network access",
+    "accessqrhint": "Connect your phone to the same Wi-Fi and scan this QR code to open your library.",
+    "accessqrselect": "Show QR",
+    "videoCacheTitle": "Temporary playback space"
   },
   "checkfilecontents": {
     "title": "Check file contents",
@@ -5949,7 +5953,17 @@
     "roamExit": "Leave roam",
     "roamEmpty": "There is nothing left to draw: the space is empty, or you have just seen it all.",
     "playAll": "Play all",
-    "pausePlayback": "Pause"
+    "pausePlayback": "Pause",
+    "pullout": {
+      "modeNames": "By name (Safe)",
+      "modeGrid": "Grid view",
+      "hint": "Pure-text name list: no thumbnails are loaded. Pull out a single item to view temporarily, or move it back to the library.",
+      "searchPlaceholder": "Search by item name...",
+      "noMatch": "No items match that name.",
+      "pullView": "Pull & view",
+      "photo": "Photo",
+      "video": "Video"
+    }
   },
   "showhidepassword": "Show or hide the password",
   "servererrors": {
@@ -6126,5 +6140,37 @@
     "confirmTitle": "Compact the database file?",
     "confirm": "The file is {{size}}. Compacting rewrites all of it and takes a while; leave the app alone until it finishes.",
     "done": "Compacted, giving back {{saved}}."
+  },
+  "settingsMode": {
+    "title": "Settings mode",
+    "hint": "Simple mode shows everyday essentials and hides technical options.",
+    "simple": "Simple (Default)",
+    "full": "Full",
+    "advancedTitle": "Advanced settings",
+    "advancedHint": "Includes AI models, diagnostics, transcode cache, and ops switches. Rarely needed for daily use.",
+    "libraryAdvancedHint": "Includes background processing details, batch recognition tools, and Nextcloud sync.",
+    "adminAdvancedHint": "Includes site model settings, AI restore, diagnostics, logs, and background job queues.",
+    "showAdvanced": "Show advanced",
+    "hideAdvanced": "Hide advanced",
+    "scanHint": "Scan your photo folders when you add new photos or videos.",
+    "videoCacheHint": "Temporary playback files for videos your browser cannot decode natively."
+  },
+  "remoteAccess": {
+    "badgeLocal": "Local-only (Safest)",
+    "badgeRemote": "Remote / proxy allowed (8000 only)",
+    "optionalTitle": "Optional: Access away from home",
+    "showGuide": "Setup guide",
+    "hideGuide": "Hide guide",
+    "isolationTitle": "Dual-port security isolation (8000 vs 8001)",
+    "isolationBody": "Remote access only exposes the main library port (8000). The private space port (8001) stays strictly on your local home network and is blocked from public/tunnel access.",
+    "accountSecurity": "Security reminder: Use strong passwords for all accounts before enabling remote access, and sign out on shared devices.",
+    "tailscaleTab": "Tailscale (Recommended)",
+    "cloudflareTab": "Cloudflare Tunnel",
+    "tailscaleStep1": "Install Tailscale on this computer and your phone, and sign in with the same account.",
+    "tailscaleStep2": "Keep \"Only this machine, the home network and the tunnel\" turned ON above.",
+    "tailscaleStep3": "Open the 100.x.x.x:8000 tunnel address shown in \"How to reach this library\" on your phone.",
+    "cfStep1": "Create a Cloudflare Tunnel in Zero Trust dashboard (enable Cloudflare Access login for extra safety).",
+    "cfStep2": "Point the public hostname ONLY to the main library:",
+    "cfStep3": "Do NOT expose port 8001. Turn off the local-only switch above only when using a reverse proxy with its own login."
   }
 }

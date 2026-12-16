@@ -1,7 +1,7 @@
 import type { VaultItem } from "@librephotos/api-client";
 import { Alert, Progress, Stack, Text } from "@mantine/core";
 import { useDisclosure } from "@mantine/hooks";
-import React, { useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useCurrentUserSelfDetailsQuery } from "../../api_client/user/hooks";
 import {
@@ -12,15 +12,20 @@ import {
   useTrashVaultItemsMutation,
   useVaultAlbumsQuery,
   useVaultItemsQuery,
+  useVaultNamesQuery,
   useVaultTrashedItemsQuery,
 } from "../../api_client/vault/hooks";
 import classes from "./VaultBrowser.module.css";
-import { VaultItemTile } from "./VaultItemTile";
+import {
+  VaultGridList,
+  VaultGridViewer,
+  VaultModals,
+  VaultPulledViewer,
+  VaultSelectionOverlay,
+} from "./VaultBrowserOverlays";
+import { VaultNameLookupPanel } from "./VaultNameLookupPanel";
 import { VaultRoamPanel } from "./VaultRoamPanel";
-import { NewVaultAlbumModal, VaultPassphraseModal, VaultSelectionBar } from "./VaultSelectionBar";
-import { VaultToolbar, type VaultView } from "./VaultToolbar";
-import { VaultUploadModal } from "./VaultUploadModal";
-import { VaultViewer } from "./VaultViewer";
+import { VaultToolbar, type VaultBrowseMode, type VaultView } from "./VaultToolbar";
 
 /** What continuous play uses when the account has no slideshow interval of its own. */
 const DEFAULT_SECONDS = 5;
@@ -33,6 +38,8 @@ const DEFAULT_SECONDS = 5;
 export function VaultBrowser({ grant, onLock }: Readonly<{ grant: string; onLock: () => void }>) {
   const { t } = useTranslation();
   const [view, setView] = useState<VaultView>("all");
+  const [browseMode, setBrowseMode] = useState<VaultBrowseMode>("names");
+  const [pulledItem, setPulledItem] = useState<VaultItem | null>(null);
   const [viewerIndex, setViewerIndex] = useState<number | null>(null);
   const [previewId, setPreviewId] = useState<number | null>(null);
   const [selectedIds, setSelectedIds] = useState<Set<number>>(() => new Set());
@@ -50,9 +57,11 @@ export function VaultBrowser({ grant, onLock }: Readonly<{ grant: string; onLock
   const inTrash = view === "trash";
 
   const albums = useVaultAlbumsQuery(grant);
-  const allItems = useVaultItemsQuery(null, grant);
+  const gridModeActive = browseMode === "grid" || inTrash;
+  const allNames = useVaultNamesQuery(grant, "", null);
+  const allItems = useVaultItemsQuery(null, gridModeActive ? grant : "");
   const trashedItems = useVaultTrashedItemsQuery(grant);
-  const albumItems = useVaultItemsQuery(selectedAlbumId, grant);
+  const albumItems = useVaultItemsQuery(selectedAlbumId, gridModeActive && selectedAlbumId !== null ? grant : "");
   const activeQuery = inTrash ? trashedItems : selectedAlbumId === null ? allItems : albumItems;
 
   const createAlbum = useCreateVaultAlbumMutation(grant, { reportsErrors: true });
@@ -63,7 +72,7 @@ export function VaultBrowser({ grant, onLock }: Readonly<{ grant: string; onLock
 
   const albumList = albums.data ?? [];
   const itemList = activeQuery.data ?? [];
-  const totalCount = allItems.data?.length ?? 0;
+  const totalCount = gridModeActive ? (allItems.data?.length ?? 0) : (allNames.data?.count ?? 0);
   const trashCount = trashedItems.data?.length ?? 0;
   const selectedAlbum = albumList.find(album => album.id === selectedAlbumId);
   const selectionMode = selectedIds.size > 0;
@@ -87,6 +96,7 @@ export function VaultBrowser({ grant, onLock }: Readonly<{ grant: string; onLock
 
   const switchView = (next: VaultView) => {
     setView(next);
+    setPulledItem(null);
     setViewerIndex(null);
     setPreviewId(null);
     setSelectedIds(new Set());
@@ -96,6 +106,7 @@ export function VaultBrowser({ grant, onLock }: Readonly<{ grant: string; onLock
   };
 
   const toggleRoam = () => {
+    setPulledItem(null);
     setViewerIndex(null);
     setPreviewId(null);
     setSelectedIds(new Set());
@@ -120,6 +131,8 @@ export function VaultBrowser({ grant, onLock }: Readonly<{ grant: string; onLock
   };
 
   const clearSelection = () => setSelectedIds(new Set());
+  const toggleAll = () =>
+    setSelectedIds(selectedIds.size === itemList.length ? new Set() : new Set(itemList.map(i => i.id)));
   const stepViewer = () => {
     const remaining = itemList.length - 1;
     setViewerIndex(remaining === 0 ? null : Math.min(viewerIndex ?? 0, remaining - 1));
@@ -146,15 +159,23 @@ export function VaultBrowser({ grant, onLock }: Readonly<{ grant: string; onLock
     <Stack gap="sm">
       <VaultToolbar
         view={view}
+        browseMode={browseMode}
         albums={albumList}
         totalCount={totalCount}
         trashCount={trashCount}
         selectedAlbumTitle={selectedAlbum ? selectedAlbum.title : ""}
         inTrash={inTrash}
         roaming={roaming}
-        canPlay={itemList.length > 1}
+        canPlay={browseMode === "grid" && itemList.length > 1}
         deletingAlbum={deleteAlbum.isPending}
         onView={switchView}
+        onBrowseMode={next => {
+          setBrowseMode(next);
+          setPulledItem(null);
+          setViewerIndex(null);
+          clearSelection();
+          setPlaying(false);
+        }}
         onNewAlbum={openNewAlbum}
         onUpload={openUpload}
         onToggleRoam={toggleRoam}
@@ -192,6 +213,14 @@ export function VaultBrowser({ grant, onLock }: Readonly<{ grant: string; onLock
             setPlaying(false);
           }}
         />
+      ) : browseMode === "names" && !inTrash ? (
+        <VaultNameLookupPanel
+          grant={grant}
+          albumId={selectedAlbumId}
+          movingOut={moveOutItems.isPending}
+          onMoveOut={id => moveOutItems.mutate([id])}
+          onPulledItem={item => setPulledItem(item)}
+        />
       ) : activeQuery.isPending ? (
         <Text size="sm" c="dimmed" className={classes.empty}>
           {t("vault.loading")}
@@ -201,97 +230,78 @@ export function VaultBrowser({ grant, onLock }: Readonly<{ grant: string; onLock
           {inTrash ? t("vault.emptyTrash") : view === "all" ? t("vault.emptySpace") : t("vault.emptyAlbum")}
         </Text>
       ) : (
-        <div className={classes.grid}>
-          {itemList.map((item, index) => (
-            <VaultItemTile
-              key={item.id}
-              item={item}
-              selected={selectedIds.has(item.id)}
-              selectionMode={selectionMode}
-              previewing={previewId === item.id}
-              onPreviewStart={setPreviewId}
-              onPreviewStop={id => setPreviewId(cur => (cur === id ? null : cur))}
-              onToggleSelect={toggleSelect}
-              onOpen={() => {
-                setPreviewId(null);
-                setPlaying(false);
-                setViewerIndex(index);
-              }}
-            />
-          ))}
-        </div>
+        <VaultGridList
+          items={itemList}
+          selectedIds={selectedIds}
+          selectionMode={selectionMode}
+          previewId={previewId}
+          onPreviewStart={setPreviewId}
+          onPreviewStop={id => setPreviewId(cur => (cur === id ? null : cur))}
+          onToggleSelect={toggleSelect}
+          onOpenIndex={index => {
+            setPreviewId(null);
+            setPlaying(false);
+            setViewerIndex(index);
+          }}
+        />
       )}
 
-      {selectionMode ? (
-        <VaultSelectionBar
-          count={selectedIds.size}
-          allSelected={selectedIds.size === itemList.length}
-          inTrash={inTrash}
-          busy={batchBusy}
-          onToggleAll={
-            selectedIds.size === itemList.length
-              ? clearSelection
-              : () => setSelectedIds(new Set(itemList.map(i => i.id)))
-          }
-          onMoveOut={() => moveOutItems.mutate([...selectedIds], { onSuccess: clearSelection })}
-          onTrash={() => trashItems.mutate({ itemIds: [...selectedIds], trashed: true }, { onSuccess: clearSelection })}
-          onRestore={() =>
-            trashItems.mutate({ itemIds: [...selectedIds], trashed: false }, { onSuccess: clearSelection })
-          }
-          onPurge={() => purgeItems.mutate([...selectedIds], { onSuccess: clearSelection })}
-          onClear={clearSelection}
-        />
-      ) : null}
-
-      {viewerIndex !== null && itemList[viewerIndex] ? (
-        <VaultViewer
-          items={itemList}
-          index={viewerIndex}
-          inTrash={inTrash}
-          onClose={() => {
-            setViewerIndex(null);
-            setPlaying(false);
-          }}
-          onIndex={setViewerIndex}
-          onDelete={handleViewerDelete}
-          onMoveOut={inTrash ? undefined : item => moveOutItems.mutate([item.id], { onSuccess: stepViewer })}
-          onRestore={
-            inTrash
-              ? item => trashItems.mutate({ itemIds: [item.id], trashed: false }, { onSuccess: stepViewer })
-              : undefined
-          }
-          deleting={batchBusy}
-          playing={playing}
-          onPlayingChange={setPlaying}
-          secondsPerItem={secondsPerItem}
-        />
-      ) : null}
-
-      <VaultUploadModal
-        opened={uploadOpen}
-        onClose={closeUpload}
-        albumId={selectedAlbumId}
-        grant={grant}
-        onUploaded={setUploadedCount}
+      <VaultSelectionOverlay
+        count={selectedIds.size}
+        total={itemList.length}
+        inTrash={inTrash}
+        busy={batchBusy}
+        onToggleAll={toggleAll}
+        onMoveOut={() => moveOutItems.mutate([...selectedIds], { onSuccess: clearSelection })}
+        onTrash={() => trashItems.mutate({ itemIds: [...selectedIds], trashed: true }, { onSuccess: clearSelection })}
+        onRestore={() =>
+          trashItems.mutate({ itemIds: [...selectedIds], trashed: false }, { onSuccess: clearSelection })
+        }
+        onPurge={() => purgeItems.mutate([...selectedIds], { onSuccess: clearSelection })}
+        onClear={clearSelection}
       />
 
-      <NewVaultAlbumModal
-        opened={newAlbumOpen}
-        onClose={closeNewAlbum}
-        title={newAlbumTitle}
-        onTitleChange={setNewAlbumTitle}
-        loading={createAlbum.isPending}
-        onSubmit={submitNewAlbum}
-      />
-
-      <VaultPassphraseModal
-        opened={passphraseOpen}
-        grant={grant}
-        onClose={closePassphrase}
-        onChanged={() => {
-          closePassphrase();
-          onLock();
+      <VaultGridViewer
+        itemList={itemList}
+        viewerIndex={viewerIndex}
+        inTrash={inTrash}
+        batchBusy={batchBusy}
+        playing={playing}
+        secondsPerItem={secondsPerItem}
+        onClose={() => {
+          setViewerIndex(null);
+          setPlaying(false);
         }}
+        onIndex={setViewerIndex}
+        onDelete={handleViewerDelete}
+        onMoveOut={item => moveOutItems.mutate([item.id], { onSuccess: stepViewer })}
+        onRestore={item => trashItems.mutate({ itemIds: [item.id], trashed: false }, { onSuccess: stepViewer })}
+        onPlayingChange={setPlaying}
+      />
+
+      <VaultPulledViewer
+        item={pulledItem}
+        secondsPerItem={secondsPerItem}
+        deleting={batchBusy}
+        onClose={() => setPulledItem(null)}
+        onMoveOut={item => moveOutItems.mutate([item.id], { onSuccess: () => setPulledItem(null) })}
+      />
+
+      <VaultModals
+        grant={grant}
+        selectedAlbumId={selectedAlbumId}
+        uploadOpen={uploadOpen}
+        closeUpload={closeUpload}
+        setUploadedCount={setUploadedCount}
+        newAlbumOpen={newAlbumOpen}
+        closeNewAlbum={closeNewAlbum}
+        newAlbumTitle={newAlbumTitle}
+        setNewAlbumTitle={setNewAlbumTitle}
+        creatingAlbum={createAlbum.isPending}
+        submitNewAlbum={submitNewAlbum}
+        passphraseOpen={passphraseOpen}
+        closePassphrase={closePassphrase}
+        onLock={onLock}
       />
     </Stack>
   );

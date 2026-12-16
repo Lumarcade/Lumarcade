@@ -75,6 +75,7 @@ let container: HTMLDivElement;
 let root: ReturnType<typeof createRoot>;
 
 beforeEach(async () => {
+  localStorage.setItem("lp:settings.mode.v1", JSON.stringify("full"));
   mocks.save.mockReset();
   mocks.defaults = undefined;
   mocks.hash = "";

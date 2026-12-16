@@ -597,6 +597,9 @@ export const vaultKeys = {
   allItems: (grant: string) => [...vaultRoot, "allItems", grant] as const,
   /** Items in the private space's own trash. */
   trashedItems: (grant: string) => [...vaultRoot, "trashedItems", grant] as const,
+  /** Pure-text item names without thumbnails or signed URLs. */
+  names: (grant: string, query: string, albumId: number | null) =>
+    [...vaultRoot, "names", grant, query, albumId] as const,
 };
 
 const vaultRoamRoot = ["vaultRoam"] as const;
