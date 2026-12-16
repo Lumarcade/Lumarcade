@@ -20,6 +20,8 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import i18n from "../../i18n";
 import { defined } from "../../util/defined.test-utils";
 import type { PhotoListView } from "../photolist/PhotoListView";
+import { photoListScrollRestorationKey } from "../photolist/photoSearch";
+import { validateSearchPage } from "./searchFilter";
 import { useSearchResults } from "./useSearchResults";
 
 type PhotoListViewProps = React.ComponentProps<typeof PhotoListView>;
@@ -269,5 +271,30 @@ describe("SearchResultsView", () => {
 
     expect(stubs.startRecognition).toHaveBeenCalledTimes(1);
     await unmount();
+  });
+
+  it("preserves search filters and scroll restoration key when opening a result and returning", () => {
+    const validated = validateSearchPage({
+      media: "photos",
+      camera: "X-T5",
+      person: [3, 7],
+      photo: "hash-from-page-2",
+    });
+    expect(validated).toEqual({
+      media: "photos",
+      camera: "X-T5",
+      person: [3, 7],
+      photo: "hash-from-page-2",
+    });
+
+    const listKey = photoListScrollRestorationKey({
+      href: "/search/sunset?camera=X-T5",
+      state: { __TSR_key: "search-page-key", __TSR_index: 0 },
+    });
+    const lightboxKey = photoListScrollRestorationKey({
+      href: "/search/sunset?camera=X-T5&photo=hash-from-page-2",
+      state: { __TSR_key: "lightbox-entry-key", __TSR_index: 1, lightboxFrom: listKey },
+    });
+    expect(lightboxKey).toBe("search-page-key");
   });
 });

@@ -127,6 +127,15 @@ def _media_params(request: Request) -> dict[str, str | None]:
 
 
 class SemanticSearchFilter(filters.SearchFilter):
+    _QUOTED_TERM = re.compile(r'"([^"]+)"')
+
+    def get_search_terms(self, request: Request) -> list[str]:
+        params = request.query_params.get(self.search_param, "")
+        params = params.replace("\x00", "")
+        phrases = [p.strip() for p in self._QUOTED_TERM.findall(params) if p.strip()]
+        rest = self._QUOTED_TERM.sub(" ", params).replace(",", " ")
+        return [*phrases, *rest.split()]
+
     def library_search(self, request: Request) -> LibrarySearch:
         user = request_user(request)
         structured = metadata_filter_q(
