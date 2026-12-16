@@ -30,7 +30,15 @@ class PhotoCoverView(APIView):
         duration = video_seconds(photo)
         if duration and data["seconds"] >= duration:
             raise ValidationError({"seconds": "the cover must be inside the video"})
+        previous = photo.cover_seconds
         photo.cover_seconds = float(data["seconds"])
         photo.save(update_fields=["cover_seconds"])
-        render.regenerate_thumbnails(photo.thumbnail, keep_old_on_failure=True)
+        try:
+            render.regenerate_thumbnails(photo.thumbnail)
+        except Exception:
+            # Staging preserves the existing files. Do not undo a later edit.
+            Photo.objects.owned_by(user).filter(
+                pk=photo.pk, cover_seconds=photo.cover_seconds
+            ).update(cover_seconds=previous)
+            raise
         return Response({"cover_seconds": cover_seconds_for(photo)})

@@ -2655,8 +2655,9 @@ export async function fetchServerLogFile(client: ApiClient): Promise<Blob> {
 }
 
 /** Admin: local runtime diagnostics boolean flags. */
-export async function fetchDiagnostics(client: ApiClient): Promise<Record<string, boolean>> {
-  return client.get<Record<string, boolean>>("/diagnostics/");
+export async function fetchDiagnostics(client: ApiClient, quick = false): Promise<Record<string, boolean>> {
+  const result = await client.get<unknown>(quick ? "/diagnostics/?quick=1" : "/diagnostics/");
+  return parseResponse(z.record(z.string(), z.boolean()), result, "runtime diagnostics");
 }
 
 /** Admin: export the redacted runtime diagnostics JSON file. */
@@ -3836,23 +3837,20 @@ export async function deleteVaultAlbum(client: ApiClient, albumId: number, token
   });
 }
 
-export type IdleScheduleStatus = {
-  enabled: boolean;
-  idle_minutes: number;
-  yield_on_active: boolean;
-  tasks: {
-    scan_photos: boolean;
-    scan_faces: boolean;
-    cluster_faces: boolean;
-  };
-  hourly_hits: number[];
-  learned_quiet_hours: number[];
-  idle_seconds: number;
-  currently_idle: boolean;
-  currently_yielding: boolean;
-  last_auto_run_at: string | null;
-  last_auto_run_summary: string;
-};
+const IdleScheduleStatusSchema = z.object({
+  enabled: z.boolean(),
+  idle_minutes: z.number(),
+  yield_on_active: z.boolean(),
+  tasks: z.object({ scan_photos: z.boolean(), scan_faces: z.boolean(), cluster_faces: z.boolean() }),
+  hourly_hits: z.array(z.number()),
+  learned_quiet_hours: z.array(z.number()),
+  idle_seconds: z.number(),
+  currently_idle: z.boolean(),
+  currently_yielding: z.boolean(),
+  last_auto_run_at: z.string().nullable(),
+  last_auto_run_summary: z.string(),
+});
+export type IdleScheduleStatus = z.infer<typeof IdleScheduleStatusSchema>;
 
 export type IdleSchedulePatch = {
   enabled?: boolean;
@@ -3864,28 +3862,31 @@ export type IdleSchedulePatch = {
 
 /** Read the smart idle auto-scheduler status and learned 24h activity histogram. */
 export async function fetchIdleSchedule(client: ApiClient): Promise<IdleScheduleStatus> {
-  return client.request<IdleScheduleStatus>("/admin/idle-schedule/", { method: "GET" });
+  const result = await client.request<unknown>("/admin/idle-schedule/", { method: "GET" });
+  return parseResponse(IdleScheduleStatusSchema, result, "IdleScheduleStatus");
 }
 
 /** Update smart idle auto-scheduler settings or reset learned activity. */
 export async function updateIdleSchedule(client: ApiClient, patch: IdleSchedulePatch): Promise<IdleScheduleStatus> {
-  return client.request<IdleScheduleStatus>("/admin/idle-schedule/", { method: "POST", body: patch });
+  const result = await client.request<unknown>("/admin/idle-schedule/", { method: "POST", body: patch });
+  return parseResponse(IdleScheduleStatusSchema, result, "IdleScheduleStatus");
 }
 
 /* ---- optional ComfyUI AI temporal restoration --------------------------- */
 
-export type AIRestoreConfig = {
-  enabled: boolean;
-  default_resolution: number;
-  default_frames: number;
-  default_fps: number;
-  default_prompt: string;
-  default_negative_prompt: string;
-  comfyui_url?: string;
-  timeout_seconds?: number;
-  workflow_json?: string;
-  default_workflow_template?: string;
-};
+const AIRestoreConfigSchema = z.object({
+  enabled: z.boolean(),
+  default_resolution: z.number(),
+  default_frames: z.number(),
+  default_fps: z.number(),
+  default_prompt: z.string(),
+  default_negative_prompt: z.string(),
+  comfyui_url: z.string().optional(),
+  timeout_seconds: z.number().optional(),
+  workflow_json: z.string().optional(),
+  default_workflow_template: z.string().optional(),
+});
+export type AIRestoreConfig = z.infer<typeof AIRestoreConfigSchema>;
 
 export type AIRestoreConfigPatch = {
   enabled?: boolean;
@@ -3899,19 +3900,21 @@ export type AIRestoreConfigPatch = {
   workflow_json?: string;
 };
 
-export type AIRestoreDevice = {
-  name: string;
-  type: string;
-  vram_total: number;
-  vram_free: number;
-};
+const AIRestoreDeviceSchema = z.object({
+  name: z.string(),
+  type: z.string(),
+  vram_total: z.number(),
+  vram_free: z.number(),
+});
+export type AIRestoreDevice = z.infer<typeof AIRestoreDeviceSchema>;
 
-export type AIRestoreTestResult = {
-  reachable: boolean;
-  comfyui_version?: string;
-  devices: AIRestoreDevice[];
-  error?: string;
-};
+const AIRestoreTestResultSchema = z.object({
+  reachable: z.boolean(),
+  comfyui_version: z.string().optional(),
+  devices: z.array(AIRestoreDeviceSchema),
+  error: z.string().optional(),
+});
+export type AIRestoreTestResult = z.infer<typeof AIRestoreTestResultSchema>;
 
 export type AIRestoreRegion = {
   left: number;
@@ -3931,47 +3934,52 @@ export type AIRestoreStartRequest = {
   negative_prompt?: string;
 };
 
-export type AIRestoreStartResponse = {
-  status: boolean;
-  job_id: string;
-  job_ids: string[];
-};
+const AIRestoreStartResponseSchema = z.object({
+  status: z.boolean(),
+  job_id: z.string(),
+  job_ids: z.array(z.string()),
+});
+export type AIRestoreStartResponse = z.infer<typeof AIRestoreStartResponseSchema>;
 
-export type AIRestoreJobStatus = {
-  job_id: string;
-  finished: boolean;
-  failed: boolean;
-  cancelled: boolean;
-  progress_current: number;
-  progress_target: number;
-  progress_step: string | null;
-  result: {
-    source_image_hash?: string;
-    restored_image_hash?: string | null;
-    output_path?: string;
-    resolution?: number;
-    frames?: number;
-    error?: string;
-  };
-  error?: string | null;
-};
+const AIRestoreJobStatusSchema = z.object({
+  job_id: z.string(),
+  finished: z.boolean(),
+  failed: z.boolean(),
+  cancelled: z.boolean(),
+  progress_current: z.number(),
+  progress_target: z.number(),
+  progress_step: z.string().nullable(),
+  result: z.object({
+    source_image_hash: z.string().optional(),
+    restored_image_hash: z.string().nullable().optional(),
+    output_path: z.string().optional(),
+    resolution: z.number().optional(),
+    frames: z.number().optional(),
+    error: z.string().optional(),
+  }),
+  error: z.string().nullable().optional(),
+});
+export type AIRestoreJobStatus = z.infer<typeof AIRestoreJobStatusSchema>;
 
 /** Read AI temporal restoration settings (full config for admins, public defaults for users). */
 export async function fetchAIRestoreConfig(client: ApiClient): Promise<AIRestoreConfig> {
-  return client.request<AIRestoreConfig>("/ai-restore/config/", { method: "GET" });
+  const result = await client.request<unknown>("/ai-restore/config/", { method: "GET" });
+  return parseResponse(AIRestoreConfigSchema, result, "AIRestoreConfig");
 }
 
 /** Update AI temporal restoration settings (admin only). */
 export async function updateAIRestoreConfig(client: ApiClient, patch: AIRestoreConfigPatch): Promise<AIRestoreConfig> {
-  return client.request<AIRestoreConfig>("/ai-restore/config/", { method: "POST", body: patch });
+  const result = await client.request<unknown>("/ai-restore/config/", { method: "POST", body: patch });
+  return parseResponse(AIRestoreConfigSchema, result, "AIRestoreConfig");
 }
 
 /** Test connectivity to a ComfyUI server (admin only). */
 export async function testAIRestoreConnection(client: ApiClient, comfyuiUrl?: string): Promise<AIRestoreTestResult> {
-  return client.request<AIRestoreTestResult>("/ai-restore/test/", {
+  const result = await client.request<unknown>("/ai-restore/test/", {
     method: "POST",
     body: comfyuiUrl !== undefined ? { comfyui_url: comfyuiUrl } : {},
   });
+  return parseResponse(AIRestoreTestResultSchema, result, "AIRestoreTestResult");
 }
 
 /** Start a non-destructive AI temporal restoration job for a photo or video. */
@@ -3979,12 +3987,14 @@ export async function startAIRestore(
   client: ApiClient,
   payload: AIRestoreStartRequest
 ): Promise<AIRestoreStartResponse> {
-  return client.request<AIRestoreStartResponse>("/ai-restore/start/", { method: "POST", body: payload });
+  const result = await client.request<unknown>("/ai-restore/start/", { method: "POST", body: payload });
+  return parseResponse(AIRestoreStartResponseSchema, result, "AIRestoreStartResponse");
 }
 
 /** Poll status of an AI temporal restoration job. */
 export async function fetchAIRestoreJobStatus(client: ApiClient, jobId: string): Promise<AIRestoreJobStatus> {
-  return client.request<AIRestoreJobStatus>(`/ai-restore/jobs/${encodeURIComponent(jobId)}/`, { method: "GET" });
+  const result = await client.request<unknown>(`/ai-restore/jobs/${encodeURIComponent(jobId)}/`, { method: "GET" });
+  return parseResponse(AIRestoreJobStatusSchema, result, "AIRestoreJobStatus");
 }
 
 /* ---- the library in one flat order -------------------------------------- */

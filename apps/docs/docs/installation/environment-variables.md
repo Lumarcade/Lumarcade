@@ -755,3 +755,10 @@ To stop the password from being reset, clear `userPass` (or `userName`): the ent
 编译器参数 `CL`、链接参数 `LINK`、工具链版本 `VCToolsVersion` 及模块搜索路径 `PYTHONPATH` 参与原生构建缓存校验。升级编译器或更换未登记的本地依赖后，首次构建使用 `--no-native-cache` 可强制重新编译。使用 `--no-cache` 会同时禁用 Nuitka 缓存。
 
 `--jobs` 可手动指定并行编译数。`--prune-cache-days 30` 清理超过 30 天未使用的非活动环境缓存。`--slim` 合并重复资源并裁剪可选文件，省略此选项会保留完整包。
+
+## Windows 独立版运行配置
+
+- `LIBRARY_PORT` 与 `PRIVATE_DOOR_PORT` 分别标识普通图库和私密站点的监听端口。由启动器传入，两者应保持不同。
+- `DIRECTORY_PICKER_ROOTS` 指定目录选择器可见的根目录，以逗号分隔。未设置时使用可用的驱动器根目录。
+- `ACCESS_LOCAL_ONLY` 设置仅限本机访问选项的初始值。已保存的运行设置优先。
+- `LIBREPHOTOS_TRAY_LANGUAGE` 可设为 `zh` 或 `en` 来指定托盘语言，未指定时跟随 Windows 显示语言。

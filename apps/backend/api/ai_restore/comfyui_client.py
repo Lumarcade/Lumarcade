@@ -159,14 +159,25 @@ def poll_until_done(
     """Poll ``/history/{prompt_id}`` until ComfyUI finishes or errors."""
     base = url.rstrip("/")
     deadline = time.monotonic() + max(10, timeout_seconds)
+    failures = 0
     while time.monotonic() < deadline:
         if should_cancel and should_cancel():
             interrupt(base)
             raise JobCancelledError(job_id)
 
-        resp = requests.get(
-            f"{base}/history/{prompt_id}", timeout=DEFAULT_REQUEST_TIMEOUT
-        )
+        # Retry only the idempotent history read. Never replay a queued prompt.
+        try:
+            resp = requests.get(
+                f"{base}/history/{prompt_id}",
+                timeout=min(DEFAULT_REQUEST_TIMEOUT, max(0.1, deadline - time.monotonic())),
+            )
+        except (requests.ConnectionError, requests.Timeout) as exc:
+            failures += 1
+            if failures > 3:
+                raise ComfyUIError("ComfyUI 连接中断，请检查服务和原任务状态。") from exc
+            time.sleep(min(2 ** (failures - 1), max(0, deadline - time.monotonic())))
+            continue
+        failures = 0
         if resp.ok:
             history = resp.json()
             entry = history.get(prompt_id) if isinstance(history, dict) else None

@@ -23,6 +23,44 @@ class WindowsContracts(SimpleTestCase):
             seen.add(path)
         self.assertTrue({"api/photos/roam/", "api/vault/roam/", "api/access/", "api/db-backup/"} <= seen)
 
+    def test_extension_routes(self):
+        from librephotos import windows_urls
+
+        for group in (windows_urls.LOCAL_TOOLS, windows_urls.AI_RESTORE, windows_urls.PRIVATE_SPACE):
+            self.assertTrue(group)
+            for route in group:
+                url = str(route.pattern).replace("<uuid:photo_id>", "00000000-0000-0000-0000-000000000001")
+                url = url.replace("<str:job_id>", "sample")
+                url = url.replace("<int:item_id>", "1").replace("<int:album_id>", "1")
+                self.assertIs(resolve("/" + url).func, route.callback)
+
+    def test_public_report_rejects_identifying_details(self):
+        from api.runtime.release_guard import notes
+
+        for n in range(10):
+            for sample in [f"person{n}@example.test", f"192.168.0.{n}", f"C:/demo/{n}"]:
+                with self.subTest(sample=sample), self.assertRaises(ValueError):
+                    notes(sample, "diagnostics")
+
+    @patch.object(comfyui_client.time, "sleep")
+    @patch.object(comfyui_client.requests, "post")
+    @patch.object(comfyui_client.requests, "get")
+    def test_history_recovers_without_resubmission(self, get, post, sleep):
+        from unittest.mock import Mock
+
+        success = Mock(ok=True)
+        output = {"filename": "sample.webp"}
+        success.json.return_value = {"job": {"outputs": {"1": {"images": [output]}}}}
+        for error in (comfyui_client.requests.Timeout, comfyui_client.requests.ConnectionError):
+            for count in range(1, 5):
+                get.side_effect = [error()] * count + [success]
+                if count == 4:
+                    with self.assertRaises(comfyui_client.ComfyUIError):
+                        comfyui_client.poll_until_done("http://localhost", "job", 120)
+                else:
+                    self.assertEqual(comfyui_client.poll_until_done("http://localhost", "job", 120), output)
+        post.assert_not_called()
+
     def test_preserve_config(self):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "config.json"

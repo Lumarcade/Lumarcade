@@ -11,8 +11,8 @@ from rest_framework.test import APIClient
 
 from api.ai_restore import config, processor
 from api.ai_restore.job import run_ai_restore_job
-from api.models import File, LongRunningJob, Photo
-from api.models.user import User
+from api.models import LongRunningJob
+from api.tests.utils import create_test_file, create_test_photo, create_test_user
 
 
 class AIRestoreUnitTests(TestCase):
@@ -85,27 +85,36 @@ class AIRestoreAPITests(TestCase):
     def setUp(self) -> None:
         self.tmp_dir = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp_dir.cleanup)
-        self.admin = User.objects.create_superuser(
+        self.admin = create_test_user(
+            is_admin=True,
             username="admin_ai", email="admin@example.com", password="secret"
         )
-        self.user = User.objects.create_user(
+        self.user = create_test_user(
             username="user_ai", email="user@example.com", password="secret"
         )
         self.client = APIClient()
 
         self.src_path = Path(self.tmp_dir.name) / "sample.png"
         Image.new("RGB", (128, 128), (40, 80, 120)).save(self.src_path)
-        self.file_obj = File.objects.create(
-            hash="f" * 32,
-            path=str(self.src_path),
-            type=File.IMAGE,
+        self.file_obj = create_test_file(
+            str(self.src_path), self.user, hash_value="a" * 32,
         )
-        self.photo = Photo.objects.create(
-            image_hash="a" * 32,
+        self.photo = create_test_photo(
             owner=self.user,
             main_file=self.file_obj,
             added_on=timezone.now(),
         )
+
+    def test_status_is_limited_to_the_owners_restore_jobs(self):
+        job = LongRunningJob.create_job(user=self.user, job_type=LongRunningJob.JOB_AI_RESTORE)
+        url = f"/api/ai-restore/jobs/{job.job_id}/"
+        self.client.force_authenticate(user=self.admin)
+        self.assertEqual(self.client.get(url).status_code, 404)
+        self.client.force_authenticate(user=self.user)
+        self.assertEqual(self.client.get(url).json()["job_id"], job.job_id)
+        job.job_type = LongRunningJob.JOB_SCAN_PHOTOS
+        job.save(update_fields=["job_type"])
+        self.assertEqual(self.client.get(url).status_code, 404)
 
     def test_config_permissions(self) -> None:
         with override_settings(BASE_DATA=self.tmp_dir.name):
@@ -134,8 +143,7 @@ class AIRestoreAPITests(TestCase):
             config.update_config(
                 {"enabled": True, "comfyui_url": "http://127.0.0.1:8188"}
             )
-            restored_photo = Photo.objects.create(
-                image_hash="b" * 32,
+            restored_photo = create_test_photo(
                 owner=self.user,
                 added_on=timezone.now(),
             )

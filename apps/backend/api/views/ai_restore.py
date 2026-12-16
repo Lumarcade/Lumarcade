@@ -10,10 +10,14 @@ from rest_framework.permissions import IsAdminUser, IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
+from drf_spectacular.utils import extend_schema
+
+from api.serializers import windows as contracts
 
 from api.ai_restore import comfyui_client, config, processor
 from api.ai_restore.job import run_ai_restore_job
 from api.jobs.start import start_job
+from api.serializers.job import JobStartedResponseSerializer
 from api.models import LongRunningJob, Photo
 
 
@@ -26,11 +30,13 @@ class AIRestoreConfigView(APIView):
 
     permission_classes = (IsAuthenticated,)
 
+    @extend_schema(responses=contracts.RestoreConfig)
     def get(self, request: Request) -> Response:
         if _is_admin(request):
             return Response(config.get_admin_config())
         return Response(config.get_public_config())
 
+    @extend_schema(request=contracts.RestorePatch, responses=contracts.RestoreConfig)
     def post(self, request: Request) -> Response:
         if not _is_admin(request):
             return Response(
@@ -50,6 +56,7 @@ class AIRestoreTestView(APIView):
 
     permission_classes = (IsAdminUser,)
 
+    @extend_schema(request=contracts.RestoreConnection, responses=contracts.RestoreReachability)
     def post(self, request: Request) -> Response:
         body = request.data if isinstance(request.data, dict) else {}
         raw_url = body.get("comfyui_url")
@@ -67,6 +74,7 @@ class AIRestoreStartView(APIView):
 
     permission_classes = (IsAuthenticated,)
 
+    @extend_schema(request=contracts.RestoreStart, responses=JobStartedResponseSerializer)
     def post(self, request: Request) -> Response:
         cfg = config.load_config()
         if not cfg.get("enabled"):
@@ -141,9 +149,11 @@ class AIRestoreJobStatusView(APIView):
 
     permission_classes = (IsAuthenticated,)
 
+    @extend_schema(responses=contracts.RestoreStatus)
     def get(self, request: Request, job_id: str) -> Response:
         job = get_object_or_404(
-            LongRunningJob, job_id=job_id, started_by=request.user
+            LongRunningJob, job_id=job_id, started_by=request.user,
+            job_type=LongRunningJob.JOB_AI_RESTORE,
         )
         res = job.result if isinstance(job.result, dict) else {}
         return Response(

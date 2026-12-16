@@ -50,8 +50,6 @@ from api.accounts.tokens import (
 from api.models import User
 from api.sharing.gallery import gallery_indexable
 from api.views import (
-    access,
-    ai_restore,
     album_auto,
     album_collections,
     album_comments,
@@ -61,8 +59,6 @@ from api.views import (
     dataviz,
     date_rules,
     days,
-    db_backup,
-    diagnostics,
     desktop_app,
     disk_usage,
     duplicates,
@@ -101,7 +97,6 @@ from api.views import (
     public_albums,
     public_photos,
     rewind,
-    roam,
     scan_triggers,
     search,
     server_info,
@@ -119,9 +114,9 @@ from api.views import (
     upload,
     user,
     user_places,
-    vault,
     zip_downloads,
 )
+from librephotos import windows_urls
 from librephotos.converters import (
     IMAGE_HASH_REGEX,
     PHOTO_KEY_REGEX,
@@ -432,10 +427,7 @@ router.register(r"api/jobs", jobs.LongRunningJobViewSet, basename="jobs")
 router.register(r"api/services", services.ServiceViewSet, basename="service")
 
 urlpatterns = [
-    path("api/photos/roam/", roam.PhotoRoamView.as_view(), name="photo_roam"),
-    path("api/access/", access.AccessView.as_view(), name="access"),
-    path("api/diagnostics/", diagnostics.Diagnostics.as_view()),
-    path("api/db-backup/", db_backup.DatabaseBackupView.as_view(), name="db_backup"),
+    *windows_urls.LOCAL_TOOLS,
     path("api/library/out-of-library/", photos.SetPhotosOutOfLibrary.as_view()),
     path("api/library/out-of-library/list/", photos.OutOfLibraryListView.as_view()),
     path("api/library/maintenance/", photos.MaintenanceView.as_view()),
@@ -444,26 +436,8 @@ urlpatterns = [
     path("api/photos/<uuid:photo_id>/reveal/", photo_files.PhotoRevealView.as_view()),
     path("api/integrity/", integrity.IntegrityReportView.as_view()),
     path("api/admin/idle-schedule/", idle_schedule.IdleScheduleView.as_view()),
-    path("api/ai-restore/config/", ai_restore.AIRestoreConfigView.as_view()),
-    path("api/ai-restore/test/", ai_restore.AIRestoreTestView.as_view()),
-    path("api/ai-restore/start/", ai_restore.AIRestoreStartView.as_view()),
-    path("api/vault/status/", vault.VaultStatusView.as_view()),
-    path("api/vault/passphrase/", vault.VaultPassphraseView.as_view()),
-    path("api/vault/gesture/", vault.VaultGestureView.as_view()),
-    path("api/vault/unlock/", vault.VaultUnlockView.as_view()),
-    path("api/vault/lock/", vault.VaultLockView.as_view()),
-    path("api/vault/albums/", vault.VaultAlbumView.as_view()),
-    path("api/vault/roam/", vault.VaultRoamView.as_view()),
-    path("api/vault/import/", vault.VaultImportView.as_view()),
-    path("api/vault/albums/<int:album_id>/", vault.VaultAlbumDeleteView.as_view()),
-    path("api/vault/albums/<int:album_id>/items/", vault.VaultAlbumItemsView.as_view()),
-    path("api/vault/items/", vault.VaultItemsView.as_view()),
-    path("api/vault/items/trash/", vault.VaultItemsTrashView.as_view()),
-    path("api/vault/items/move-out/", vault.VaultItemsMoveOutView.as_view()),
-    path("api/vault/items/purge/", vault.VaultItemsPurgeView.as_view()),
-    path("api/vault/items/<int:item_id>/", vault.VaultItemDeleteView.as_view()),
-    path("api/vault/items/<int:item_id>/file/", vault.VaultItemFileView.as_view()),
-    path("api/vault/items/<int:item_id>/thumb/", vault.VaultItemThumbView.as_view()),
+    *windows_urls.AI_RESTORE,
+    *windows_urls.PRIVATE_SPACE,
     path("api/duplicates/preview/", duplicates.DuplicatePreviewView.as_view()),
     # First: thumbnails are most of all requests, and Django tries patterns in
     # order; behind the ~200 router patterns each one paid ~0.5 ms to resolve.
