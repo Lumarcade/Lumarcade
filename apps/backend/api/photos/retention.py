@@ -79,7 +79,9 @@ def expired_trash(days: int) -> QuerySet[Photo]:
 
 
 def _trashed_before(cutoff: datetime) -> QuerySet[Photo]:
-    return Photo.objects.filter(in_trashcan=True, removed=False, trashed_at__lte=cutoff)
+    return Photo.objects.filter(
+        in_trashcan=True, removed=False, out_of_library=False, trashed_at__lte=cutoff
+    )
 
 
 def expired_trash_counts(days: int) -> tuple[int, int]:
@@ -129,7 +131,9 @@ def _job_details(removal: Removal) -> dict[str, object]:
 
 
 def trashed_photos(user: User) -> QuerySet[Photo]:
-    return Photo.objects.owned_by(user).filter(in_trashcan=True, removed=False)
+    return Photo.objects.owned_by(user).filter(
+        in_trashcan=True, removed=False, out_of_library=False
+    )
 
 
 def empty_trash_job(user: User, job_id: str | None = None) -> None:

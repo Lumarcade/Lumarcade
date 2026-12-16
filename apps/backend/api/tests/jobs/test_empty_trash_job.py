@@ -221,3 +221,22 @@ class EmptyTrashViewTest(TestCase):
 
         self.assertEqual(response.status_code, 401)
         self.assertFalse(LongRunningJob.objects.exists())
+
+    def test_excludes_out_of_library_private_items_from_count_and_job(self):
+        normal = create_test_photo(owner=self.user, in_trashcan=True)
+        private = create_test_photo(
+            owner=self.user, in_trashcan=True, out_of_library=True
+        )
+        self.client.force_authenticate(user=self.user)
+
+        response = self.client.get(URL)
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual(response.json(), {"count": 1})
+
+        job = create_test_job(self.user, LongRunningJob.JOB_EMPTY_TRASH)
+        empty_trash_job(self.user, job_id=job.job_id)
+
+        normal.refresh_from_db()
+        private.refresh_from_db()
+        self.assertTrue(normal.removed)
+        self.assertFalse(private.removed)
