@@ -15,6 +15,7 @@ export function invalidatePlaces() {
     albumKeys.userPlaces(),
     photoGridKeys.kind("userPlace"),
     photoGridKeys.kind("withoutLocation"),
+    photoGridKeys.kind("search"),
   ].forEach(queryKey => {
     void queryClient.invalidateQueries({ queryKey });
   });

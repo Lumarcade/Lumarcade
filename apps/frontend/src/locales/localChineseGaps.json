@@ -1,22 +1,17 @@
 {
   "editor": {
     "advanced": {
-      "bwMix": "黑白混合",
       "color": "颜色",
       "colorGrading": "颜色分级",
       "colorMixer": "颜色混合",
       "crop": "裁剪与旋转",
-      "detail": "细节",
-      "effects": "效果",
       "history": "历史",
       "light": "光线",
-      "presets": "预设",
       "toneCurve": "色阶曲线"
     },
     "auto": {
       "hint": "按这张照片的直方图定光线",
       "inCrop": "裁剪时不可用：请先关闭裁剪工具",
-      "label": "自动",
       "notReady": "照片还在加载"
     },
     "backToPhoto": "回到照片",
@@ -33,36 +28,14 @@
     "canvas": "编辑后的照片",
     "close": "关闭（Esc）",
     "color": {
-      "bw": "黑白",
-      "color": "彩色",
       "treatment": "处理方式"
     },
     "compare": "按住可看调整前的照片（含裁剪与旋转）（\\）",
     "contextLost": "显卡被重置了，预览马上恢复。",
     "control": {
       "blacks": "黑色",
-      "clarity": "清晰度",
       "colorNoise": "彩色噪点",
-      "contrast": "对比度",
       "dehaze": "去雾",
-      "exposure": "曝光",
-      "feather": "羽化",
-      "grain": "颗粒",
-      "grainSize": "颗粒大小",
-      "highlights": "高光",
-      "midpoint": "中点",
-      "noiseReduction": "降噪",
-      "radius": "半径",
-      "roughness": "粗糙度",
-      "roundness": "圆度",
-      "saturation": "饱和度",
-      "shadows": "阴影",
-      "sharpening": "锐化",
-      "temperature": "色温",
-      "texture": "纹理",
-      "tint": "色调",
-      "vibrance": "自然饱和度",
-      "vignette": "暗角",
       "whites": "白色"
     },
     "copyPaste": {
@@ -73,103 +46,58 @@
     },
     "crop": {
       "aspect": "宽高比",
-      "flipHorizontal": "水平翻转",
-      "flipVertical": "垂直翻转",
       "frame": "裁剪框。方向键移动它，按住 Shift 步子更大。",
-      "frameRole": "裁剪框",
-      "free": "自由",
       "original": "原始",
       "reset": "重置裁剪与旋转",
       "rotateFlip": "旋转与翻转",
-      "rotateLeft": "向左旋转",
-      "rotateRight": "向右旋转",
-      "straighten": "拉直",
       "swap": "交换方向",
       "swapUnavailable": "这个宽高比只有一个方向"
     },
     "curve": {
-      "blue": "蓝",
       "box": "色阶曲线（{{channel}}）。点曲线可添加控制点。",
-      "channel": "曲线通道",
-      "green": "绿",
       "hint": "点曲线添加控制点。双击控制点或把它拖出去可删除。",
-      "master": "全部",
-      "point": "第 {{index}} 个控制点，共 {{count}} 个（{{channel}}）。方向键移动，Delete 删除。",
-      "pointValue": "输入 {{input}} · 输出 {{output}}",
-      "red": "红",
-      "reset": "重置曲线（{{channel}}）"
+      "point": "第 {{index}} 个控制点，共 {{count}} 个（{{channel}}）。方向键移动，Delete 删除。"
     },
     "filters": {
       "cinematic": "电影感",
       "cool": "冷调",
-      "fade": "褪色",
-      "film": "胶片",
-      "golden": "金色",
-      "matte": "哑光",
       "mono": "单色",
       "monoContrast": "单色高反差",
-      "original": "原图",
       "punch": "浓郁",
       "sepia": "棕褐",
-      "strength": "强度",
-      "vivid": "鲜艳",
       "warm": "暖调"
     },
     "grading": {
-      "balance": "平衡",
-      "blending": "混合",
       "global": "整体",
-      "highlights": "高光",
-      "luminance": "明度",
-      "midtones": "中间调",
-      "readout": "{{hue}}° · {{sat}}",
-      "shadows": "阴影",
       "valueText": "色相 {{hue}}°，数量 {{sat}}",
       "wheel": "{{wheel}} 色轮。左右方向键转色相，上下改变数量。",
       "wheelLuminance": "{{wheel}} 明度"
     },
     "histogram": {
-      "highlightsClipped": "高光溢出",
-      "label": "直方图",
       "shadowsClipped": "阴影被压死"
     },
     "history": {
       "aspect": "宽高比 {{ratio}}",
       "auto": "自动",
-      "bwMix": "黑白 {{band}}",
-      "crop": "裁剪",
       "curveBlue": "色阶曲线：蓝",
       "curveGreen": "色阶曲线：绿",
       "curveMaster": "色阶曲线",
       "curveRed": "色阶曲线：红",
-      "import": "导入",
-      "list": "编辑历史",
       "mixerHue": "{{band}} 色相",
       "mixerLuminance": "{{band}} 明度",
       "mixerSaturation": "{{band}} 饱和度",
-      "original": "原图",
       "paste": "粘贴设置",
-      "preset": "滤镜：{{name}}",
-      "reset": "重置",
-      "rotate": "旋转 {{degrees}}°",
       "treatmentColor": "回到彩色",
-      "unknown": "编辑",
       "wheel": "{{wheel}} 颜色"
     },
-    "loading": "正在打开编辑器",
     "mixer": {
       "bandChanged": "{{band}}（已改动）",
-      "bands": "颜色通道",
-      "hue": "色相",
-      "luminance": "明度",
-      "saturation": "饱和度"
+      "bands": "颜色通道"
     },
     "mode": {
       "advanced": "高级",
-      "label": "编辑模式",
       "simple": "简单"
     },
-    "more": "更多操作",
     "nothingToRedo": "没有可重做的",
     "nothingToReset": "没有可重置的",
     "nothingToSave": "没有要保存的改动",
@@ -181,43 +109,22 @@
       "collapse": "收起控件",
       "expand": "展开控件"
     },
-    "presets": {
-      "list": "预设"
-    },
     "redo": "重做（{{shortcut}}）",
     "renderFailed": "预览画不出来。请关闭编辑器再重新打开。",
     "reset": "重置所有编辑",
     "revert": "恢复为原图…",
     "revertDialog": {
       "confirm": "恢复",
-      "message": "这会删除这次编辑及其历史，照片恢复为原图。原始文件本身从未被改动。",
-      "title": "恢复为原图？"
+      "message": "这会删除这次编辑及其历史，照片恢复为原图。原始文件本身从未被改动。"
     },
     "reverted": "照片已恢复为原图",
     "reverting": "正在恢复原图…",
-    "save": "保存",
-    "saved": "编辑已保存",
-    "saving": "正在保存编辑…",
-    "section": {
-      "reset": "重置{{section}}"
-    },
     "simple": {
       "adjust": "调整",
-      "brightness": "亮度",
-      "contrast": "对比度",
       "crop": "裁剪与旋转",
-      "filters": "滤镜",
-      "highlights": "高光",
       "resetAdjustments": "重置调整",
-      "saturation": "饱和度",
-      "shadows": "阴影",
       "sharpness": "锐化",
-      "tint": "色调",
-      "vignette": "暗角",
       "warmth": "暖色"
-    },
-    "slider": {
-      "reset": "重置{{control}}"
     },
     "split": {
       "after": "调整后",
@@ -228,8 +135,6 @@
     },
     "undo": "撤销（{{shortcut}}）",
     "unsaved": {
-      "discard": "放弃",
-      "keep": "继续编辑",
       "message": "这张照片的编辑还没保存。",
       "title": "保存你的改动？"
     },
@@ -238,9 +143,7 @@
       "short": "这个浏览器跑不了编辑器：需要 WebGL 2"
     },
     "zoom": {
-      "actual": "100%",
-      "fit": "适应窗口",
-      "percent": "{{percent}}%"
+      "fit": "适应窗口"
     }
   },
   "emptystate": {
@@ -250,7 +153,6 @@
     }
   },
   "usersettings": {
-    "advanced": "高级",
     "changed": "与默认不同：{{settings}}",
     "hideadvanced": "收起高级设置",
     "look": {
@@ -264,10 +166,7 @@
     "account": {
       "title": "账号与照片文件夹",
       "profile": "你的名称、头像、邮箱和密码在个人资料中修改。",
-      "openprofile": "打开个人资料",
       "folderhint": "Lumarcade 会显示此文件夹及其子文件夹中的照片。",
-      "nofolder": "尚未选择文件夹",
-      "choosefolder": "选择文件夹",
       "otherfolder": "更换文件夹",
       "otherfolderkeeps": "已显示的照片会保留。",
       "removefolder": "停止使用此文件夹",
@@ -303,7 +202,6 @@
       "alikehint": "重复检测预设。严格模式只匹配几乎完全相同的照片；宽松模式会找出更多相似项，但也可能包含非重复照片。",
       "forgetunchecked": "每次检测前清空未处理列表",
       "forgetuncheckedhint": "重新检测前先清除尚未处理的待审核重复组。不会删除任何照片。",
-      "videos": "视频",
       "convertvideos": "播放前始终转码所有视频"
     },
     "recognition": {
@@ -316,9 +214,7 @@
       "thingshint": "例如海滩、小狗等标签。识别越多，搜索能命中的照片越多，但误判也会增加。仅对新照片生效；若要重算全部照片，请在「照片库」中重新运行事物识别。",
       "thingschoices": {
         "sure": "仅高置信度",
-        "standard": "标准",
-        "more": "更多",
-        "all": "全部"
+        "standard": "标准"
       },
       "lookalikes": "语义相似搜索扩展数量",
       "lookalikeshint": "搜索不仅匹配标签，也会比对画面与关键词语义，从而找到未标注的照片。此项设置额外展示的相似结果上限。",
@@ -357,17 +253,12 @@
   "settings": {
     "asking_title": "启动 Lumarcade 时",
     "scanwatched": "文件夹中新增或修改的照片会自动出现。",
-    "scanwatchednetwork": "网络驱动器上的文件夹每 6 小时检查一次。",
     "scanwatchedlimited": "当前系统限制了目录监听频率，每小时检查一次文件夹。",
     "scanwatchedlookedat": "上次自动检查文件夹时间：{{date}}。",
     "scannow": "立即查找新照片",
     "password": {
-      "currentpassword": "当前密码",
       "currentpassworddescription": "修改密码或邮箱时需要验证当前密码",
-      "signinagaintitle": "请重新登录",
-      "signinagaindescription": "你的账号使用单点登录，没有本地密码可供确认。当前登录已超过 10 分钟，请重新登录后再修改。",
-      "signinagain": "重新登录",
-      "signinagainwith": "使用 {{provider}} 重新登录"
+      "signinagaindescription": "你的账号使用单点登录，没有本地密码可供确认。当前登录已超过 10 分钟，请重新登录后再修改。"
     },
     "changephotofolders": "在管理页面更改照片文件夹",
     "videoplayback": "视频播放",
@@ -413,7 +304,6 @@
     "library_watch_description": "在图库文件夹中添加、修改或移动照片时自动感知，无需手动扫描。网络驱动器每 6 小时检查一次。",
     "library_watch_limited": "新照片每小时仅检查一次",
     "library_watch_limited_description": "当前系统允许监听的文件夹数量过少。可调高主机的 fs.inotify.max_user_watches（例如 524288），调高后新照片会在几分钟内自动出现。",
-    "workers": "并行工作进程",
     "workers_description": "同时扫描和处理照片的后台工作进程数。Lumarcade 不会超出机器或容器可用资源，且至少保留 1 个进程。",
     "workers_detected": "本机规格：{{cores}} 核，{{memory}} GB 内存{{source}}，可用 {{available}} GB。",
     "workers_source_cgroup": "（容器上限）",
@@ -457,17 +347,12 @@
   "sharing": {
     "expiresOn": "{{date}} 过期",
     "expiredOn": "已于 {{date}} 过期",
-    "linkExpired": "链接已过期",
     "linkExpiredHint": "{{expired}}。访客打开时会看到过期提示；可选择新的过期时间或设为「永不过期」以重新开放。",
     "changeExpiry": "修改有效期",
-    "neverExpires": "永不过期",
     "expirySaveFailed": "无法保存有效期，请重试。",
     "linkRevokedElsewhere": "未作更改：此链接已在其他窗口或设备上关闭。",
     "qrCodeExpired": "已过期：扫码会显示过期提示。",
-    "showQrCode": "显示二维码",
-    "qrCode": "二维码",
     "qrCodeHint": "手机扫码即可打开",
-    "downloadQrCode": "下载 SVG",
     "reach": {
       "computerphoto": "仅本机可打开此链接。若要发给他人，请先下载照片再通过邮件或聊天工具发送。",
       "computerphotos": "仅本机可打开这些链接。若要发给他人，请先下载照片再发送。",
@@ -484,7 +369,6 @@
   "devices": {
     "title": "手机与其他设备",
     "card_text": "在手机上打开 Lumarcade，或分享给家人使用。",
-    "card_open": "查看方法",
     "now_here": "目前仅限在这台电脑上打开 Lumarcade。",
     "switch_title": "同时在手机上或与家人一起使用",
     "change_reach": "开启后，同一家庭局域网内的手机和电脑都能打开 Lumarcade。",
@@ -553,7 +437,6 @@
     "moveToTrash": "移至回收站"
   },
   "sidemenu": {
-    "cameras": "相机",
     "backtolibrary": "返回图库",
     "roam": "漫游",
     "videosLongPressHint": "点击看视频，长按切换为照片",
@@ -564,13 +447,7 @@
     "placeholder": "在下方选择文件夹",
     "description": "点击存放照片的文件夹，其中包含的子文件夹也会一并纳入。",
     "driveshint": "照片在外接硬盘里？插上硬盘即可在此显示。",
-    "pictures": "图片",
-    "desktop": "桌面",
-    "documents": "文档",
-    "downloads": "下载",
-    "home": "{{name}} 的其他文件夹",
     "drive": "磁盘 {{name}}",
-    "missing": "此文件夹不存在。",
     "notafolder": "这是一个文件，不是文件夹。",
     "notallowed": "Lumarcade 无法使用此文件夹，请选择你的个人文件夹或其他磁盘目录。",
     "notallowedoutside": "Lumarcade 仅可使用 {{path}} 内的文件夹。",
@@ -578,8 +455,7 @@
     "blockedbymacos": "macOS 阻止了 Lumarcade 读取此文件夹。请在「系统设置 -> 隐私与安全性 -> 文件和文件夹」中允许访问。",
     "drivenotconnected": "此文件夹所在的磁盘未连接。请先插好硬盘，或选择其他文件夹。",
     "unusable": "Lumarcade 无法使用此文件夹，请更换一个。",
-    "listfailed": "无法加载文件夹列表。",
-    "retry": "重试"
+    "listfailed": "无法加载文件夹列表。"
   },
   "lightbox": {
     "sidebar": {
@@ -591,11 +467,7 @@
     "original": {
       "driveaway": "此照片所在的磁盘未连接",
       "anotherdrive": "当前连接的似乎是另一块磁盘。如果已把照片复制到新硬盘，请重新扫描一次图库。",
-      "why": "为什么？",
       "edited": {
-        "loading": "正在加载编辑后的照片",
-        "shown": "已编辑",
-        "shownsize": "已编辑 · {{width}} × {{height}}",
         "failed": "无法加载编辑后的照片"
       },
       "reason": {
@@ -603,11 +475,7 @@
         "renditionFailed": "无法生成全尺寸编辑图"
       }
     },
-    "controls": {
-      "zoompercent": "{{percent}}%"
-    },
     "walldisplay": {
-      "showqr": "显示二维码",
       "showqrdesc": "在角落显示小二维码，手机扫码即可打开当前照片。",
       "qrphoto": "用于在手机上打开当前照片的二维码"
     },
@@ -619,9 +487,7 @@
       "anotherdrive": "请插上存放视频的原磁盘；若已迁移到新硬盘，请重新扫描一次图库。文件未被删除。"
     },
     "download": {
-      "photo": "下载",
       "edited": "下载编辑版",
-      "original": "下载原图",
       "editedFailed": "无法生成全尺寸编辑图，请打开编辑器重新保存。",
       "failed": "下载失败，请重试。"
     },
@@ -634,7 +500,6 @@
     "downloadnotfoundtitle": "未下载任何文件",
     "downloadnotfound_one": "找不到该文件，请检查照片所在磁盘是否已连接。",
     "downloadnotfound_other": "找不到这些文件，请检查照片所在磁盘是否已连接。",
-    "downloadincompletetitle": "部分文件缺失",
     "downloadincomplete_one": "压缩包包含 {{included}} / {{count}} 个文件，其余文件未找到，请检查磁盘是否已连接。",
     "downloadincomplete_other": "压缩包包含 {{included}} / {{count}} 个文件，其余文件未找到，请检查磁盘是否已连接。",
     "copiedlinkcomputer_one": "复制的链接仅在本机有效。如需发给他人，请下载后发送。",
@@ -652,7 +517,6 @@
     "facesrejected_one": "不会再把此人脸建议为 {{names}}，现已归入「{{group}}」。",
     "facesrejected_other": "不会再把这 {{count}} 张人脸建议为 {{names}}，现已归入「{{group}}」。",
     "joblost": "该任务已不在任务列表中，Lumarcade 无法确认其最终状态。",
-    "joblosttitle": "任务已移除",
     "trashkeptdriveaway_one": "{{count}} 张照片留在回收站中：所在磁盘未连接，请插好硬盘后重试。",
     "trashkeptdriveaway_other": "{{count}} 张照片留在回收站中：所在磁盘未连接，请插好硬盘后重试。",
     "trashkeptdriveawaytitle": "未能全部删除",
@@ -665,12 +529,6 @@
     "photosmovedlater_other": "{{count}} 张照片正在写入元数据，稍后将自动移动。",
     "photosrenamedlater_one": "{{count}} 张照片正在写入元数据，稍后将自动重命名。",
     "photosrenamedlater_other": "{{count}} 张照片正在写入元数据，稍后将自动重命名。",
-    "mergealbums_one": "已合并 {{count}} 个相册",
-    "mergealbums_other": "已合并 {{count}} 个相册",
-    "mergealbumstitle": "相册已合并",
-    "deletealbumsbulk_one": "已删除 {{count}} 个相册",
-    "deletealbumsbulk_other": "已删除 {{count}} 个相册",
-    "deletealbumsbulktitle": "相册已删除",
     "confirmallfailed": "无法加载 {{name}} 的全部人脸，未执行确认，请重试。",
     "selectallfailed": "无法加载 {{name}} 的全部人脸，未执行选择，请重试。"
   },

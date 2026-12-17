@@ -169,6 +169,22 @@ export function SpotlightProvider() {
     [filterOptions]
   );
 
+  const chosen = useRef(false);
+  const clearingActions = useMemo(
+    () =>
+      actions.map(group => ({
+        ...group,
+        actions: group.actions.map(action => ({
+          ...action,
+          onClick: () => {
+            chosen.current = action.id !== SEARCH_FAILED_ID;
+            action.onClick();
+          },
+        })),
+      })),
+    [actions]
+  );
+
   return (
     <>
       <MantineSpotlight
@@ -205,6 +221,7 @@ export function SpotlightProvider() {
         searchProps={{
           leftSection: <IconSearch size={20} stroke={1.5} />,
           placeholder: t("spotlight.placeholder"),
+          onFocus: event => event.currentTarget.select(),
         }}
       />
       <ConfirmDeleteMissingPhotosModal opened={deleteMissingConfirm.opened} onClose={deleteMissingConfirm.close} />

@@ -36,7 +36,8 @@ const BACKEND_JOB_TYPES: ReadonlyArray<[number, string]> = [
   [34, "Make video posters"],
   [35, "Rename photos"],
   [36, "Repair turned faces"],
-  [39, "AI Restore"],
+  [40, "Measure faces"],
+  [41, "AI Restore"],
 ];
 
 describe("jobTypeLabel", () => {

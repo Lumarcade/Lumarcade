@@ -13,6 +13,7 @@ import { ForgottenPassword, type ForgottenPasswordPlace } from "./ForgottenPassw
 import { LoginLinks } from "./LoginLinks";
 import { RememberMeRow } from "./RememberMeRow";
 import { SsoErrorAlert } from "./SsoErrorAlert";
+import { useSavedPasswordKey } from "./useSavedPasswordKey";
 
 type LoginFormProps = {
   /** Back to the page that sent the visitor here; already checked by the route's validateSearch. */
@@ -25,12 +26,14 @@ export function LoginForm({ redirect, forgotten }: LoginFormProps): React.JSX.El
   const { data: siteSettings } = useGetSettingsQuery();
   const { data: ssoConfig } = useSsoConfigQuery();
   const demo = useDemoSite();
+  const usernameKey = useSavedPasswordKey();
+  const passwordKey = useSavedPasswordKey();
   const { mutate: login, isPending: isLoading } = useLoginMutation({ redirectTo: redirect ?? "/" });
   const form = useForm({
     initialValues: {
       username: "",
       password: "",
-      rememberMe: false,
+      rememberMe: true,
     },
   });
   // An older server sends no day count and has no "Remember me".
@@ -75,6 +78,7 @@ export function LoginForm({ redirect, forgotten }: LoginFormProps): React.JSX.El
             name="username"
             autoComplete="username"
             {...form.getInputProps("username")}
+            {...usernameKey}
           />
           <PasswordInput
             required
@@ -82,6 +86,7 @@ export function LoginForm({ redirect, forgotten }: LoginFormProps): React.JSX.El
             name="password"
             autoComplete="current-password"
             {...form.getInputProps("password")}
+            {...passwordKey}
           />
           <RememberMeRow
             rememberMeDays={rememberMeDays}

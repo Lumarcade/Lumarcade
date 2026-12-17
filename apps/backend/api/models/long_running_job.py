@@ -225,7 +225,9 @@ class LongRunningJob(models.Model):
     JOB_REPAIR_TURNED_FACES = 36
     JOB_MAKE_THUMBHASHES = 37
     JOB_REMOVE_SMALL_THUMBNAILS = 38
-    JOB_AI_RESTORE = 39
+    JOB_EMBED_NATURE_PHOTOS = 39
+    JOB_MEASURE_FACES = 40
+    JOB_AI_RESTORE = 41
 
     JOB_TYPES = (
         (JOB_SCAN_PHOTOS, "Scan Photos"),
@@ -265,6 +267,8 @@ class LongRunningJob(models.Model):
         (JOB_REPAIR_TURNED_FACES, "Repair Turned Faces"),
         (JOB_MAKE_THUMBHASHES, "Make Photo Placeholders"),
         (JOB_REMOVE_SMALL_THUMBNAILS, "Remove Small Thumbnails"),
+        (JOB_EMBED_NATURE_PHOTOS, "Embed Nature Photos"),
+        (JOB_MEASURE_FACES, "Measure Faces"),
         (JOB_AI_RESTORE, "AI Restore"),
     )
 
@@ -291,6 +295,7 @@ class LongRunningJob(models.Model):
             JOB_REPAIR_TURNED_FACES,
             JOB_MAKE_THUMBHASHES,
             JOB_REMOVE_SMALL_THUMBNAILS,
+            JOB_MEASURE_FACES,
         }
     )
 

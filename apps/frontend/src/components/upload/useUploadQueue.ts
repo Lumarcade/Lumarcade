@@ -13,6 +13,7 @@ import { useCurrentUserSelfDetailsQuery } from "../../api_client/user/hooks/useC
 import i18n from "../../i18n";
 import { fileExistingIntoAlbums, type ExistingInAlbum } from "./albumFiling";
 import { calculateChunks, calculateMD5, UploadCancelledError } from "./chunkedUpload";
+import { modifiedFields } from "./modifiedFields";
 import {
   EMPTY_QUEUE,
   nextPending,
@@ -62,7 +63,7 @@ const finishedRow = ({ albumOutcome, answer }: Completed): Finished => {
 /** What one run of the worker collects for the end of the run. */
 type Run = { uploadedAny: boolean; filled: Set<number>; jobIds: Set<string>; existing: ExistingInAlbum[] };
 
-type User = { id: number };
+type User = { id: number; datetime_rules: string };
 
 type QueueStore = {
   get: () => QueueState;

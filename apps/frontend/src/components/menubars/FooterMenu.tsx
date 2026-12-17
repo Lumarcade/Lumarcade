@@ -10,6 +10,7 @@ import { useAuth } from "../../hooks/useAuth";
 import { UserAvatar } from "../common/UserAvatar";
 import { QuitDesktopAppModal } from "../desktopapp/QuitDesktopAppModal";
 import { useQuitDesktopApp } from "../desktopapp/useQuitDesktopApp";
+import { useShowsSharing } from "../sharing/useShowsSharing";
 import { LogoutWhileUploadingModal, useLogoutGuard, useOptionalUploadProcessing } from "../upload";
 import { AccountSheet } from "./AccountSheet";
 import classes from "./FooterMenu.module.css";
@@ -17,6 +18,7 @@ import { getNavigationItems, isNavItemActive, phoneNavigationItems } from "./nav
 
 export function FooterMenu(): React.JSX.Element {
   const { isAuthenticated } = useAuth();
+  const showsSharing = useShowsSharing();
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const { t } = useTranslation();

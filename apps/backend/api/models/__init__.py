@@ -15,6 +15,7 @@ from api.models.copy_budget import CopyBudget
 from api.models.counted_job_item import CountedJobItem
 from api.models.deletion_log import DeletionLog
 from api.models.derived_file_removal import DerivedFileRemoval
+from api.models.different_people import DifferentPeople
 from api.models.duplicate import Duplicate
 from api.models.email_config import EmailConfig
 from api.models.error_report import ErrorReport
@@ -35,12 +36,15 @@ from api.models.photo import Photo
 from api.models.photo_caption import PhotoCaption
 from api.models.photo_edit import PhotoEdit
 from api.models.photo_metadata import MetadataEdit, PhotoMetadata
+from api.models.photo_nature_embedding import PhotoNatureEmbedding
 from api.models.photo_ocr import PhotoOcr
 from api.models.photo_search import PhotoSearch
 from api.models.photo_share import PhotoShare
 from api.models.photo_stack import PhotoStack
 from api.models.playback import PhotoPlayback
 from api.models.sidecar_watch_lease import SidecarWatchLease
+from api.models.sign_in_family import SignInFamily
+from api.models.smart_tag import SmartTag, SmartTagPhoto
 from api.models.staged_deletion import StagedDeletion
 from api.models.tag import Tag
 from api.models.task_queue import (
@@ -74,6 +78,7 @@ __all__ = [
     "CountedJobItem",
     "DeletionLog",
     "DerivedFileRemoval",
+    "DifferentPeople",
     "Duplicate",
     "EmailConfig",
     "ErrorReport",
@@ -96,6 +101,7 @@ __all__ = [
     "PhotoCaption",
     "PhotoEdit",
     "PhotoMetadata",
+    "PhotoNatureEmbedding",
     "PhotoOcr",
     "PhotoPlayback",
     "PhotoSearch",
@@ -103,6 +109,9 @@ __all__ = [
     "PhotoStack",
     "QueuedTask",
     "SidecarWatchLease",
+    "SignInFamily",
+    "SmartTag",
+    "SmartTagPhoto",
     "StagedDeletion",
     "TaskGroup",
     "TaskSchedule",

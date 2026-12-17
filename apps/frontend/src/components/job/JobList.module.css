@@ -52,3 +52,9 @@
 .chipCell > * {
   min-width: max-content;
 }
+
+@media (max-width: 47.99em) {
+  .actionsCell .actions {
+    flex-wrap: wrap;
+  }
+}

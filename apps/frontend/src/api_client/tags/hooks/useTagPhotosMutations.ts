@@ -11,8 +11,9 @@ export const useAddPhotosToTagMutation = () =>
       notification.addPhotosToTag(name, photos.length);
     },
     onSuccess: (_, { id }) => {
-      void queryClient.invalidateQueries({ queryKey: tagKeys.all });
-      void queryClient.invalidateQueries({ queryKey: photoGridKeys.tagAlbum(String(id)) });
+      queryClient.invalidateQueries({ queryKey: tagKeys.all });
+      queryClient.invalidateQueries({ queryKey: photoGridKeys.tagAlbum(String(id)) });
+      void queryClient.invalidateQueries({ queryKey: photoGridKeys.kind("search") });
     },
   });
 
@@ -28,7 +29,8 @@ export const useRemovePhotosFromTagMutation = () =>
       notification.removePhotosFromTag(name, photos.length);
     },
     onSuccess: (_, { id }) => {
-      void queryClient.invalidateQueries({ queryKey: tagKeys.all });
-      void queryClient.invalidateQueries({ queryKey: photoGridKeys.tagAlbum(String(id)) });
+      queryClient.invalidateQueries({ queryKey: tagKeys.all });
+      queryClient.invalidateQueries({ queryKey: photoGridKeys.tagAlbum(String(id)) });
+      void queryClient.invalidateQueries({ queryKey: photoGridKeys.kind("search") });
     },
   });

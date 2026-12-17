@@ -5,11 +5,11 @@ import { HeaderActionsMenu } from "./HeaderActionsMenu";
 import { MediaTypeSelector } from "./MediaTypeSelector";
 import { PhotoListDisplayOptions } from "./PhotoListDisplayOptions";
 import { SelectModeButton } from "./SelectModeButton";
+import type { TimelineShowsSection } from "./TimelineShowsSection";
 import type { usePhotoListPreferences } from "./usePhotoListPreferences";
 import { ViewOptionsContext } from "./viewOptionsContext";
 
 type Props = Readonly<{
-  /** The page's own controls (PhotoListView's `headerActions`): a Filter, after the media type. */
   headerActions?: React.ReactNode;
   /** The page's ⋯ (PhotoListView's `headerMenu`, a HeaderActionsMenu), always last. */
   headerMenu?: React.ReactNode;
@@ -43,17 +43,6 @@ function DisplayOptions({ preferences }: Readonly<Pick<Props, "preferences">>) {
   );
 }
 
-/**
- * The right-hand side of a photo list's header, in the order every page header keeps: the
- * media-type dropdown, the page's Filter, Select, then the ⋯ holding the
- * page's actions and "View options…" (the display options, so there is no second "adjust" icon
- * beside a Filter).
- *
- * headerActions stay mounted while the view reloads: changing the timeline filter refetches, and
- * an open filter popover must not close under the pointer. The other controls wait for the
- * photos, and are not offered on a read-only view, where headerActions are all there is (leaving
- * an album shared with you).
- */
 export function PhotoListToolbar({
   headerActions,
   headerMenu,
@@ -66,7 +55,9 @@ export function PhotoListToolbar({
   const { t } = useTranslation();
   const withPhotos = listControls && hasPhotos;
 
-  if (!headerActions && !headerMenu && !withPhotos && !(listControls && mediaFilter)) return null;
+  const viewOptions = withPhotos || timelineShows !== undefined;
+
+  if (!headerActions && !headerMenu && !viewOptions && !(listControls && mediaFilter)) return null;
 
   return (
     <Group gap={4} wrap="nowrap">

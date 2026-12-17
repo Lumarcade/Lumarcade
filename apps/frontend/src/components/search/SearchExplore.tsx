@@ -1,10 +1,10 @@
-import type { SearchFilters } from "@librephotos/api-client";
 import { Skeleton, Stack } from "@mantine/core";
 import { IconMap2, IconSearch, IconTag } from "@tabler/icons-react";
 import { Link } from "@tanstack/react-router";
 import React, { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import {
+  shownPeople,
   useFetchPeopleAlbumsQuery,
   useFetchPlacesAlbumsQuery,
   useFetchThingsAlbumsQuery,
@@ -20,8 +20,6 @@ import { PageHeader } from "../PageHeader";
 import { displayLabel, explorePeople, explorePlaces, exploreThings } from "./exploreLists";
 import { RecentSearches } from "./RecentSearches";
 import classes from "./SearchExplore.module.css";
-import { SearchFilterButton, type FilterPanelState } from "./SearchFilterButton";
-import { useFavoriteRating } from "./useSearchFilters";
 
 /** The covers' size attribute: about a tile's width on a wide screen. */
 const TILE_SIZE = 200;
@@ -42,7 +40,14 @@ function PeopleRow() {
   const failure = useListFailure(query);
   const people = useMemo(() => explorePeople(query.data ?? []), [query.data]);
   if (!query.isLoading && !failure && people.length === 0) return null;
-  return <HubPeopleRow people={people} isLoading={query.isLoading} error={failure} total={query.data?.length ?? 0} />;
+  return (
+    <HubPeopleRow
+      people={people}
+      isLoading={query.isLoading}
+      error={failure}
+      total={shownPeople(query.data ?? []).length}
+    />
+  );
 }
 
 function PlacesTiles() {
@@ -132,22 +137,12 @@ function useHasAnything() {
   return loading || failed || !empty;
 }
 
-type Props = Readonly<{
-  filters: SearchFilters;
-  onChange: (patch: SearchFilters) => void;
-  onClear: () => void;
-  /** The Filter panel's open state, kept by SearchLanding so it stays open as the results replace this page. */
-  filterPanel: FilterPanelState;
-}>;
-
 /**
  * /search with no words and no filters: an Explore page, as Google Photos and Immich have one. A row
  * of the people with the most photos (portrait cards), then the top places and things as tiles, each with View all.
- * Filter (the header's button) still lists photos by camera, date, rating and the rest.
  */
-export function SearchExplore({ filters, onChange, onClear, filterPanel }: Props) {
+export function SearchExplore() {
   const { t } = useTranslation();
-  const favoriteRating = useFavoriteRating();
   const hasAnything = useHasAnything();
   return (
     <>
@@ -178,7 +173,7 @@ export function SearchExplore({ filters, onChange, onClear, filterPanel }: Props
           <EmptyState
             icon={<IconSearch size={40} />}
             title={t("searchfilter.nofilters.title")}
-            description={t("searchfilter.nofilters.description")}
+            description={t("searchfilter.nofilters.hint")}
           />
         )}
       </PageBody>

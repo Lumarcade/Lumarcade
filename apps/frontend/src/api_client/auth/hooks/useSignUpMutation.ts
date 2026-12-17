@@ -10,5 +10,6 @@ export const useSignUpMutation = (options: MutationErrorOptions = {}) =>
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: authKeys.firstTimeSetup() });
       void queryClient.invalidateQueries({ queryKey: userKeys.list() });
+      void queryClient.invalidateQueries({ queryKey: userKeys.selfDetails() });
     },
   });

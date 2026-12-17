@@ -28,6 +28,7 @@ import { DisabledReason } from "../common/DisabledReason";
 import { ModalDownloadOptions } from "../modals/ModalDownloadOptions";
 import { MoveToVaultModal } from "../vault/MoveToVaultModal";
 import { shareReach } from "../sharing/shareReach";
+import { useShowsSharing } from "../sharing/useShowsSharing";
 import { AddToMenu } from "./AddToMenu";
 import { albumPageKind, AlbumSelectionActions, type AlbumPageKind } from "./AlbumSelectionActions";
 import { SelectionFileItems } from "./FileActionItems";
@@ -36,6 +37,7 @@ import type { Selected } from "./photoListSelection";
 import { SelectionEditDialogs } from "./SelectionEditDialogs";
 import { SelectionEditItems, SelectionMarkAsItems } from "./SelectionEditItems";
 import { selectionLabel } from "./selectionLabel";
+import { SelectionLabelItems } from "./SelectionLabelItems";
 import { SelectionQuickActions } from "./SelectionQuickActions";
 import { SelectionRatingItems } from "./SelectionRatingItems";
 import { pairFor, SelectionPublicItems, SelectionVisibilityItems, type Pair } from "./SelectionVisibilityItems";
@@ -160,7 +162,7 @@ export function SelectionActions(props: Readonly<Props>) {
       <SelectionQuickActions
         disabledReason={noSelection}
         selection={photoSelection}
-        onShare={onSharePhotos}
+        onShare={showsSharing ? onSharePhotos : undefined}
         onDownload={openDownloadModal}
         onDone={resetSelection}
         showShare={!door}
@@ -192,6 +194,7 @@ export function SelectionActions(props: Readonly<Props>) {
             selection={photoSelection}
             onDone={resetSelection}
           />
+          <SelectionLabelItems disabledReason={noSelection} selection={photoSelection} onDone={resetSelection} />
           <SelectionVisibilityItems
             disabledReason={noSelection}
             selection={photoSelection}

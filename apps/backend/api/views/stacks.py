@@ -34,6 +34,7 @@ from api.jobs.queue import JobStep
 from api.jobs.start import enqueue_for_request
 from api.models import LongRunningJob, Photo, PhotoMetadata, User
 from api.models.photo_stack import PhotoStack
+from api.models.scopes import private_door_open
 from api.models.stack_locks import lock_stacks
 from api.serializers.photo_groups import UnlinkGroupResponseSerializer
 from api.serializers.stack import (
@@ -52,19 +53,30 @@ from api.serializers.stack import (
     SetStackPrimaryResponseSerializer,
     StackPhotosRequest,
 )
+from api.stacks.new_bursts import keep_apart
 
 logger = logging.getLogger(__name__)
 
 
+def _door_stacks(user: User) -> QuerySet[PhotoStack]:
+    return PhotoStack.objects.owned_by(user).exclude(
+        photos__out_of_library=not private_door_open()
+    )
+
+
+def _door_photos(user: User) -> QuerySet[Photo]:
+    return Photo.objects.owned_by(user).filter(out_of_library=private_door_open())
+
+
 def _require_own_stack(user: User, stack_id: str) -> None:
-    if not PhotoStack.objects.owned_by(user).filter(pk=stack_id).exists():
+    if not _door_stacks(user).filter(pk=stack_id).exists():
         raise NotFound("Photo stack not found")
 
 
 def _lock_stack(
     user: User, stack_id: str, photos: QuerySet[Photo] | None = None
 ) -> PhotoStack:
-    own = PhotoStack.objects.owned_by(user).filter(pk=stack_id)
+    own = _door_stacks(user).filter(pk=stack_id)
     locked = lock_stacks(own, photos)
     if not locked:
         raise NotFound("Photo stack not found")
@@ -75,6 +87,7 @@ def _lock_stack(
 def _delete_stack(user: User, stack_id: str) -> Response:
     stack = _lock_stack(user, stack_id)
     photo_count = stack.photos.count()
+    keep_apart(stack)
     stack.delete()
     logger.info("Deleted stack %s: unlinked %s photos", stack_id, photo_count)
     return Response({"status": "deleted", "unlinked_count": photo_count})
@@ -109,7 +122,7 @@ class PhotoStackListView(PaginatedViewMixin, APIView):
         valid_stack_types = PhotoStack.VALID_STACK_TYPES
 
         stacks = (
-            PhotoStack.objects.owned_by(user)
+            _door_stacks(user)
             .filter(stack_type__in=valid_stack_types)
             .prefetch_related("photos__thumbnail", "primary_photo__thumbnail")
             .annotate(photos_count=Count("photos"))
@@ -182,7 +195,7 @@ class PhotoStackDetailView(APIView):
 
         try:
             stack = (
-                PhotoStack.objects.owned_by(user)
+                _door_stacks(user)
                 .annotate(photos_count=Count("photos"))
                 .get(id=stack_id, stack_type__in=all_stack_types)
             )
@@ -380,7 +393,7 @@ class PhotoStackStatsView(APIView):
     def get(self, request: Request) -> Response:
         user = request_user(request)
         listed = (
-            PhotoStack.objects.owned_by(user)
+            _door_stacks(user)
             .filter(stack_type__in=PhotoStack.VALID_STACK_TYPES)
             .annotate(photos_count=Count("photos"))
             .filter(photos_count__gte=2)
@@ -391,7 +404,7 @@ class PhotoStackStatsView(APIView):
             stack_type: listed_types[stack_type]
             for stack_type in PhotoStack.VALID_STACK_TYPES
         }
-        deprecated = PhotoStack.objects.owned_by(user).filter(
+        deprecated = _door_stacks(user).filter(
             stack_type__in=self.DEPRECATED_STACK_TYPES
         )
         for stack_type in self.DEPRECATED_STACK_TYPES:
@@ -399,15 +412,13 @@ class PhotoStackStatsView(APIView):
 
         # A photo can be in several stacks (ManyToMany): count it once.
         photos_in_stacks = (
-            Photo.objects.owned_by(user)
+            _door_photos(user)
             .filter(stacks__in=listed.values("pk"))
             .distinct()
             .count()
         )
 
-        total_photos = (
-            Photo.objects.owned_by(user).filter(hidden=False, in_trashcan=False).count()
-        )
+        total_photos = _door_photos(user).filter(hidden=False, in_trashcan=False).count()
 
         return Response(
             {
@@ -440,7 +451,7 @@ class CreateManualStackView(APIView):
             raise ValidationError("At least 2 unique photos required to create a stack")
 
         # Verify all photos exist and belong to user
-        photos = Photo.objects.owned_by(user).filter(image_hash__in=unique_hashes)
+        photos = _door_photos(user).filter(image_hash__in=unique_hashes)
 
         if photos.count() != len(unique_hashes):
             raise ValidationError("Some photos not found")
@@ -474,7 +485,7 @@ class AddToStackView(APIView):
         user = request_user(request)
         _require_own_stack(user, stack_id)
         photo_hashes = parse_body(request, StackPhotosRequest)["photo_hashes"]
-        photos = Photo.objects.owned_by(user).filter(image_hash__in=photo_hashes)
+        photos = _door_photos(user).filter(image_hash__in=photo_hashes)
         stack = _lock_stack(user, stack_id, photos)
 
         added_count = 0
@@ -506,18 +517,20 @@ class RemoveFromStackView(APIView):
         user = request_user(request)
         _require_own_stack(user, stack_id)
         photo_hashes = parse_body(request, StackPhotosRequest)["photo_hashes"]
-        photos = Photo.objects.owned_by(user).filter(image_hash__in=photo_hashes)
+        photos = _door_photos(user).filter(image_hash__in=photo_hashes)
         stack = _lock_stack(user, stack_id, photos)
 
         removed_count = 0
         for photo in photos:
             if photo.stacks.filter(pk=stack.pk).exists():
+                keep_apart(stack, photo)
                 photo.stacks.remove(stack)
                 removed_count += 1
 
         # Delete stack if it now has fewer than 2 photos
         remaining_count = stack.photos.count()
         if remaining_count < 2:
+            keep_apart(stack)
             stack.delete()
             logger.info(
                 "Deleted stack %s after removing photos (only %s left)",
@@ -561,7 +574,7 @@ class MergeStacksView(APIView):
         unique_hashes = list(dict.fromkeys(photo_hashes))  # Preserves order
 
         # Verify all photos exist and belong to user
-        photos = Photo.objects.owned_by(user).filter(image_hash__in=unique_hashes)
+        photos = _door_photos(user).filter(image_hash__in=unique_hashes)
 
         if photos.count() != len(unique_hashes):
             raise ValidationError("Some photos not found")
@@ -570,7 +583,7 @@ class MergeStacksView(APIView):
         # Convert to list immediately to avoid multiple query evaluations with
         # potentially inconsistent ordering
         manual_stacks = lock_stacks(
-            PhotoStack.objects.owned_by(user).filter(
+            _door_stacks(user).filter(
                 stack_type=PhotoStack.StackType.MANUAL,
                 photos__in=photos,
             ),

@@ -12,6 +12,7 @@ export const useDeleteUserMutation = (options: MutationErrorOptions = {}) => {
     mutationFn: (userId: number) => endpoints.deleteUser(apiClient, userId),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: userKeys.list() });
+      void queryClient.invalidateQueries({ queryKey: userKeys.selfDetails() });
     },
   });
 };

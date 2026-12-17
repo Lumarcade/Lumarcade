@@ -253,7 +253,9 @@ class TrayMenuTest(TestCase):
     def test_confirm_is_a_windows_message_box(self):
         tray = make_tray(self)
         if sys.platform != "win32":
-            self.assertFalse(tray.confirm(MENU_RESTARTING, MENU_MOVE))
+            with patch("librephotos.linux_desktop.confirm", return_value=False) as ask:
+                self.assertFalse(tray.confirm(MENU_RESTARTING, MENU_MOVE))
+            ask.assert_called_once_with(MENU_RESTARTING.shown, MENU_MOVE.shown)
             return
         with patch("ctypes.windll.user32.MessageBoxW", return_value=6) as box:
             self.assertTrue(tray.confirm(MENU_RESTARTING, MENU_MOVE))

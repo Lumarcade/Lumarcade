@@ -283,3 +283,77 @@ class PrivateDoorTest(APITestCase):
         self.assertEqual(page_res.status_code, 200)
         self.assertIn("no-store", page_res["Cache-Control"])
         self.assertEqual(page_res["Pragma"], "no-cache")
+
+    def test_1_9_0_endpoints_respect_private_door_and_out_of_library_scope(
+        self,
+    ) -> None:
+        self.set_passphrase()
+        # Locked private port blocks pick, color-label, stacks, hidden people & merge-suggestions
+        for url in (
+            "/api/stacks/",
+            "/api/persons/merge-suggestions/",
+        ):
+            locked = self.private_get(url)
+            self.assertEqual(locked.status_code, 403, url)
+        for url, payload in (
+            (
+                "/api/photosedit/pick/",
+                {"image_hashes": [self.private.image_hash], "pick": "picked"},
+            ),
+            (
+                "/api/photosedit/color-label/",
+                {"image_hashes": [self.private.image_hash], "color_label": "red"},
+            ),
+            (
+                "/api/persons/hidden/",
+                {"person_ids": [], "hidden": True},
+            ),
+        ):
+            locked = self.private_post(url, payload, "application/json")
+            self.assertEqual(locked.status_code, 403, url)
+
+        # Library port cannot mutate out_of_library photo pick/color_label by hash
+        lib_pick = self.client.post(
+            "/api/photosedit/pick/",
+            {"image_hashes": [self.private.image_hash], "pick": "picked"},
+            content_type="application/json",
+        )
+        self.assertEqual(lib_pick.status_code, 200)
+        self.assertEqual(lib_pick.json()["count"], 0)
+        self.private.refresh_from_db()
+        self.assertEqual(self.private.pick, "none")
+
+        # Library port cannot stack an out_of_library photo
+        lib_stack = self.client.post(
+            "/api/stacks/manual/",
+            {"photo_hashes": [self.library.image_hash, self.private.image_hash]},
+            content_type="application/json",
+        )
+        self.assertEqual(lib_stack.status_code, 400)
+
+        # Unlocked private port can pick & color-label private photo, not library photo
+        token = self.unlock()
+        self.client.cookies["vault_grant"] = token
+        priv_pick = self.private_post(
+            "/api/photosedit/pick/",
+            {
+                "image_hashes": [self.private.image_hash, self.library.image_hash],
+                "pick": "picked",
+            },
+            "application/json",
+        )
+        self.assertEqual(priv_pick.status_code, 200, priv_pick.content)
+        self.assertEqual(priv_pick.json()["updated_hashes"], [self.private.image_hash])
+        self.private.refresh_from_db()
+        self.library.refresh_from_db()
+        self.assertEqual(self.private.pick, "picked")
+        self.assertEqual(self.library.pick, "none")
+
+        priv_color = self.private_post(
+            "/api/photosedit/color-label/",
+            {"image_hashes": [self.private.image_hash], "color_label": "blue"},
+            "application/json",
+        )
+        self.assertEqual(priv_color.status_code, 200, priv_color.content)
+        self.private.refresh_from_db()
+        self.assertEqual(self.private.color_label, "blue")

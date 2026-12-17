@@ -1,6 +1,5 @@
 {
   "settings": {
-    "guidelink": "Guide →",
     "header": "Settings",
     "profile": "Profile",
     "account": "Account",
@@ -200,7 +199,8 @@
         "caption": "captions",
         "tags": "tags",
         "location": "locations",
-        "rights": "rights"
+        "rights": "rights",
+        "labels": "labels"
       }
     },
     "writeexisting": {
@@ -222,7 +222,8 @@
         "locations": "locations",
         "keywords": "tags",
         "face_tags": "face tags",
-        "rights": "rights"
+        "rights": "rights",
+        "labels": "flags and labels"
       },
       "typecounts": {
         "ratings": "Ratings",
@@ -232,7 +233,8 @@
         "locations": "Locations you set",
         "keywords": "Tags, as keywords",
         "face_tags": "Face tags",
-        "rights": "Rights you set"
+        "rights": "Rights you set",
+        "labels": "Flags and labels"
       },
       "photos_one": "{{count}} photo",
       "photos_other": "{{count}} photos",
@@ -360,6 +362,7 @@
     "galleryHidden": "Hidden",
     "galleryUndated": "Without dates, your photos are listed together under Without timestamp, in no particular order.",
     "changephotofolders": "Change photo folders in the Admin area",
+    "guidelink": "Guide →",
     "tabAdvanced": "Advanced & maintenance",
     "tabFaces": "Faces & AI",
     "tabGeneral": "General & display",
@@ -719,6 +722,8 @@
       "repair_turned_faces": "Repair turned faces",
       "make_thumbhashes": "Make photo placeholders",
       "remove_small_thumbnails": "Remove small thumbnails",
+      "embed_nature_photos": "Look at animal and plant photos",
+      "measure_faces": "Measure faces",
       "ai_restore": "AI Restore"
     },
     "queuebusy": {
@@ -742,7 +747,6 @@
     "name": "Lumarcade",
     "withtimestamp": "With timestamp",
     "withouttimestamp": "Without timestamp",
-    "withoutlocation": "Without location",
     "notinalbum": "Not in an album",
     "recentlyadded": "Recently added",
     "hidden": "Hidden",
@@ -805,6 +809,7 @@
     "photocount_one": "{{count}} photo",
     "photocount_other": "{{count}} photos",
     "play": "Play this memory",
+    "birthday": "{{name}}'s birthday",
     "playall": "Play all",
     "tiles": "Tiles",
     "gallery": "Gallery",
@@ -844,6 +849,7 @@
   },
   "sharing": {
     "subtitle": "Photos and albums shared with others",
+    "openFirst": "To share photos, open it for other devices or add another person.",
     "userCount_one": "{{count}} user",
     "userCount_other": "{{count}} users",
     "itemCount": "{{photos}} photos, {{albums}} albums",
@@ -1122,11 +1128,11 @@
     "dayscount_other": "{{count, number}} days",
     "photoscount_one": "{{count, number}} photo",
     "photoscount_other": "{{count, number}} photos",
-    "photosonlycount_one": "{{count, number}} photo",
-    "photosonlycount_other": "{{count, number}} photos",
     "videoscount_one": "{{count, number}} video",
     "videoscount_other": "{{count, number}} videos",
-    "oldestfirst": "{{counts}} · Oldest first"
+    "oldestfirst": "{{counts}} · Oldest first",
+    "photosonlycount_one": "{{count, number}} photo",
+    "photosonlycount_other": "{{count, number}} photos"
   },
   "selectionactions": {
     "photoactions": "Photo actions",
@@ -1547,9 +1553,9 @@
       "setbyyou": "Set by you",
       "where": {
         "shown": "Shown in your timeline.",
-        "filtered": "Hidden from your timeline by your filter.",
+        "filtered": "Hidden from your timeline by your view options.",
         "screenshotshown": "Shown in your timeline and in Screenshots.",
-        "screenshothidden": "Shown in Screenshots. Hidden from your timeline by your filter.",
+        "screenshothidden": "Shown in Screenshots. Hidden from your timeline by your view options.",
         "hiddenphoto": "Hidden items are not shown in your timeline.",
         "trashed": "Items in the trash are not shown in your timeline."
       },
@@ -1635,7 +1641,6 @@
     "notduplicates": "Not duplicates",
     "keepandtrash": "Keep selected & trash others",
     "error": "Failed to load duplicate group",
-    "showMore": "Show more ({{shown}} / {{total}})",
     "subtitle": "Find and remove duplicate photos to save storage space",
     "review": "Review duplicate",
     "desc": {
@@ -1677,6 +1682,7 @@
     "nomatch": "No duplicate groups match the current filters.",
     "photoalt": "Duplicate photo",
     "original": "Original",
+    "showMore": "Show more ({{shown}} / {{total}})",
     "preview": "Preview",
     "previewResult_one": "This threshold would find {{groups}} group ({{photos}} photo). Nothing was changed.",
     "previewResult_other": "This threshold would find {{groups}} groups ({{photos}} photos). Nothing was changed.",
@@ -1863,8 +1869,8 @@
     "erroremail": "Enter a valid email address.",
     "tagline": "A comfy place for your photos.",
     "rememberme": "Remember me",
-    "remembermehint_one": "Stay signed in on this browser for {{count}} day. Leave it off on a shared computer.",
-    "remembermehint_other": "Stay signed in on this browser for {{count}} days. Leave it off on a shared computer.",
+    "remembermehint_one": "Stay signed in on this browser for {{count}} day. Untick it on a shared computer.",
+    "remembermehint_other": "Stay signed in on this browser for {{count}} days. Untick it on a shared computer.",
     "sso": {
       "divider": "or",
       "button": "Sign in with SSO",
@@ -1886,6 +1892,7 @@
     "registrationdisabled": "Sign-ups are turned off on this server. Ask an administrator to create an account for you.",
     "errorusernamecharacters": "Please use only letters, numbers and the characters @ . + - _, and no spaces.",
     "nameorusername": "Name or username",
+    "savedpasswords": "Fill in from Passwords",
     "setupsigninagain": "The admin account is created, but signing in failed. Sign in to go on.",
     "setuptitle": "Set up Lumarcade",
     "setupstepaccount": "Account",
@@ -1964,9 +1971,11 @@
     "similartitle": "Photos like this one",
     "explore": "Explore",
     "exploresubtitle": "People, places and things in your library",
-    "scopeHint": "Matches filename, people, places, tags/things, captions, OCR text, and date",
     "matches": "Matching people, places and things",
+    "examples": "Example searches",
     "recent": "Recent searches",
+    "suggestions": "Search suggestions",
+    "scopeHint": "Matches filename, people, places, tags/things, captions, OCR text, and date",
     "recentclear": "Clear",
     "recentforget": "Forget {{query}}"
   },
@@ -2078,6 +2087,7 @@
     "label_exif": "EXIF",
     "label_tags": "Tags and search",
     "label_ocr": "OCR",
+    "label_nature": "Animals and plants",
     "actionfailed": "Service action failed",
     "startfailed": "Could not start the {{name}} service",
     "stopfailed": "Could not stop the {{name}} service"
@@ -2406,7 +2416,7 @@
     "headerskippatterns": "Skip patterns",
     "skippatterns": " Comma delimited list of patterns to ignore (e.g. '@eaDir,#recycle' for Synology devices)",
     "map_api_provider_header": "Map provider",
-    "map_api_provider_description": "Turns the GPS position of a photo into a place name. ExifTool works offline and names the nearest town; online providers can name streets, but receive your photos' coordinates. Switching renames nothing already named: run Look up place names again in Admin Tools afterwards.",
+    "map_api_provider_description": "Turns the GPS position of a photo into a place name. ExifTool works offline and names the nearest town, in English; online providers can name streets, but receive your photos' coordinates. Switching renames nothing already named: run Look up place names again in Admin Tools afterwards.",
     "map_api_key_header": "API key for map provider",
     "map_api_key_description": "Get your API key at {{url}}",
     "map_tile_provider_header": "Map tiles",
@@ -2432,7 +2442,7 @@
     "face_recognition_model_header": "Face recognition model",
     "face_recognition_model_description": "Select the InsightFace model pack used for face recognition. Larger models are more accurate but require more resources.",
     "ocr_model_header": "Text recognition (OCR) model",
-    "ocr_model_description": "Extracts readable text from your photos into the database so that it becomes searchable. This includes text on documents, receipts and IDs. Choose \"None\" to keep OCR off. Once a model is chosen, the text of your whole library is read after the next scan or upload, a little at a time.",
+    "ocr_model_description": "Reads the text in your photos, so that search finds it. This includes text on documents, receipts and IDs. Choose \"None\" to turn it off.",
     "ocr_warning_header": "Text recognition reads everything",
     "ocr_warning": "Text recognition stores all readable text of every photo in the database as plain text. That includes documents, receipts, letters and IDs that happen to be in your library. Larger models are more accurate, but need more time and memory per photo.",
     "saved": "Setting saved",
@@ -2455,8 +2465,8 @@
     "feature_face_cluster_description": "Groups unnamed faces that look alike, so you can name them together.",
     "feature_face_cluster_off": "Off: unnamed faces are not grouped.",
     "feature_image_captioning": "Image captioning",
-    "feature_image_captioning_description": "Writes a short description of each new photo.",
-    "feature_image_captioning_off": "Off: new photos get no caption.",
+    "feature_image_captioning_description": "Writes a short description of a photo when you ask for one.",
+    "feature_image_captioning_off": "Off: nobody can generate captions.",
     "feature_scene_classification": "Things",
     "feature_scene_classification_description": "Labels what is in each photo, such as beach or dog, for the Things albums.",
     "feature_scene_classification_off": "Off: new photos get no Things.",
@@ -2470,6 +2480,15 @@
     "feature_video_previews_description": "Plays a short silent clip of each video in the photo grid.",
     "feature_video_previews_off": "Off: the grid shows a still frame, and scans skip encoding the clip, the slowest step of importing a video.",
     "feature_video_previews_existing": "Videos that already have an animated preview keep it until they are rescanned; new videos get a still frame.",
+    "naturepack": "Animals and plants",
+    "naturepack_description": "Tells species apart in smart tags",
+    "naturepack_installed": "Installed",
+    "naturepack_menu": "Animals and plants options",
+    "naturepack_on": "Turn on",
+    "naturepack_off": "Turn off",
+    "naturepack_remove": "Remove",
+    "naturepack_removetitle": "Remove animals and plants?",
+    "naturepack_removemessage": "Deletes the model and what it found in your photos. Smart tags go back to the general model.",
     "feature_locked": "Locked",
     "feature_locked_description": "Turned off by the server configuration: <code>{{variable}}=false</code>. Change it in your compose or .env file and restart to use it.",
     "workers": "Parallel workers",
@@ -2539,6 +2558,7 @@
     "sso_no_providers": "No identity provider yet. Add one in the <admin>Django admin</admin>, as the <guide>guide</guide> explains.",
     "feature_model_ready": "Model ready",
     "feature_model_missing": "Model not downloaded yet. It downloads before the next scan.",
+    "feature_model_on_demand": "Its model downloads the first time somebody asks for a caption.",
     "feature_model_downloading": "Downloading models: {{percent}} %",
     "feature_model_failed": "Model download failed.",
     "feature_view_job": "View job",
@@ -2659,6 +2679,8 @@
     "mergepersontitle": "Merge {{source}} into {{target}}?",
     "mergepersonfaces_one": "The {{count}} face of {{source}} moves to {{target}}.",
     "mergepersonfaces_other": "All {{count}} faces of {{source}} move to {{target}}.",
+    "mergepersonsuggestions_one": "The {{count}} face of {{source}} becomes a suggestion for {{target}} on the Faces page.",
+    "mergepersonsuggestions_other": "The {{count}} faces of {{source}} become suggestions for {{target}} on the Faces page.",
     "mergepersonremoved": "{{source}} is removed from People. {{target}} keeps their name and cover photo.",
     "mergeperson": "Merge people",
     "mergepickertitle": "Merge {{name}} into…",
@@ -2670,7 +2692,51 @@
     "numberofpeople_other": "{{count}} people",
     "numberingroup_one": "{{count}} person in {{name}}",
     "numberingroup_other": "{{count}} people in {{name}}",
+    "filter": "Filter",
+    "filtershown": "Shown",
+    "filterhidden": "Hidden",
+    "minphotos": "At least this many photos",
+    "numberhidden_one": "{{count}} hidden person",
+    "numberhidden_other": "{{count}} hidden people",
+    "filteremptytitle": "No one matches",
+    "filteremptydescription": "Hidden people and people on fewer photos are left out.",
+    "clearfilter": "Clear filter",
+    "hide": "Hide",
+    "unhide": "Show again",
+    "selectperson": "Select {{name}}",
+    "selectedcount_one": "{{count}} person selected",
+    "selectedcount_other": "{{count}} people selected",
+    "selectall": "Select all",
     "unnamed": "Unnamed"
+  },
+  "mergesuggestions": {
+    "open": "Suggested merges",
+    "title": "Suggested merges",
+    "description": "These people look alike. Merge a pair that is one person: the person on the right moves into the person on the left. Mark a pair as not the same person and it is not suggested again.",
+    "filter": "Which people to compare",
+    "all": "All",
+    "named": "Named",
+    "unnamedpeople": "Unnamed",
+    "unnamed": "Unnamed person",
+    "faces_one": "{{count}} face",
+    "faces_other": "{{count}} faces",
+    "similarity": "{{percent}}% alike",
+    "mergesinto": "{{source}} merges into {{target}}",
+    "select": "Select {{source}} and {{target}}",
+    "merge": "Merge",
+    "notsame": "Not the same person",
+    "mergeselected_one": "Merge {{count}} selected",
+    "mergeselected_other": "Merge {{count}} selected",
+    "mergeconfident_one": "Merge {{count}} confident pair",
+    "mergeconfident_other": "Merge all {{count}} confident pairs",
+    "confidenthint": "Confident pairs are {{percent}}% alike or more.",
+    "bulktitle_one": "Merge {{count}} pair of people?",
+    "bulktitle_other": "Merge {{count}} pairs of people?",
+    "bulkmessage": "In each pair the person on the right merges into the person on the left: their faces move over and they are removed from People. A pair whose person was already merged or deleted is skipped.",
+    "bulkconfirm_one": "Merge {{count}} pair",
+    "bulkconfirm_other": "Merge {{count}} pairs",
+    "none": "No suggestions. None of these people look like another one.",
+    "done": "Done"
   },
   "personbirthdate": {
     "menuadd": "Add birth date…",
@@ -3172,6 +3238,13 @@
     "removefrompersontitle": "Removed from {{name}}",
     "mergeperson": "{{sourceName}} is now part of {{targetName}}.",
     "mergepersontitle": "People merged",
+    "mergesuggestedpeoplenonetitle": "No people merged",
+    "mergesuggestedpeople_one": "{{count}} pair of people merged.",
+    "mergesuggestedpeople_other": "{{count}} pairs of people merged.",
+    "mergesuggestedpeopleskipped_one": "{{count}} pair was skipped: one of its people was already merged or deleted.",
+    "mergesuggestedpeopleskipped_other": "{{count}} pairs were skipped: one of their people was already merged or deleted.",
+    "mergesuggestedpeoplefailed_one": "{{count}} pair could not be merged. Try it again.",
+    "mergesuggestedpeoplefailed_other": "{{count}} pairs could not be merged. Try them again.",
     "facetagsnotwritten": "The faces are saved, but their tags did not reach every file: {{error}}",
     "facetagsnotwrittentitle": "Face tags not written",
     "setcoverphoto": "Cover photo set",
@@ -3413,6 +3486,12 @@
     "deletealbumsbulktitle": "Albums deleted",
     "confirmallfailed": "Could not load all faces of {{name}}. Nothing was confirmed. Try again.",
     "selectallfailed": "Could not load all faces of {{name}}. Nothing was selected. Try again.",
+    "peoplehidden_one": "{{count}} person hidden",
+    "peoplehidden_other": "{{count}} people hidden",
+    "peopleshown_one": "{{count}} person shown again",
+    "peopleshown_other": "{{count}} people shown again",
+    "labelled_one": "{{count}} photo labelled.",
+    "labelled_other": "{{count}} photos labelled.",
     "removefacestoperson_one": "Moved {{count}} face to 'Unknown - Other'",
     "removefacestoperson_other": "Moved {{count}} faces to 'Unknown - Other'",
     "removefacesnotsuggested_one": "The face was moved to 'Unknown - Other'. {{names}} won't be suggested for this face again.",
@@ -3727,7 +3806,6 @@
   "skip": "Skip",
   "continue": "Continue",
   "mediafilter": {
-    "all": "All",
     "allmedia": "All media",
     "photos": "Photos only",
     "videos": "Videos only",
@@ -3844,40 +3922,16 @@
     "startUpload": "Start upload"
   },
   "timelinefilter": {
-    "button": "Filter",
-    "title": "Filter timeline",
     "activecount_one": "{{count}} filter active",
     "activecount_other": "{{count}} filters active",
-    "mediatype": "Media type",
-    "media": {
-      "photos": "Photos",
-      "videos": "Videos"
-    },
-    "hide": "Hide from timeline",
-    "screenshots": "Screenshots",
-    "documents": "Documents",
-    "showonly": "Show only",
-    "favorites": "Favorites",
-    "isdefault": "This is your default view",
-    "yourdefault": "Your default: {{summary}}",
-    "reset": "Reset to default",
-    "save": "Save as default",
-    "filtered": "Filtered: {{summary}}",
-    "summary": {
-      "photos": "photos",
-      "videos": "videos",
-      "favorites": "favorites only",
-      "noscreenshots": "no screenshots",
-      "nodocuments": "no documents",
-      "everything": "everything",
-      "sortedby": "Sorted by {{what}}"
-    },
     "empty": {
-      "title": "Nothing matches this filter",
-      "description": "Change the filter to see more of your library.",
+      "title": "Nothing to show",
+      "hint": "Your timeline hides some kinds of photos. Change that in View options.",
       "action": "Show everything"
     },
-    "savefailed": "Your default view could not be saved. Please try again.",
+    "summary": {
+      "sortedby": "Sorted by {{what}}"
+    },
     "sortlabel": "Sort by",
     "sort": {
       "date": "Date",
@@ -3889,6 +3943,14 @@
       "shortest": "Shortest first"
     },
     "missingviews": "Organize & missing info"
+  },
+  "timelineshows": {
+    "title": "In my timeline",
+    "favorites": "Favorites only",
+    "last": "The timeline needs photos or videos.",
+    "rejected": "Rejected",
+    "picksonly": "Picks only",
+    "colorlabel": "Label"
   },
   "numberofphotos_one": "{{count}} photo",
   "numberofphotos_other": "{{count}} photos",
@@ -4064,12 +4126,10 @@
       "camera": "Camera",
       "exposure": "Exposure",
       "rating": "Rating",
-      "taken": "Taken",
       "location": "Location",
       "file": "File"
     },
     "people": {
-      "placeholder": "Add a person",
       "hint": "Photos with all of them together",
       "nothingfound": "No person with that name",
       "facecount_one": "{{count}} face",
@@ -4088,7 +4148,6 @@
       "placeholder": "Any lens"
     },
     "nosuggestions": "None of your photos has this",
-    "countshint": "The numbers are photos in your library, not in these results.",
     "range": {
       "iso": "ISO",
       "aperture": "Aperture",
@@ -4122,10 +4181,12 @@
       "before": "On or before",
       "thisyear": "This year",
       "lastyear": "Last year",
-      "last12months": "Last 12 months"
+      "last12months": "Last 12 months",
+      "without": "No date",
+      "from": "From {{day}}",
+      "until": "Until {{day}}"
     },
     "location": {
-      "any": "Any",
       "with": "Has location",
       "without": "No location"
     },
@@ -4140,33 +4201,11 @@
     "show_other": "Show {{count}} photos",
     "chip": {
       "remove": "Remove filter: {{label}}",
-      "person": "With {{name}}",
       "unknownperson": "With a person not in your list",
       "similar": "Like this photo",
-      "make": "Maker: {{value}}",
-      "camera": "Camera: {{value}}",
       "lens": "Lens: {{value}}",
-      "between": "{{name}} {{low}} to {{high}}",
-      "atleast": "{{name}} {{low}} or more",
-      "atmost": "{{name}} up to {{high}}",
-      "faster": "{{name}} {{high}} or faster",
-      "betweenseconds": "{{name}} {{low}}–{{high}} s",
-      "longer": "{{name}} {{low}} or longer",
-      "equals": "{{name}} {{value}}",
-      "favorites": "Favorites only",
       "rating_one": "{{count}} star or more",
-      "rating_other": "{{count}} stars or more",
-      "takenbetween": "Taken {{after}} to {{before}}",
-      "takenafter": "Taken on or after {{day}}",
-      "takenbefore": "Taken on or before {{day}}",
-      "withlocation": "Has location",
-      "withoutlocation": "No location",
-      "filetype": {
-        "image": "Main file is an image",
-        "raw": "Has a RAW file",
-        "video": "Main file is a video"
-      },
-      "extension": ".{{value}} files"
+      "rating_other": "{{count}} stars or more"
     },
     "empty": {
       "title": "No photos match these filters",
@@ -4175,11 +4214,30 @@
     },
     "nofilters": {
       "title": "Choose filters",
-      "description": "Open Filters to list your photos by people, camera, exposure, rating, date, location or file."
+      "hint": "Use the filter icon in the search field to list your photos by person, camera, date, place and more."
     },
     "rejected": {
       "title": "Search filter not applied",
       "description": "{{message}}. Remove or change the filter to see results."
+    },
+    "find": "Search in {{group}}",
+    "group": {
+      "taken": "Date",
+      "kind": "Type"
+    },
+    "more": "More",
+    "morehint": "ISO, rating, file",
+    "moretitle": "More filters",
+    "reset": "Reset",
+    "showphotos": "Show photos",
+    "scopehint": "Only photos from this page",
+    "scope": {
+      "album": "Album",
+      "event": "Event",
+      "thing": "Thing",
+      "tag": "Tag",
+      "place": "Place",
+      "folder": "Folder"
     }
   },
   "allmetadata": {
@@ -4234,6 +4292,7 @@
   "showinfolder": {
     "windows": "Show in File Explorer",
     "macos": "Show in Finder",
+    "linux": "Show in folder",
     "failedtitle": "The folder was not opened",
     "failed": "Something went wrong. Try again.",
     "drivenotconnected": "The drive with this photo is not connected. Plug it in and try again.",
@@ -4252,6 +4311,7 @@
         "start_menu": "Open the Start menu, type LibrePhotos and press Enter to open it again. This page then goes on by itself.",
         "dock": "Click LibrePhotos Server in the Dock to open it again. This page then goes on by itself.",
         "applications": "Open LibrePhotos Server in your Applications folder again. This page then goes on by itself. Tip: drag it from there into the Dock, then you find it faster next time.",
+        "app_menu": "Click LibrePhotos in your app menu to open it again. This page then goes on by itself.",
         "same_way": "Open LibrePhotos again, the same way you opened it before. This page then goes on by itself."
       },
       "tab": "Closed · LibrePhotos"
@@ -4316,6 +4376,7 @@
     "howtoupdate": "How to update",
     "howtoupdatewindows": "How to update the Windows app",
     "howtoupdatemacos": "How to update the Mac app",
+    "howtoupdatelinux": "How to update the Linux app",
     "releasenotes": "Release notes",
     "skip": "Skip this release",
     "remindlater": "Remind me in 7 days",
@@ -4509,6 +4570,10 @@
     "remove_small_thumbnails": {
       "title": "Remove the small thumbnails",
       "description": "LibrePhotos 1.6 and older kept a second, smaller thumbnail of every photo, which nothing shows any more. This deletes them to free disk space. Your photos are not changed."
+    },
+    "measure_faces": {
+      "title": "Measure older faces",
+      "description": "Each face now keeps how sharp its thumbnail is and how large it is in the photo. Faces found before this update get both now, from their thumbnails. Your photos are not changed."
     }
   },
   "movephotos": {
@@ -5488,6 +5553,7 @@
     "folder_title": "Where are your photos?",
     "folder_text": "Your photos stay where they are. LibrePhotos does not move or copy them.",
     "folder_family": "Choose a folder that is only for you. The others get their own.",
+    "folder_server": "Will others use LibrePhotos too? Then choose a folder that is only for you.",
     "folder_mac": "Your Mac may ask whether LibrePhotos may open the folder. Click Allow.",
     "folder_later": "You can also choose the folder later.",
     "folder_without": "Continue without a folder",
@@ -5503,6 +5569,7 @@
     "reopen_windows_installed": "Open the Start menu, type LibrePhotos and press Enter.",
     "reopen_windows_zip": "Double-click librephotos.exe again. It is in the folder where you unpacked LibrePhotos.",
     "reopen_macos": "Open the Applications folder and double-click LibrePhotos Server.",
+    "reopen_linux": "Click LibrePhotos in your app menu. That also works when LibrePhotos is already open.",
     "reopen_server": "Open {{address}} in your browser. Save it as a bookmark.",
     "sign_in_title": "Sign in",
     "sign_in_name": "Your name is {{name}}.",
@@ -5542,6 +5609,9 @@
     "command_windows": "Use the command librephotos.exe manage changepassword instead.",
     "unavailable_macos": "Your Mac could not check that it is you.",
     "command_macos": "Use the command LibrePhotos Server manage changepassword instead.",
+    "asking_linux": "One moment, please.",
+    "unavailable_linux": "On Linux, LibrePhotos cannot check that it is you.",
+    "command_linux": "Use the command librephotos manage changepassword instead.",
     "forgotten": "Forgot your password?",
     "forgotten_here": "Choose a new one on this computer",
     "forgotten_other_device": "The person who set up LibrePhotos can choose a new one on the computer where it runs.",
@@ -5572,12 +5642,22 @@
     "connect_running": "This computer must be on, and LibrePhotos must run on it. The address can change. You always find it here.",
     "no_address": "LibrePhotos does not know its address. Connect this computer to your home network and reload this page.",
     "qr_label": "QR code with the address of LibrePhotos",
+    "entry": "Phone and family",
+    "backup_title": "Back up your phone",
+    "backup_first": "To back up your phone, first let it reach this computer.",
+    "backup_android": "Android: automatic",
+    "backup_android_text": "Install UhuruPhotos, sign in to {{address}} and turn on Cloud backup & sync.",
+    "backup_android_get": "Get UhuruPhotos",
+    "backup_iphone": "iPhone: choose photos",
+    "backup_iphone_text": "Scan the code, sign in and tap the upload icon at the top. Automatic backup is not available for iPhone yet.",
+    "backup_off": "Uploads are turned off.",
     "family": "Create a name and a password for each person",
     "trouble_title": "If your phone cannot open it",
     "trouble_wifi": "Check that your phone uses your normal Wi-Fi, not mobile data and not a guest Wi-Fi.",
     "trouble_windows_private": "On this computer, open Settings, then Network & internet, then your Wi-Fi or Ethernet. Choose Private network.",
     "trouble_windows_firewall": "Open Windows Security, then Firewall & network protection, then Allow an app through firewall. Tick LibrePhotos.",
     "trouble_macos": "On this Mac, open System Settings, then Network, then Firewall, then Options. Allow LibrePhotos Server.",
+    "trouble_linux": "If this computer has a firewall, open port {{port}} in it.",
     "close_text": "Other devices can then no longer open LibrePhotos. Your password stays.",
     "close_before": "Click this before you take the computer to another network.",
     "close": "Only this computer again",
@@ -5623,12 +5703,19 @@
       "about": "Dates, duplicates, videos, rights, and whether your changes are also written into your files. Most people never need these.",
       "rating": "How you mark your best photos",
       "ratinghint": {
-        "favorite": "One click makes a photo a favorite. Taking the mark away also clears the stars another program gave the photo.",
+        "favorite": "One click makes a photo a favorite. Taking the mark away gives the photo back the stars it had before.",
         "stars": "Give a photo 1 to 5 stars. Photos with {{stars}} or more stars are your favorites."
+      },
+      "labels": "Picks and colour labels",
+      "labelshint": "Auto shows them once a photo has one, for example from Lightroom or digiKam.",
+      "labelsoptions": {
+        "auto": "Auto",
+        "on": "On",
+        "off": "Off"
       },
       "files": "Files, favorites and time zone",
       "favoritestars": "Stars that make a favorite",
-      "favoritestarshint": "Photos with at least this many stars are on the Favorites page. A new favorite gets this many stars.",
+      "favoritestarshint": "Photos with at least this many stars are on the Favorites page. A new favorite gets at least this many stars.",
       "timezone": "Time zone",
       "timezonehint": "Used for videos and photos that do not say in which time zone they were taken, and to know which day is today for Memories. Photos you already have keep their date until you choose Apply under Dates on the Library page.",
       "dates": "How LibrePhotos finds the date of a photo",
@@ -5692,6 +5779,48 @@
       "linkshint": "A public link works without an account. Links to a photo always follow these switches, also links you made earlier. A link to an album follows them unless you set something else for that album.",
       "gallerynever": "Never shown: file names and folders, the exact spot on the gallery's lists, people you did not name, hidden, archived and private photos, albums, tags, favorites and ratings. The switches under Sharing, Advanced decide the rest."
     }
+  },
+  "smarttag": {
+    "findmore": "Find more",
+    "title": "Find more photos for “{{name}}”",
+    "question": "Does this belong to “{{name}}”?",
+    "answerbar": "Answer for this photo",
+    "belongs": "Belongs",
+    "notthis": "Not this",
+    "sure": "{{percent}}% sure",
+    "answeredyes": "You said it belongs.",
+    "answeredno": "You said it does not belong.",
+    "roundcount": "{{yes}} belong, {{no}} not this. Every answer teaches the tag.",
+    "again": "Another round",
+    "done": "Done",
+    "searching": "Looking for photos like the ones in this tag…",
+    "learned": "Learned from {{examples}} photos in the tag and {{rejections}} you marked as not matching.",
+    "noexamples": "Add a few photos to this tag first: select them anywhere and press t.",
+    "nomore": "No more photos look like this tag.",
+    "unavailable": "Suggestions are unavailable right now: the similar-photos service did not answer.",
+    "autoapply": "Add matching photos automatically",
+    "autoapplyhelp": "Also new photos, after they are scanned. Photos you marked as not matching are never added.",
+    "needsexamples": "Needs at least {{count}} photos in the tag; it has {{examples}}.",
+    "needsanswers": "Answer one round of suggestions first: mark the look-alikes that don't belong with ✗.",
+    "automatic_one": "{{count}} photo was added automatically.",
+    "automatic_other": "{{count}} photos were added automatically.",
+    "strictness": {
+      "strict": "Strict",
+      "balanced": "Balanced",
+      "loose": "Loose"
+    }
+  },
+  "labels": {
+    "title": "Flag and label",
+    "pick": "Pick",
+    "reject": "Reject",
+    "unflag": "Unflag",
+    "none": "No label",
+    "red": "Red",
+    "yellow": "Yellow",
+    "green": "Green",
+    "blue": "Blue",
+    "purple": "Purple"
   },
   "shareTarget": {
     "ready_one": "{{count}} file is ready to upload.",

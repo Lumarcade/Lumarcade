@@ -13,7 +13,7 @@ type Props = Readonly<{
   /** The selected photos, read when an action runs. */
   selection: () => PhotoSelection;
   onDownload: () => void;
-  onShare: () => void;
+  onShare?: () => void;
   /** Called after a request was sent, to end the selection. */
   onDone: () => void;
   showShare?: boolean;

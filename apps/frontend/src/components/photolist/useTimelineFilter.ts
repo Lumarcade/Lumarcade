@@ -1,7 +1,4 @@
-import { useNavigate, useSearch } from "@tanstack/react-router";
-import { useCallback, useMemo } from "react";
-import { useCurrentUserSelfDetailsQuery, useSaveDefaultTimelineFilterMutation } from "../../api_client/user/hooks";
-import { useListFailure } from "../common/useListFailure";
+import { useCallback, useMemo, useRef } from "react";
 import {
   resolveTimelineFilter,
   savedTimelineFilter,
@@ -24,10 +21,11 @@ export function useTimelineFilter() {
   const sortSearch = useSearch({ strict: false, select: validateSortSearch, structuralSharing: true });
   const userQuery = useCurrentUserSelfDetailsQuery();
   const { data: user } = userQuery;
-  // Without the user there is no default to wait for: the timeline shows this instead of loading forever
   const failure = useListFailure(userQuery);
-  const saveDefault = useSaveDefaultTimelineFilterMutation();
+  const saveFilter = useSaveTimelineFilterMutation();
+  const refreshUser = useRefreshUserSelfDetails();
   const savedRaw = user?.default_timeline_filter;
+  const userId = user?.id;
 
   const saved = useMemo(() => savedTimelineFilter(savedRaw), [savedRaw]);
   // The router and the query cache keep both inputs' identity until they
@@ -75,12 +73,9 @@ export function useTimelineFilter() {
   }, [user, saveDefault, current, reset]);
 
   return {
-    current,
-    saved,
-    ready: !!user,
+    filter: draft.value,
+    ready: user !== undefined,
     failure,
-    // Whether the library has any photos at all, to tell an empty library
-    // from a filter that hides everything.
     libraryEmpty: user?.photo_count === 0,
     sort,
     setFilter,

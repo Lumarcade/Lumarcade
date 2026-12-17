@@ -156,6 +156,9 @@ class VaultLockedTest(VaultTestCase):
             VaultSpace.objects.get(user=self.user).passphrase_matches(PASSPHRASE)
         )
 
+    @override_settings(
+        PASSWORD_HASHERS=["django.contrib.auth.hashers.PBKDF2PasswordHasher"]
+    )
     def test_the_passphrase_is_stored_hashed(self) -> None:
         self.set_passphrase()
         space = VaultSpace.objects.get(user=self.user)

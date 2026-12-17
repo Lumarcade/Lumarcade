@@ -270,6 +270,7 @@ function PhotoListViewComponent({
   sizeBadge,
   headerActions,
   headerMenu,
+  timelineShows,
   filterBar,
   banner,
   slideshow = false,
@@ -308,6 +309,11 @@ function PhotoListViewComponent({
   const photos = useMemo(
     () => (isDateView && isDateGroupList(photoset) ? formatDateForPhotoGroups(photoset, groupNote) : photoset),
     [isDateView, photoset, groupNote]
+  );
+
+  const numDatedDays = useMemo(
+    () => (isDateView && isDateGroupList(photoset) ? photoset.filter(isDatedGroup).length : undefined),
+    [isDateView, photoset]
   );
 
   const idx2hashRef = useRef(idx2hash);
@@ -372,6 +378,7 @@ function PhotoListViewComponent({
               <DefaultHeader
                 loading={isLoading}
                 numPhotosetItems={photos.length || 0}
+                numDatedDays={numDatedDays}
                 numPhotos={getNumPhotos()}
                 title={title}
                 titleBadge={titleBadge}

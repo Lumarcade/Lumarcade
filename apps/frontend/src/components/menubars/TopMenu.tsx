@@ -50,7 +50,7 @@ export function TopMenu(): React.ReactNode {
           </Tooltip>
         )}
         <MobileBackButton />
-        <SpotlightTrigger />
+        <HeaderSearch rightActions={<SearchFilterMenu />} />
         {/* display: flex on the wrappers, so each tile is centred itself rather
             than sitting on a text baseline (the avatar sat 3px higher). */}
         <Group wrap="nowrap" gap="xs" ml="auto">
@@ -73,7 +73,7 @@ export function TopMenu(): React.ReactNode {
           <Box visibleFrom="sm" display="flex">
             <ColorModeSwitch />
           </Box>
-          <ChunkedUploadButton />
+          <BackupEntry />
           <Box visibleFrom="sm" display="flex">
             <ProfileButton />
           </Box>

@@ -141,6 +141,7 @@ class SiteSettingsRequest(serializers.Serializer[None]):
     scene_classification_enabled = JsonBooleanField(required=False)
     video_previews_enabled = JsonBooleanField(required=False)
     face_detection_in_videos_enabled = JsonBooleanField(required=False)
+    nature_pack_enabled = JsonBooleanField(required=False)
     # Single sign-on (#2725). The providers themselves live in the Django admin.
     oidc_enabled = JsonBooleanField(
         required=False,
@@ -316,6 +317,10 @@ class SiteFeatureStateSerializer(serializers.Serializer[None]):
         allow_null=True,
         help_text="Whether its model is on disk; null for a feature that needs none.",
     )
+    download_size = serializers.IntegerField(
+        allow_null=True,
+        help_text="Bytes its optional model downloads; null for the others.",
+    )
 
 
 class SiteFeaturesSerializer(serializers.Serializer[None]):
@@ -329,6 +334,7 @@ class SiteFeaturesSerializer(serializers.Serializer[None]):
     scene_classification = SiteFeatureStateSerializer()
     video_previews = SiteFeatureStateSerializer()
     face_detection_in_videos = SiteFeatureStateSerializer()
+    nature_pack = SiteFeatureStateSerializer()
 
 
 class SiteModelDownloadSerializer(serializers.Serializer[None]):
@@ -559,3 +565,9 @@ class TrashRetentionPreviewSerializer(serializers.Serializer[None]):
         help_text="Photos in any user's trash for longer than ``days`` days."
     )
     user_count = serializers.IntegerField(help_text="Users those photos belong to.")
+
+
+class RemovedNaturePackSerializer(serializers.Serializer[None]):
+    removed = serializers.IntegerField(
+        help_text="Nature embeddings deleted with the model files."
+    )

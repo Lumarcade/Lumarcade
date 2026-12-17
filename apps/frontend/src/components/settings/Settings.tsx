@@ -9,6 +9,7 @@ import { useUserSettingDefaultsQuery } from "../../api_client/settings/hooks/use
 import { useFetchUserSelfDetailsQuery } from "../../api_client/user/hooks";
 import { PageHeader } from "../PageHeader";
 import { SettingsPageFrame } from "../SettingsPageFrame";
+import { useShowsSharing } from "../sharing/useShowsSharing";
 import { AccountCard } from "./AccountCard";
 import { AdvancedSettingsGroup } from "./AdvancedSettingsGroup";
 import { changedSettings } from "./changedSettings";
@@ -30,6 +31,7 @@ export function Settings({ embedded = false }: Readonly<{ embedded?: boolean }> 
   const { data: auth } = useAccessToken();
   const { data: userSelfDetails } = useFetchUserSelfDetailsQuery(auth?.access?.user_id.toString() ?? "");
   const draft = useUserSettingsDraft(userSelfDetails);
+  const showsSharing = useShowsSharing();
   const editedUserDetails = draft.user;
   const { t } = useTranslation();
   const queryClient = useQueryClient();

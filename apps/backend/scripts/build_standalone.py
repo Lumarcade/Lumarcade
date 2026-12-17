@@ -40,6 +40,7 @@ SIDECAR_DIRS = [
         "exif",
         "face_recognition",
         "image_captioning",
+        "nature",
         "ocr",
         "tags",
         "thumbnail",
@@ -73,6 +74,7 @@ INCLUDE_PACKAGES = [
     "geographiclib",
     # Picks its backend (pystray._win32) by name at import.
     "pystray",
+    "tzdata",
 ]
 
 DISTRIBUTION_METADATA = [
@@ -119,6 +121,14 @@ NOFOLLOW = [
     "ipdb",
 ]
 
+LINUX_NOFOLLOW = [
+    "Xlib",
+    "pystray._appindicator",
+    "pystray._gtk",
+    "pystray._util",
+    "pystray._xorg",
+]
+
 # Packages shipped as bytecode instead of compiled C. The C compile is most of
 # the build (5,713 files took 1 h 51 min on a 4-core GitHub runner) and its
 # cache does not carry over between CI runs, so every module of C costs every
@@ -132,7 +142,44 @@ BYTECODE_MODULES = [
     "psycopg",  # 83, the PostgreSQL driver (the standalone build runs SQLite)
     "rest_framework",  # 73
     "drf_spectacular",  # 36
+    "numpy",
+    "sentry_sdk",
+    "PIL",
+    "cryptography",
+    "uvicorn",
+    "oauthlib",
+    "urllib3",
+    "click",
+    "geopy",
+    "watchdog",
+    "yaml",
+    "requests",
+    "sqlparse",
+    "cffi",
+    "pyvips",
+    "constance",
+    "rest_framework_simplejwt",
+    "jsonschema",
+    "attr",
+    "portalocker",
+    "jwt",
+    "geographiclib",
+    "h11",
+    "whitenoise",
+    "charset_normalizer",
+    "referencing",
+    "a2wsgi",
+    "idna",
+    "asgiref",
+    "uritemplate",
+    "corsheaders",
+    "argon2",
+    "concurrent_log_handler",
+    "pillow_heif",
+    "tokenizers",
+    "six",
 ]
+MIGRATION_BYTECODE_MODULES = ["api.migrations", "chunked_upload.migrations"]
 MACOS_BYTECODE_MODULES = [
     "AppKit",
     "Foundation",
@@ -229,7 +276,7 @@ def lazy_module_targets():
     return sorted(targets)
 
 
-def nuitka_command(output_dir, jobs, version, cache=True):
+def nuitka_command(output_dir, jobs, version, cache=True, report=None):
     command = [
         sys.executable,
         "-m",
@@ -242,12 +289,15 @@ def nuitka_command(output_dir, jobs, version, cache=True):
         # `manage shell -c` passes -c through argv, which Nuitka's guard against
         # a program re-running itself otherwise refuses.
         "--no-deployment-flag=self-execution",
+        "--lto=no",
     ]
     command += platform_options(version)
     if jobs:
         command.append(f"--jobs={jobs}")
     if not cache:
         command.append("--disable-cache=all")
+    if report:
+        command.append(f"--report={report}")
     icon = BACKEND / "installer" / "librephotos.ico"
     if sys.platform == "win32" and icon.exists():
         command.append(f"--windows-icon-from-ico={icon}")
@@ -257,8 +307,12 @@ def nuitka_command(output_dir, jobs, version, cache=True):
         f"--include-distribution-metadata={name}" for name in DISTRIBUTION_METADATA
     ]
     command += [f"--nofollow-import-to={name}" for name in NOFOLLOW]
-    bytecode = BYTECODE_MODULES + (
-        MACOS_BYTECODE_MODULES if sys.platform == "darwin" else []
+    if sys.platform == "linux":
+        command += [f"--nofollow-import-to={name}" for name in LINUX_NOFOLLOW]
+    bytecode = (
+        BYTECODE_MODULES
+        + MIGRATION_BYTECODE_MODULES
+        + (MACOS_BYTECODE_MODULES if sys.platform == "darwin" else [])
     )
     command += [f"--noinclude-custom-mode={name}:bytecode" for name in bytecode]
     for directory in SIDECAR_DIRS:
@@ -279,7 +333,7 @@ def nuitka_command(output_dir, jobs, version, cache=True):
 
 
 def platform_options(version):
-    if sys.platform == "darwin":
+    if sys.platform != "win32":
         return []
     return [
         "--company-name=LibrePhotos",
@@ -305,7 +359,7 @@ def built_folder(output_dir):
     return bundles[0] / "Contents" / "MacOS"
 
 
-def compile_binary(output_dir, jobs, version, cache=True):
+def compile_binary(output_dir, jobs, version, cache=True, report=None):
     env = {
         **os.environ,
         "PYTHONPATH": os.pathsep.join(
@@ -313,7 +367,7 @@ def compile_binary(output_dir, jobs, version, cache=True):
             + [p for p in os.environ.get("PYTHONPATH", "").split(os.pathsep) if p]
         ),
     }
-    run(nuitka_command(output_dir, jobs, version, cache), cwd=BACKEND, env=env)
+    run(nuitka_command(output_dir, jobs, version, cache, report), cwd=BACKEND, env=env)
     built = built_folder(output_dir)
     dist = output_dir / DIST_NAME
     shutil.rmtree(dist, ignore_errors=True)
@@ -365,9 +419,10 @@ def build_info(version):
     }
 
 
-# The Windows page of the docs. START_HERE.txt links its sections, and
-# api/tests/infra/test_standalone.py checks that each anchor exists there.
 WINDOWS_DOCS_URL = "https://docs.librephotos.com/docs/installation/windows-standalone"
+WINDOWS_ADMIN_DOCS_URL = (
+    "https://docs.librephotos.com/docs/installation/windows-administrators"
+)
 
 # For people who open the zip and look for what to do (#2320). It follows
 # apps/docs/docs/installation/windows-standalone.md.
@@ -382,7 +437,7 @@ Starting
   On the first start, create the admin account on the setup screen, then
   set the scan directory of your user to the folder with your photos and
   start a scan. The machine learning models are downloaded on the first
-  scan. Step by step: {WINDOWS_DOCS_URL}#running-it
+  scan. Step by step: {WINDOWS_ADMIN_DOCS_URL}#running-it
 
 Where your library is
   Your photos stay where they are. The database, thumbnails, models and
@@ -401,8 +456,46 @@ Updating, backing up, uninstalling
 Commands
   librephotos.exe --help lists the options. librephotos.exe manage <cmd>
   runs any manage.py command, e.g. manage createadmin; options such as
-  --data-dir come before manage. See {WINDOWS_DOCS_URL}#running-a-command
+  --data-dir come before manage. See
+  {WINDOWS_ADMIN_DOCS_URL}#running-a-command
 """
+
+
+LINUX_DOCS_URL = "https://docs.librephotos.com/docs/installation/linux"
+LINUX_START_HERE_TEXT = f"""\
+LibrePhotos for Linux
+
+Starting
+  ./librephotos starts it and opens it in your browser.
+  ./librephotos app-menu on puts it in your app menu and makes the command
+  librephotos. The install script does that by itself.
+
+Where your library is
+  Your photos stay where they are. The database, thumbnails, models and logs
+  are in ~/.local/share/LibrePhotos (--data-dir chooses another place), not
+  in this folder.
+
+Updating, backing up, uninstalling
+  LibrePhotos tells you when a new release is out, and updates itself.
+  Updating:     {LINUX_DOCS_URL}#updating
+  Backing up:   {LINUX_DOCS_URL}#backing-up
+  Uninstalling: ./uninstall.sh, see {LINUX_DOCS_URL}#uninstalling
+
+Commands
+  ./librephotos --help lists the options. ./librephotos manage <cmd> runs any
+  manage.py command, e.g. manage changepassword.
+"""
+
+
+def stage_start_here(dist):
+    if sys.platform == "darwin":
+        return
+    text = START_HERE_TEXT
+    if sys.platform == "linux":
+        text = LINUX_START_HERE_TEXT
+        shutil.copy(BACKEND / "linux" / "uninstall.sh", dist / "uninstall.sh")
+        (dist / "uninstall.sh").chmod(0o755)
+    (dist / "START_HERE.txt").write_text(text, encoding="utf-8")
 
 
 def release_files(dist):
@@ -433,8 +526,7 @@ def stage_runtime_files(dist, frontend_build, static, version):
     copy_source_files(site_packages, dist)
     for name in ("LICENSE", "README.md"):
         shutil.copy(BACKEND / name, dist / name)
-    if sys.platform != "darwin":
-        (dist / "START_HERE.txt").write_text(START_HERE_TEXT, encoding="utf-8")
+    stage_start_here(dist)
     # Read back by librephotos/standalone.py (BUILD_INFO_NAME). Last, so its
     # list of the release's top-level entries is complete: the updater deletes
     # an old program folder only when it holds exactly those (#2788).
@@ -447,9 +539,9 @@ CHECKSUMS_NAME = "SHA256SUMS"
 
 
 def checksums_name():
-    if sys.platform == "darwin":
-        return f"{CHECKSUMS_NAME}-{platform_suffix()}"
-    return CHECKSUMS_NAME
+    if sys.platform == "win32":
+        return CHECKSUMS_NAME
+    return f"{CHECKSUMS_NAME}-{platform_suffix()}"
 
 
 def platform_suffix():
@@ -509,7 +601,7 @@ def archive(dist, output_dir, version, *, compact=False):
     paths = [path]
     for alias in aliases:
         paths.append(Path(shutil.copyfile(path, output_dir / f"{alias}.zip")))
-    checksums = write_checksums(paths, output_dir / CHECKSUMS_NAME)
+    checksums = write_checksums(paths, output_dir / checksums_name())
     for written in (*paths, checksums):
         print(f"archive: {written} ({os.path.getsize(written) / 2**20:.0f} MB)")
     return paths
@@ -540,6 +632,9 @@ def main():
     parser.add_argument("--slim", action="store_true", help="Windows: compact verified runtime assets")
     parser.add_argument("--no-native-cache", action="store_true", help="always invoke Nuitka")
     parser.add_argument("--prune-cache-days", type=int, help="remove inactive cache profiles older than N days")
+    parser.add_argument(
+        "--report", type=Path, help="write Nuitka's compilation report (XML) here"
+    )
     args = parser.parse_args()
     if args.jobs is not None and args.jobs < 1:
         parser.error("jobs must be positive")
@@ -564,7 +659,13 @@ def main():
             if sys.platform == "win32":
                 dist = win.compile_cached(BACKEND, output_dir, args, stats, compile_binary)
             else:
-                dist = compile_binary(output_dir, args.jobs, args.version, cache=not args.no_cache)
+                dist = compile_binary(
+                    output_dir,
+                    args.jobs,
+                    args.version,
+                    cache=not args.no_cache,
+                    report=args.report.resolve() if args.report else None,
+                )
         with win.stage(stats,"runtime"):
             stage_runtime_files(dist, frontend_build, static, args.version)
         if args.slim:

@@ -66,6 +66,7 @@ from api.tests.utils import (
     create_test_face,
     create_test_person,
     create_test_person_group,
+    create_test_person_share,
     create_test_photo,
     create_test_stack,
     create_test_tag,
@@ -142,6 +143,7 @@ NOT_PHOTO_SCOPED = {
     "api/services/(?P<pk>[^/.]+)/start/": "admin-only service control",
     "api/services/(?P<pk>[^/.]+)/stop/": "admin-only service control",
     "api/sitesettings/": "admin-only site config",
+    "api/sitesettings/nature-pack/remove/": "admin-only, removes a model for the whole site",
     "api/photo-drive/": "admin-only, moves whole library folders to their drive",
     "api/email-config/": "admin-only mail config",
     "api/email-config/test/": "admin-only mail config",
@@ -231,6 +233,7 @@ NOT_PHOTO_SCOPED = {
     "api/auth/password/reset/": "authentication: same answer for every address",
     "api/auth/password/reset/confirm/": "authentication: needs the emailed token",
     "api/auth/sso/finish/": "authentication: mints a JWT for the session's user",
+    "api/auth/sso/mobile/token/": "authentication: redeems a one-time code bound to its PKCE verifier",
     "api/accounts/oidc/(?P<provider_id>[^/]+)/login/": "authentication: OIDC start",
     "api/accounts/oidc/(?P<provider_id>[^/]+)/login/callback/": "authentication: OIDC",
     "api/nextcloud/scanphotos/": "the requester's own Nextcloud credentials",
@@ -534,6 +537,12 @@ class CrossTenantWriteTest(TestCase):
         )
         self.a_group = create_test_person_group(name="Loot Group", owner=self.attacker)
 
+    def _hide_cases(self):
+        return [
+            ("post", "/api/persons/hidden/", {"person_ids": ids, "hidden": True})
+            for ids in ([self.v_person.pk], [self.a_person.pk, self.v_person.pk])
+        ] + [("patch", f"/api/persons/{self.v_person.pk}/", {"hidden": True})]
+
     def cases(self):
         public_query = {"public": True, "username": self.victim.username}
         edit = "/api/albums/user/edit/"
@@ -542,6 +551,8 @@ class CrossTenantWriteTest(TestCase):
         cases += self._bulk("/api/photosedit/setdeleted", deleted=False)
         cases += self._bulk("/api/photosedit/favorite", favorite=True)
         cases += self._bulk("/api/photosedit/rating", rating=5)
+        cases += self._bulk("/api/photosedit/color-label/", color_label="red")
+        cases += self._bulk("/api/photosedit/pick/", pick="rejected")
         cases.append(
             (
                 "post",
@@ -708,6 +719,14 @@ class CrossTenantWriteTest(TestCase):
             ),
             ("post", f"/api/tags/{self.a_tag.pk}/merge/", {"tag": self.v_tag.pk}),
             ("post", f"/api/tags/{self.v_tag.pk}/merge/", {"tag": self.a_tag.pk}),
+            ("patch", f"/api/tags/{self.v_tag.pk}/smart/", {"auto_apply": True}),
+            ("post", f"/api/tags/{self.v_tag.pk}/review/", {"rejected": []}),
+            ("post", f"/api/tags/{self.a_tag.pk}/review/", {"confirmed": self._ids()}),
+            (
+                "post",
+                f"/api/tags/{self.a_tag.pk}/review/",
+                {"rejected": self._hashes()},
+            ),
             ("patch", f"/api/tags/{self.v_tag.pk}/", {"name": "pwned"}),
             ("put", f"/api/tags/{self.v_tag.pk}/", {"name": "pwned"}),
             ("delete", f"/api/tags/{self.v_tag.pk}/", None),
@@ -930,6 +949,12 @@ class CrossTenantWriteTest(TestCase):
                 f"/api/persons/{self.v_person.pk}/merge/",
                 {"person": self.a_person.pk},
             ),
+            (
+                "post",
+                "/api/persons/merge-suggestions/dismiss/",
+                {"person": self.a_person.pk, "other": self.v_person.pk},
+            ),
+            *self._hide_cases(),
             # your places (#1365): another user's place is not there, and the
             # attacker's own place never takes the victim's photos inside it
             (
@@ -1111,6 +1136,17 @@ class CrossTenantWriteTest(TestCase):
                     self.assertEqual(
                         [p for p in queued if p.owner_id == self.victim.id], []
                     )
+
+    def test_a_share_recipient_cannot_hide_the_shared_person(self):
+        create_test_person_share(self.v_person, self.attacker)
+        before = self._snapshot()
+
+        for method, url, data in self._hide_cases():
+            with self.subTest(f"{method.upper()} {url} {data}"):
+                response = self._request(method, url, data)
+
+                self.assertIn(response.status_code, (200, 404), response.content)
+                self.assertEqual(self._snapshot(), before)
 
     def test_every_mutating_api_route_is_covered_or_exempted(self):
         covered = set()

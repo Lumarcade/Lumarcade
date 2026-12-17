@@ -76,7 +76,8 @@ vi.mock("../../api_client/user/hooks/useCurrentUserSelfDetailsQuery", () => ({
 // The timeline's filter waits for the user's saved default (none here).
 vi.mock("../../api_client/user/hooks", () => ({
   useCurrentUserSelfDetailsQuery: () => ({ data: stubs.user }),
-  useSaveDefaultTimelineFilterMutation: () => ({ mutate: () => {}, isPending: false }),
+  useSaveTimelineFilterMutation: () => ({ mutateAsync: () => Promise.resolve() }),
+  useRefreshUserSelfDetails: () => () => {},
 }));
 // The day order lives in the timeline's filter (1.6.0.34): the popover reads it
 // and saves it. These tests are about the filter and the empty states.

@@ -48,6 +48,7 @@ class UserTest(TestCase):
         "avatar",
         "is_superuser",
         "has_password",
+        "shows_sharing",
         "photo_count",
         "nextcloud_server_address",
         "nextcloud_username",
@@ -88,6 +89,8 @@ class UserTest(TestCase):
         "last_seen_release",
         "show_whats_new",
         "show_memories_in_timeline",
+        "photo_labels",
+        "shows_photo_labels",
         "support_prompt_seen",
         "rewind_seen_year",
     ]
