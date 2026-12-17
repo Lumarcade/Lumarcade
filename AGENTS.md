@@ -15,3 +15,5 @@ Mantine), `apps/mobile` (Expo), `packages/api-client` (the zod schemas and endpo
   only for what no check can catch.
 - Windows customization & targeted testing policy: follow `docs/WINDOWS_MAINTENANCE.md` (do NOT run the full 13,093-test backend suite for routine changes; run only targeted tests + `api.tests.vault.test_private_door` + `api.tests.infra.test_windows_contracts`).
 - Frontend i18n gate: any frontend change MUST pass `pnpm --dir apps/frontend test -- src/locales/i18n.gate.test.ts` (zero missing `zh_Hans` keys, zero untranslated English values, zero hardcoded English JSX in customized UI modules).
+- 日常开发禁止启动 Browser QA 视觉浏览器子代理：日常开发、修 Bug、UI 调整与小版本迭代一律不得启动任何 Browser QA / 视觉浏览器子代理；只允许跑定向单测、i18n 门禁、typecheck、eslint 与 vite build，界面效果一律由人工实机复核，不得用自动化截图或视觉代理代替。
+- 后端定向单测固定解释器与命令：一律使用固定虚拟环境 `D:\librephotos\_source\.venv-win\Scripts\python.exe`（Python 3.14），并显式带 `--settings=librephotos.settings.test_sqlite` 运行，例如 `& "D:\librephotos\_source\.venv-win\Scripts\python.exe" manage.py test api.tests.vault.test_private_door --settings=librephotos.settings.test_sqlite`（工作目录 `apps/backend`）；不得再临时寻找或切换其它解释器/settings。
