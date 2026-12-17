@@ -1,5 +1,6 @@
 import { Divider, Flex, Menu, UnstyledButton } from "@mantine/core";
 import { useDisclosure } from "@mantine/hooks";
+import { IconPhoto } from "@tabler/icons-react";
 import { Link, useLocation, useNavigate } from "@tanstack/react-router";
 import React, { useCallback, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
@@ -46,12 +47,14 @@ export function FooterMenu(): React.JSX.Element {
     }
   }, [pathname]);
 
+  const isPhotosMode = pathname === "/photos" || pathname.startsWith("/photos/");
+
   const handleVideosTap = (event: React.MouseEvent) => {
     event.preventDefault();
     const now = Date.now();
     if (now - lastVideoTapRef.current <= 400) {
       cancelPendingVideoTap();
-      void navigate({ to: "/photos" });
+      void navigate({ to: isPhotosMode ? "/videos" : "/photos" });
       return;
     }
     lastVideoTapRef.current = now;
@@ -61,14 +64,14 @@ export function FooterMenu(): React.JSX.Element {
     videoTapTimerRef.current = setTimeout(() => {
       videoTapTimerRef.current = null;
       lastVideoTapRef.current = 0;
-      void navigate({ to: "/videos" });
+      void navigate({ to: isPhotosMode ? "/photos" : "/videos" });
     }, 400);
   };
 
   const handleVideosDoubleClick = (event: React.MouseEvent) => {
     event.preventDefault();
     cancelPendingVideoTap();
-    void navigate({ to: "/photos" });
+    void navigate({ to: isPhotosMode ? "/videos" : "/photos" });
   };
 
   // Three sections and the account button (1.6.0.26): Trash and the private
@@ -85,13 +88,24 @@ export function FooterMenu(): React.JSX.Element {
 
     // A Material-style bottom bar: icon over a short label, the current
     // section marked by a tinted pill behind its icon (one accent for every tab).
+    const isVideosTab = item.link === "/videos";
+    const tabSwapMode = isVideosTab ? (isPhotosMode ? "photos" : "videos") : undefined;
+    const displayIcon =
+      isVideosTab && isPhotosMode ? (
+        <IconPhoto size={22} stroke={1.75} />
+      ) : (
+        <item.icon size={22} stroke={1.75} />
+      );
+    const displayLabel = isVideosTab && isPhotosMode ? t("sidemenu.photosOnlyShort") : item.label;
     const active = isNavItemActive(item, pathname);
     const content = (
       <>
-        <span className={classes.pill} aria-hidden>
-          <item.icon size={22} stroke={1.75} />
+        <span className={classes.pill} data-swap-mode={tabSwapMode} key={tabSwapMode ? `pill-${tabSwapMode}` : undefined} aria-hidden>
+          {displayIcon}
         </span>
-        <span className={classes.label}>{item.label}</span>
+        <span className={classes.label} data-swap-mode={tabSwapMode} key={tabSwapMode ? `lbl-${tabSwapMode}` : undefined}>
+          {displayLabel}
+        </span>
       </>
     );
     const link = item.submenu ? (

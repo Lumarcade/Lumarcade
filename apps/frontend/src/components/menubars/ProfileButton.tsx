@@ -2,11 +2,8 @@ import type { JobDetail } from "@librephotos/api-client";
 import { ActionIcon, Badge, Box, Group, Indicator, Menu, Stack, Text, VisuallyHidden } from "@mantine/core";
 import { useDisclosure } from "@mantine/hooks";
 import {
-  IconAdjustments as Adjustments,
   IconArrowLeft as ArrowLeft,
-  IconBook as Book,
   IconConfetti as Confetti,
-  IconListDetails as ListDetails,
   IconLock as Lock,
   IconLogout as Logout,
   IconPower as Power,
@@ -166,32 +163,25 @@ export function ProfileButton(): React.ReactNode {
 
           {!door && (
             <>
-              <Menu.Item
-                leftSection={<Book size={18} stroke={1.75} />}
-                rightSection={<ShortcutHint to="/library" />}
-                onClick={() => navigate({ to: "/library" })}
-              >
-                {t("topmenu.library")}
-              </Menu.Item>
-
               <Menu.Item leftSection={<User size={18} stroke={1.75} />} onClick={() => navigate({ to: "/profile" })}>
                 {t("topmenu.profile")}
               </Menu.Item>
 
               <Menu.Item
                 leftSection={<Settings size={18} stroke={1.75} />}
-                rightSection={<ShortcutHint to="/settings" />}
+                rightSection={
+                  user?.is_superuser && upgradeTasksLabel ? (
+                    <Badge size="sm" color="orange" circle>
+                      <span aria-hidden>{upgradeTasksLeft}</span>
+                      <VisuallyHidden>{upgradeTasksLabel}</VisuallyHidden>
+                    </Badge>
+                  ) : (
+                    <ShortcutHint to="/settings" />
+                  )
+                }
                 onClick={() => navigate({ to: "/settings" })}
               >
                 {t("topmenu.settings")}
-              </Menu.Item>
-
-              <Menu.Item
-                leftSection={<ListDetails size={18} stroke={1.75} />}
-                rightSection={<ShortcutHint to="/jobs" />}
-                onClick={() => navigate({ to: "/jobs" })}
-              >
-                {t("topmenu.jobs")}
               </Menu.Item>
             </>
           )}
@@ -228,27 +218,6 @@ export function ProfileButton(): React.ReactNode {
           <Menu.Item leftSection={<Sparkles size={18} stroke={1.75} />} onClick={() => whatsNew.open()}>
             {t("whatsnew.menu")}
           </Menu.Item>
-
-          {!door && user && user.is_superuser && <Menu.Divider />}
-
-          {!door && user && user.is_superuser && (
-            <Menu.Item
-              leftSection={<Adjustments size={18} stroke={1.75} />}
-              rightSection={
-                upgradeTasksLabel ? (
-                  <Badge size="sm" color="orange" circle>
-                    <span aria-hidden>{upgradeTasksLeft}</span>
-                    <VisuallyHidden>{upgradeTasksLabel}</VisuallyHidden>
-                  </Badge>
-                ) : (
-                  <ShortcutHint to="/admin" />
-                )
-              }
-              onClick={() => navigate({ to: "/admin" })}
-            >
-              {t("topmenu.adminarea")}
-            </Menu.Item>
-          )}
 
           <ShortcutsMenuItem />
 

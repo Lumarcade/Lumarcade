@@ -8,6 +8,7 @@ from api.views import (
     diagnostics,
     duplicates,
     library_health,
+    optional_components,
     photo_cover,
     playback,
     roam,
@@ -26,6 +27,19 @@ LOCAL_TOOLS = [
     path("api/access/", access.AccessView.as_view(), name="access"),
     path("api/diagnostics/", diagnostics.Diagnostics.as_view()),
     path("api/db-backup/", db_backup.DatabaseBackupView.as_view(), name="db_backup"),
+    path("api/optional-components/", optional_components.OptionalComponentListView.as_view()),
+    path(
+        "api/optional-components/<str:component_id>/install/",
+        optional_components.OptionalComponentInstallView.as_view(),
+    ),
+    path(
+        "api/optional-components/<str:component_id>/cancel/",
+        optional_components.OptionalComponentCancelView.as_view(),
+    ),
+    path(
+        "api/optional-components/<str:component_id>/",
+        optional_components.OptionalComponentDeleteView.as_view(),
+    ),
 ]
 
 AI_RESTORE = [

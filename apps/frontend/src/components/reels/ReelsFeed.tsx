@@ -1,19 +1,23 @@
-import { Button, Loader, Text } from "@mantine/core";
+import { Media } from "@librephotos/api-client";
+import { Button, Drawer, Loader, Text } from "@mantine/core";
 import { IconVideo } from "@tabler/icons-react";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { z } from "zod";
-import { useSetFavoritePhotosMutation } from "../../api_client/photos/hooks";
+import { useMarkPhotosDeletedMutation, useSetFavoritePhotosMutation } from "../../api_client/photos/hooks";
 import { currentUser as currentSessionUserId } from "../../api_client/session";
 import { useCurrentUserSelfDetailsQuery } from "../../api_client/user/hooks/useCurrentUserSelfDetailsQuery";
 import { STORAGE_KEYS, useStoredState } from "../../util/storage";
 import { ErrorState } from "../common/ErrorState";
+import { Sidebar } from "../lightbox/Sidebar";
+import { AlbumEditModal } from "../modals/AlbumEdit/AlbumEditModal";
+import { MovePhotosModal } from "../movephotos/MovePhotosModal";
 import classes from "./ReelsFeed.module.css";
 import { ReelSlide, type ReelSlot } from "./ReelSlide";
 import { clearReelsSession, loadReelsSession, saveReelsSession } from "./reelsSession";
 import { ReelsTopBar } from "./ReelsTopBar";
 import { useAutoAdvanceCountdown } from "./useAutoAdvanceCountdown";
-import { useReelsQueue, type ReelsBatchFetcher, type ReelsOrientation } from "./useReelsQueue";
+import { useReelsQueue, type ReelsBatchFetcher, type ReelsOrientation, type ReelsPhoto } from "./useReelsQueue";
 
 const WHEEL_THRESHOLD_PX = 24;
 const WHEEL_COOLDOWN_MS = 380;
@@ -113,6 +117,10 @@ export function ReelsFeed({ onBack, fetcher }: ReelsFeedProps) {
   const { data: currentUser } = useCurrentUserSelfDetailsQuery();
   const favoriteMinRating = currentUser?.favorite_min_rating ?? 4;
   const setFavoriteMutation = useSetFavoritePhotosMutation();
+  const markDeletedMutation = useMarkPhotosDeletedMutation();
+  const [infoPhotoHash, setInfoPhotoHash] = useState<string | null>(null);
+  const [albumTarget, setAlbumTarget] = useState<ReelsPhoto | null>(null);
+  const [moveTarget, setMoveTarget] = useState<ReelsPhoto | null>(null);
   const [restoredSession] = useState(() => loadReelsSession(Date.now(), currentSessionUserId()));
   const activeUserId = currentUser?.id ?? currentSessionUserId();
   const [orientation, setOrientation] = useState<ReelsOrientation>(() => restoredSession?.orientation ?? "all");
@@ -222,6 +230,29 @@ export function ReelsFeed({ onBack, fetcher }: ReelsFeedProps) {
     [favoriteMinRating, queue, setFavoriteMutation]
   );
 
+  const cancelCountdown = useCallback(() => {
+    pendingAdvanceRef.current = false;
+    countdown.cancel();
+  }, [countdown]);
+
+  const handleMoveToTrash = useCallback(
+    (entryKey: string, hash: string, index: number) => {
+      cancelCountdown();
+      progressByKeyRef.current.delete(entryKey);
+      markDeletedMutation.mutate({ image_hashes: [hash], deleted: true });
+      const remaining = itemsLengthRef.current - 1;
+      queue.removeItem(entryKey);
+      if (remaining > 0) {
+        const nextIdx = Math.min(index, remaining - 1);
+        setActiveIndex(nextIdx);
+        requestAnimationFrame(() => {
+          slideRefs.current[nextIdx]?.scrollIntoView({ behavior: "smooth", block: "start" });
+        });
+      }
+    },
+    [cancelCountdown, markDeletedMutation, queue]
+  );
+
   useEffect(() => {
     if (!pendingAdvanceRef.current) return;
     const nextIndex = activeIndexRef.current + 1;
@@ -230,11 +261,6 @@ export function ReelsFeed({ onBack, fetcher }: ReelsFeedProps) {
       scrollToIndex(nextIndex);
     }
   }, [queue.items.length, scrollToIndex]);
-
-  const cancelCountdown = useCallback(() => {
-    pendingAdvanceRef.current = false;
-    countdown.cancel();
-  }, [countdown]);
 
   const handleOrientationChange = useCallback(
     (next: ReelsOrientation) => {
@@ -376,6 +402,10 @@ export function ReelsFeed({ onBack, fetcher }: ReelsFeedProps) {
                   onPlaybackRateChange={nextRate => setPlaybackRate(() => nextRate)}
                   onTimeChange={(time, duration, ended) => handleTimeChange(entry.key, time, duration, ended)}
                   onToggleFavorite={() => handleToggleFavorite(hash, rating)}
+                  onOpenInfo={() => setInfoPhotoHash(hash)}
+                  onAddToAlbum={() => setAlbumTarget(entry.photo)}
+                  onMoveFolder={() => setMoveTarget(entry.photo)}
+                  onMoveToTrash={() => handleMoveToTrash(entry.key, hash, index)}
                   onEnded={() => {
                     progressByKeyRef.current.delete(entry.key);
                     countdown.start();
@@ -398,6 +428,53 @@ export function ReelsFeed({ onBack, fetcher }: ReelsFeedProps) {
             {t("reels.cancel")}
           </Button>
         </div>
+      )}
+
+      <Drawer
+        opened={infoPhotoHash !== null}
+        onClose={() => setInfoPhotoHash(null)}
+        position="right"
+        size="md"
+        withCloseButton={false}
+        padding={0}
+        withinPortal
+      >
+        {infoPhotoHash && (
+          <Sidebar
+            id={infoPhotoHash}
+            isPublic={false}
+            closeSidepanel={() => setInfoPhotoHash(null)}
+            setFaceLocation={() => {}}
+          />
+        )}
+      </Drawer>
+
+      {albumTarget && (
+        <AlbumEditModal
+          isOpen
+          onRequestClose={() => setAlbumTarget(null)}
+          selection={{
+            kind: "some",
+            items: [
+              {
+                id: albumTarget.id,
+                image_hash: albumTarget.image_hash || albumTarget.id,
+                type: Media.VIDEO,
+              },
+            ],
+          }}
+        />
+      )}
+
+      {moveTarget && (
+        <MovePhotosModal
+          opened
+          onClose={() => setMoveTarget(null)}
+          selection={{
+            image_hashes: [moveTarget.image_hash || moveTarget.id],
+          }}
+          onDone={() => setMoveTarget(null)}
+        />
       )}
     </div>
   );

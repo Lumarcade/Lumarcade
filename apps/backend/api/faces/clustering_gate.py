@@ -28,7 +28,7 @@ from django.db.models import F, Max, Value
 from django.db.models.functions import Greatest
 from django.utils import timezone
 
-from api.models import Face, LongRunningJob, UploadFollowupState, User
+from api.models import Face, LongRunningJob, Person, UploadFollowupState, User
 
 # New faces since the last clustering that make a rebuild worth it: this many,
 # and this share of all the user's faces, so a large library is not rebuilt
@@ -138,6 +138,12 @@ def _watermark(user: User, state: UploadFollowupState) -> int:
 def enough_new_faces(user: User, state: UploadFollowupState) -> bool:
     """Whether enough faces arrived since the last clustering to cluster again."""
     faces = Face.objects.owned_by(user).for_recognition()
+    # Initial bootstrap: cluster right away when the user has faces but no clusters yet.
+    if (
+        faces.exists()
+        and not Person.objects.owned_by(user).filter(kind=Person.KIND_CLUSTER).exists()
+    ):
+        return True
     new = faces.filter(pk__gt=_watermark(user, state)).count()
     if new < MIN_NEW_FACES:
         return False

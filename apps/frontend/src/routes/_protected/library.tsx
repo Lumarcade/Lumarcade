@@ -1,10 +1,9 @@
-import { createFileRoute } from "@tanstack/react-router";
-import { Library } from "../../components/settings/Library";
+import { createFileRoute, Navigate } from "@tanstack/react-router";
 
 export const Route = createFileRoute("/_protected/library")({
   component: RouteComponent,
 });
 
 function RouteComponent() {
-  return <Library />;
+  return <Navigate to="/settings" search={{ section: "library" }} replace />;
 }

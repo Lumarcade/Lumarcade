@@ -41,6 +41,7 @@ export type ReelsQueueState = {
   trimStart: (count: number) => void;
   retry: () => void;
   updatePhotoRating: (hash: string, rating: number) => void;
+  removeItem: (key: string) => void;
 };
 
 /**
@@ -194,6 +195,14 @@ export function useReelsQueue(
     );
   }, []);
 
+  const removeItem = useCallback((key: string) => {
+    setItems(previous => {
+      const next = previous.filter(entry => entry.key !== key);
+      itemsLengthRef.current = next.length;
+      return next;
+    });
+  }, []);
+
   return {
     items,
     trimStart(count) {
@@ -206,5 +215,6 @@ export function useReelsQueue(
     error,
     retry,
     updatePhotoRating,
+    removeItem,
   };
 }

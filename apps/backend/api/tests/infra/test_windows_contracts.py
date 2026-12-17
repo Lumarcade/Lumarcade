@@ -30,7 +30,7 @@ class WindowsContracts(SimpleTestCase):
             self.assertTrue(group)
             for route in group:
                 url = str(route.pattern).replace("<uuid:photo_id>", "00000000-0000-0000-0000-000000000001")
-                url = url.replace("<str:job_id>", "sample")
+                url = url.replace("<str:job_id>", "sample").replace("<str:component_id>", "cloudflared")
                 url = url.replace("<int:item_id>", "1").replace("<int:album_id>", "1")
                 self.assertIs(resolve("/" + url).func, route.callback)
 

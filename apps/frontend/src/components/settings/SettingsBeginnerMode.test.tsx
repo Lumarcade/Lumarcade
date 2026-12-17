@@ -6,6 +6,12 @@ import i18n from "../../i18n";
 import { STORAGE_KEYS } from "../../util/storage";
 import { setUpMantineDom } from "../modals/confirmModal.test-utils";
 import { AccessCard } from "./AccessCard";
+
+vi.mock("../../api_client/admin/hooks/useOptionalComponents", () => ({
+  useOptionalComponentsQuery: () => ({ data: undefined }),
+  useInstallOptionalComponentMutation: () => ({ mutate: vi.fn(), isPending: false }),
+  useCancelOptionalComponentMutation: () => ({ mutate: vi.fn(), isPending: false }),
+}));
 import { AccessLimitSetting } from "./AccessLimitSetting";
 import { AdvancedSettingsGroup } from "./AdvancedSettingsGroup";
 import { SettingsModeSwitch } from "./SettingsModeSwitch";

@@ -26,7 +26,7 @@ import { useSettingsMode } from "./useSettingsMode";
 import { useUserSettingsDraft } from "./useUserSettingsDraft";
 import { VideoPlaybackCard } from "./VideoPlaybackCard";
 
-export function Settings() {
+export function Settings({ embedded = false }: Readonly<{ embedded?: boolean }> = {}) {
   const { data: auth } = useAccessToken();
   const { data: userSelfDetails } = useFetchUserSelfDetailsQuery(auth?.access?.user_id.toString() ?? "");
   const draft = useUserSettingsDraft(userSelfDetails);
@@ -64,50 +64,48 @@ export function Settings() {
     { id: "private-space", label: t("sidemenu.privatespace") },
   ];
 
-  return (
-    <SettingsPageFrame withSectionNav header={<PageHeader title={t("settings.header")} />}>
-      <SectionNav sections={sections}>
-        <Stack>
-          <SettingsModeSwitch mode={mode} onChange={setMode} />
-          <InterfaceCard {...cardProps} />
-          <AccountCard user={userSelfDetails} />
-          <PhotosArea
-            {...cardProps}
-            saved={userSelfDetails}
-            changed={changedLabels("photos")}
-            dateRulesOffer={{
-              shown: dateRulesSaved,
-              onApply: applyDateRules.start,
-              onClose: () => setDateRulesSaved(false),
-            }}
-          />
-          <PrivateSpaceSettingsCard />
-          <AdvancedSettingsGroup
-            isFull={isFull}
-            sectionIds={[
-              SETTINGS_SECTIONS.recognition,
-              SETTINGS_SECTIONS.scan,
-              SETTINGS_SECTIONS.faces,
-              SETTINGS_SECTIONS.captions,
-              SETTINGS_SECTIONS.sharing,
-              SETTINGS_SECTIONS.links,
-              SETTINGS_SECTIONS.video,
-            ]}
-          >
-            <RecognitionArea {...cardProps} changed={changedLabels("recognition")} />
-            <SharingArea {...cardProps} changed={changedLabels("sharing")} />
-            <SettingsCard id={SETTINGS_SECTIONS.video}>
-              <Stack gap="xs">
-                <Title order={4}>{t("settings.videoCacheTitle")}</Title>
-                <Text size="sm" c="dimmed">
-                  {t("settingsMode.videoCacheHint")}
-                </Text>
-                <VideoPlaybackCard user={editedUserDetails} onChange={edit} />
-              </Stack>
-            </SettingsCard>
-          </AdvancedSettingsGroup>
-        </Stack>
-      </SectionNav>
+  const body = (
+    <>
+      <Stack>
+        {!embedded && <SettingsModeSwitch mode={mode} onChange={setMode} />}
+        <InterfaceCard {...cardProps} />
+        <AccountCard user={userSelfDetails} />
+        <PhotosArea
+          {...cardProps}
+          saved={userSelfDetails}
+          changed={changedLabels("photos")}
+          dateRulesOffer={{
+            shown: dateRulesSaved,
+            onApply: applyDateRules.start,
+            onClose: () => setDateRulesSaved(false),
+          }}
+        />
+        {!embedded && <PrivateSpaceSettingsCard />}
+        <AdvancedSettingsGroup
+          isFull={isFull}
+          sectionIds={[
+            SETTINGS_SECTIONS.recognition,
+            SETTINGS_SECTIONS.scan,
+            SETTINGS_SECTIONS.faces,
+            SETTINGS_SECTIONS.captions,
+            SETTINGS_SECTIONS.sharing,
+            SETTINGS_SECTIONS.links,
+            SETTINGS_SECTIONS.video,
+          ]}
+        >
+          <RecognitionArea {...cardProps} changed={changedLabels("recognition")} />
+          <SharingArea {...cardProps} changed={changedLabels("sharing")} />
+          <SettingsCard id={SETTINGS_SECTIONS.video}>
+            <Stack gap="xs">
+              <Title order={4}>{t("settings.videoCacheTitle")}</Title>
+              <Text size="sm" c="dimmed">
+                {t("settingsMode.videoCacheHint")}
+              </Text>
+              <VideoPlaybackCard user={editedUserDetails} onChange={edit} />
+            </Stack>
+          </SettingsCard>
+        </AdvancedSettingsGroup>
+      </Stack>
       {/* A refused save keeps the edits and the prompt, so the edits can be fixed. */}
       <SaveChangesDialog
         opened={draft.pending}
@@ -120,6 +118,14 @@ export function Settings() {
         }}
         onCancel={draft.discard}
       />
+    </>
+  );
+
+  if (embedded) return body;
+
+  return (
+    <SettingsPageFrame withSectionNav header={<PageHeader title={t("settings.header")} />}>
+      <SectionNav sections={sections}>{body}</SectionNav>
     </SettingsPageFrame>
   );
 }

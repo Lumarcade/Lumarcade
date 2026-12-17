@@ -35,6 +35,7 @@ vi.mock("../desktopapp/useQuitDesktopApp", () => ({
   }),
 }));
 vi.mock("../../api_client/auth", () => ({ useLogoutMutation: () => ({ mutate: vi.fn<() => void>() }) }));
+vi.mock("../../api_client/vault/hooks", () => ({ useLockVaultMutation: () => ({ mutate: vi.fn() }) }));
 vi.mock("../../api_client/user/hooks/useCurrentUserSelfDetailsQuery", () => ({
   useCurrentUserSelfDetailsQuery: () => ({ data: { username: "admin", is_superuser: stubs.isAdmin } }),
 }));
@@ -193,7 +194,7 @@ describe("ProfileButton worker status", () => {
     expect(ring()).toBeNull();
     expect(avatarButton().getAttribute("aria-label")).toBe(i18n.t("topmenu.accountmenu"));
     await openMenu();
-    expect(container.textContent).toContain(i18n.t("topmenu.jobs"));
+    expect(container.textContent).toContain(i18n.t("topmenu.settings"));
     expect(jobSection()).toBeNull();
   });
 
@@ -254,13 +255,13 @@ describe("ProfileButton worker status", () => {
 });
 
 describe("ProfileButton upgrade tasks (#2322)", () => {
-  const adminItem = () =>
+  const settingsItem = () =>
     [...container.querySelectorAll<HTMLElement>("[role=menuitem]")].find(item =>
-      item.textContent?.startsWith(i18n.t("topmenu.adminarea"))
+      item.textContent?.startsWith(i18n.t("topmenu.settings"))
     );
   const dot = () => container.querySelector(".mantine-Indicator-indicator");
 
-  it("puts a dot on the avatar and the count on Admin area while tasks are left", async () => {
+  it("puts a dot on the avatar and the count on Settings while tasks are left", async () => {
     stubs.isAdmin = true;
     stubs.upgradeTasksLeft = 2;
     await render({ queue_can_accept_job: true, job_detail: null });
@@ -270,7 +271,7 @@ describe("ProfileButton upgrade tasks (#2322)", () => {
       `${i18n.t("topmenu.accountmenu")}, ${i18n.t("topmenu.upgradetasks", { count: 2 })}`
     );
     await openMenu();
-    expect(adminItem()?.textContent).toBe(`${i18n.t("topmenu.adminarea")}22 upgrade tasks left`);
+    expect(settingsItem()?.textContent).toBe(`${i18n.t("topmenu.settings")}22 upgrade tasks left`);
   });
 
   it("shows neither when nothing is left", async () => {
@@ -279,8 +280,8 @@ describe("ProfileButton upgrade tasks (#2322)", () => {
 
     expect(dot()).toBeNull();
     await openMenu();
-    // No count, only the g a chord hint (#2037).
-    expect(adminItem()?.textContent).toBe(`${i18n.t("topmenu.adminarea")}g a`);
+    // No count, only the g s chord hint (#2037).
+    expect(settingsItem()?.textContent).toBe(`${i18n.t("topmenu.settings")}g s`);
   });
 });
 

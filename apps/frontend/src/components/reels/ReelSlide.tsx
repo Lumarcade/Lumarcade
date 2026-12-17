@@ -1,5 +1,5 @@
 import { ActionIcon, Menu } from "@mantine/core";
-import { IconHeart, IconHeartFilled } from "@tabler/icons-react";
+import { IconFolderPlus, IconHeart, IconHeartFilled, IconInfoCircle, IconLibraryPhoto, IconTrash } from "@tabler/icons-react";
 import React, { memo } from "react";
 import { useTranslation } from "react-i18next";
 import { mediaUrl } from "../../api_client/media/mediaUrl";
@@ -24,6 +24,10 @@ type ReelSlideProps = {
   onPlaybackRateChange: (rate: number) => void;
   onTimeChange: (currentTime: number, duration: number, ended: boolean) => void;
   onToggleFavorite: () => void;
+  onOpenInfo?: () => void;
+  onAddToAlbum?: () => void;
+  onMoveFolder?: () => void;
+  onMoveToTrash?: () => void;
   onEnded: () => void;
   onPlay: () => void;
 };
@@ -46,6 +50,10 @@ export const ReelSlide = memo(function ReelSlide({
   onPlaybackRateChange,
   onTimeChange,
   onToggleFavorite,
+  onOpenInfo,
+  onAddToAlbum,
+  onMoveFolder,
+  onMoveToTrash,
   onEnded,
   onPlay,
 }: ReelSlideProps) {
@@ -137,6 +145,63 @@ export const ReelSlide = memo(function ReelSlide({
             ))}
           </Menu.Dropdown>
         </Menu>
+
+        {onOpenInfo && (
+          <ActionIcon
+            data-testid="reels-info-btn"
+            variant="subtle"
+            size="xl"
+            radius="xl"
+            aria-label={t("reels.info")}
+            className={classes.actionButton}
+            onClick={onOpenInfo}
+          >
+            <IconInfoCircle size={21} />
+          </ActionIcon>
+        )}
+
+        {(onAddToAlbum || onMoveFolder) && (
+          <Menu position="left-end" withinPortal>
+            <Menu.Target>
+              <ActionIcon
+                data-testid="reels-album-btn"
+                variant="subtle"
+                size="xl"
+                radius="xl"
+                aria-label={t("reels.addToAlbum")}
+                className={classes.actionButton}
+              >
+                <IconFolderPlus size={21} />
+              </ActionIcon>
+            </Menu.Target>
+            <Menu.Dropdown>
+              {onAddToAlbum && (
+                <Menu.Item leftSection={<IconLibraryPhoto size={15} />} onClick={onAddToAlbum}>
+                  {t("selectionactions.album")}
+                </Menu.Item>
+              )}
+              {onMoveFolder && (
+                <Menu.Item leftSection={<IconFolderPlus size={15} />} onClick={onMoveFolder}>
+                  {t("selectionactions.movetofolder")}
+                </Menu.Item>
+              )}
+            </Menu.Dropdown>
+          </Menu>
+        )}
+
+        {onMoveToTrash && (
+          <ActionIcon
+            data-testid="reels-trash-btn"
+            variant="subtle"
+            size="xl"
+            radius="xl"
+            aria-label={t("reels.moveToTrash")}
+            className={classes.actionButton}
+            onClick={onMoveToTrash}
+          >
+            <IconTrash size={21} />
+          </ActionIcon>
+        )}
       </div>
     </div>
   );

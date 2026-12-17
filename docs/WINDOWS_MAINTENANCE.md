@@ -15,7 +15,7 @@
 ## 精简定向测试规范（永久生效）
 
 - **禁止日常全量跑测**：日常开发、修 Bug、UI 调整与小版本迭代，**严禁**默认运行上游 13,093 项全量后端测试，严禁耗费算力去排查与本次改动无关的历史 225 项上游遗留失败。
-- **日常必跑高价值验证集**：仅运行 ① 本次改动直接相关的前/后端定向单测 + 前端类型检查/Lint/构建；② 核心保命回归（私密门 8001 隔离 `api.tests.vault.test_private_door`、API 路由冲突检测 `api.tests.infra.test_windows_contracts`；仅在涉及表结构/备份时跑迁移与备份校验）；③ 需要出包验证时跑隔离冒烟 `smoke_standalone.py`。
+- **日常必跑高价值验证集**：仅运行 ① 本次改动直接相关的前/后端定向单测 + 前端类型检查/Lint/构建 + 前端 i18n 门禁测试（`pnpm --dir apps/frontend test -- src/locales/i18n.gate.test.ts`，任何前端改动必须通过，确保 `zh_Hans` 零缺键、零漏翻、定制组件零硬编码英文）；② 核心保命回归（私密门 8001 隔离 `api.tests.vault.test_private_door`、API 路由冲突检测 `api.tests.infra.test_windows_contracts`；仅在涉及表结构/备份时跑迁移与备份校验）；③ 需要出包验证时跑隔离冒烟 `smoke_standalone.py`。
 - **全量测试触发条件**：仅在合并上游大版本（如 1.9.0）或用户明确点名要求时，才运行全量后端测试。
 
 ## 测试与性能

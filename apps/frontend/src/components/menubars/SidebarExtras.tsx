@@ -1,6 +1,12 @@
 import type { UserAlbumInfo } from "@librephotos/api-client";
 import { Menu, Text, UnstyledButton } from "@mantine/core";
-import { IconAdjustmentsHorizontal, IconCheck, IconLibraryPhoto, IconLogout } from "@tabler/icons-react";
+import {
+  IconAdjustmentsHorizontal,
+  IconCheck,
+  IconLibraryPhoto,
+  IconLogout,
+  IconPhoto,
+} from "@tabler/icons-react";
 import { useNavigate } from "@tanstack/react-router";
 import React, { useRef } from "react";
 import { useTranslation } from "react-i18next";
@@ -29,12 +35,13 @@ type NavRowProps = Readonly<{
   count?: number;
   onLongPress?: () => void;
   title?: string;
+  swapMode?: "videos" | "photos";
 }>;
 
 const LONG_PRESS_MS = 450;
 
 /** A sidebar row like the sections above it: a real link, so Ctrl/Cmd-click opens a new tab. */
-function NavRow({ link, active, icon, label, onNavigate, count, onLongPress, title }: NavRowProps) {
+function NavRow({ link, active, icon, label, onNavigate, count, onLongPress, title, swapMode }: NavRowProps) {
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const longPressedRef = useRef(false);
 
@@ -77,10 +84,16 @@ function NavRow({ link, active, icon, label, onNavigate, count, onLongPress, tit
         onNavigate(link);
       }}
     >
-      <span className={classes.link_icon} aria-hidden>
+      <span className={classes.link_icon} data-swap-mode={swapMode} key={swapMode ? `icon-${swapMode}` : undefined} aria-hidden>
         {icon}
       </span>
-      <Text className={classes.link_text} size="sm" truncate>
+      <Text
+        className={classes.link_text}
+        data-swap-mode={swapMode}
+        key={swapMode ? `text-${swapMode}` : undefined}
+        size="sm"
+        truncate
+      >
         {label}
       </Text>
       {count ? <TabCount count={count} /> : null}
@@ -174,16 +187,22 @@ export function SidebarExtras({
       {pinned.map(destination => {
         const link = destination.id === "vault" && privateUrl !== null ? privateUrl : destination.link;
         const isVideos = destination.id === "videos";
+        const isPhotosMode = isVideos && (pathname === "/photos" || pathname.startsWith("/photos/"));
+        const effectiveLink = isPhotosMode ? "/photos" : link;
+        const effectiveIcon = isPhotosMode ? <IconPhoto size={20} stroke={1.75} /> : <destination.icon size={20} stroke={1.75} />;
+        const effectiveLabel = isPhotosMode ? t("sidemenu.photosOnlyShort") : t(destination.label);
+        const isRowActive = activePinned === link || isPhotosMode;
         return (
           <NavRow
             key={destination.id}
-            link={link}
-            active={activePinned === link}
-            icon={<destination.icon size={20} stroke={1.75} />}
-            label={t(destination.label)}
+            link={effectiveLink}
+            active={isRowActive}
+            icon={effectiveIcon}
+            label={effectiveLabel}
             onNavigate={go}
             count={destination.id === "faces" ? facesToReview : undefined}
-            onLongPress={isVideos ? () => go("/photos") : undefined}
+            swapMode={isVideos ? (isPhotosMode ? "photos" : "videos") : undefined}
+            onLongPress={isVideos ? () => go(isPhotosMode ? "/videos" : "/photos") : undefined}
             title={
               isVideos
                 ? t("sidemenu.videosLongPressHint", { defaultValue: "Click for Videos, long-press for Photos" })

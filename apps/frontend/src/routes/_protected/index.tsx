@@ -184,7 +184,9 @@ function TimestampPhotos() {
 
   return (
     <PhotoListView
-      title={t("photos.photos")}
+      title={t("photos.items")}
+      countsPhotosOnly={filter.media === "photos"}
+      countsVideos={filter.media === "videos"}
       loading={isLoading || isChecking || (!filterReady && !filterFailure)}
       photoset={groups}
       idx2hash={photosFlat}

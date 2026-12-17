@@ -36,8 +36,8 @@ function OnlyPhotos() {
 
   return (
     <PhotoListView
-      // "Photos only": "/" is titled "Photos" too, and includes videos.
-      title={t("mediafilter.photos")}
+      title={t("sidemenu.photosOnlyShort")}
+      countsPhotosOnly
       loading={isLoading}
       photoset={groups}
       updateGroups={getAlbums}

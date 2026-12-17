@@ -65,6 +65,7 @@
 
 @media (max-width: 599px) {
   .strip {
+    bottom: calc(64px + env(safe-area-inset-bottom, 0px));
     padding: 5px;
     border-radius: 10px;
   }

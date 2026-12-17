@@ -794,7 +794,8 @@
     "reels": "Reels",
     "roam": "Roam",
     "videosLongPressHint": "Click for Videos, long-press for Photos",
-    "exitprivatespace": "Exit private space"
+    "exitprivatespace": "Exit private space",
+    "photosOnlyShort": "Photos"
   },
   "memories": {
     "title": "Memories",
@@ -834,7 +835,12 @@
     "placeCount_one": "{{count}} place",
     "placeCount_other": "{{count}} places",
     "thingCount_one": "{{count}} thing",
-    "thingCount_other": "{{count}} things"
+    "thingCount_other": "{{count}} things",
+    "categories": "Categories & storage",
+    "categoryCount_one": "{{count}} category",
+    "categoryCount_other": "{{count}} categories",
+    "hiddenNote": "Hidden from main timeline (not Private Space)",
+    "localFolders": "Local folders"
   },
   "sharing": {
     "subtitle": "Photos and albums shared with others",
@@ -1116,6 +1122,8 @@
     "dayscount_other": "{{count, number}} days",
     "photoscount_one": "{{count, number}} photo",
     "photoscount_other": "{{count, number}} photos",
+    "photosonlycount_one": "{{count, number}} photo",
+    "photosonlycount_other": "{{count, number}} photos",
     "videoscount_one": "{{count, number}} video",
     "videoscount_other": "{{count, number}} videos",
     "oldestfirst": "{{counts}} · Oldest first"
@@ -2661,7 +2669,8 @@
     "numberofpeople_one": "{{count}} person",
     "numberofpeople_other": "{{count}} people",
     "numberingroup_one": "{{count}} person in {{name}}",
-    "numberingroup_other": "{{count}} people in {{name}}"
+    "numberingroup_other": "{{count}} people in {{name}}",
+    "unnamed": "Unnamed"
   },
   "personbirthdate": {
     "menuadd": "Add birth date…",
@@ -3878,7 +3887,8 @@
       "smallest": "Smallest first",
       "longest": "Longest first",
       "shortest": "Shortest first"
-    }
+    },
+    "missingviews": "Organize & missing info"
   },
   "numberofphotos_one": "{{count}} photo",
   "numberofphotos_other": "{{count}} photos",
@@ -6110,7 +6120,11 @@
       "all": "No videos in your library yet.",
       "filtered": "No videos match this orientation.",
       "showAll": "Show all videos"
-    }
+    },
+    "info": "Info & details",
+    "addToAlbum": "Add to album / move",
+    "moveToTrash": "Move to trash",
+    "trashed": "Moved to trash"
   },
   "accesslimit": {
     "title": "Who may reach this library",
@@ -6172,5 +6186,64 @@
     "cfStep1": "Create a Cloudflare Tunnel in Zero Trust dashboard (enable Cloudflare Access login for extra safety).",
     "cfStep2": "Point the public hostname ONLY to the main library:",
     "cfStep3": "Do NOT expose port 8001. Turn off the local-only switch above only when using a reverse proxy with its own login."
+  },
+  "privacyVeil": {
+    "trigger": "Privacy veil (Boss key)",
+    "restore": "Resume browsing",
+    "clockMode": "Clock",
+    "notesMode": "Notes",
+    "notesPlaceholder": "Quick scratchpad notes...",
+    "notesTitle": "Today's notes",
+    "hint": "Double-press Esc or click Resume to return",
+    "settingsTitle": "Privacy veil & Boss key",
+    "settingsDesc": "Instantly cover the screen, pause & mute videos, and lock the private space.",
+    "disguiseLabel": "Disguise screen",
+    "hotkeyLabel": "Desktop shortcut",
+    "hotkeyDoubleEsc": "Double-press Esc",
+    "hotkeyAltB": "Alt + B",
+    "hotkeyCtrlShiftH": "Ctrl + Shift + H"
+  },
+  "unifiedSettings": {
+    "title": "Settings",
+    "group": {
+      "general": "General & appearance",
+      "access": "Phone & access",
+      "privateSpace": "Private space",
+      "library": "Library & backup",
+      "tasks": "Background tasks",
+      "system": "System & advanced"
+    },
+    "tasksDesc": "Background scans, indexing, AI restoration, and import jobs."
+  },
+  "topBarJob": {
+    "running": "Running",
+    "importing": "Importing {{done}}/{{total}}",
+    "viewTasks": "View all tasks"
+  },
+  "optionalComponents": {
+    "title": "Optional extensions",
+    "desc": "Heavy components stay out of the main installer and are downloaded on demand only when enabled.",
+    "source": "Official source",
+    "estimatedSize": "Estimated size",
+    "status": {
+      "not_installed": "Not installed",
+      "downloading": "Downloading",
+      "verifying": "Verifying",
+      "installed": "Ready",
+      "error": "Failed",
+      "cancelled": "Cancelled"
+    },
+    "confirmTitle": "Download & enable {{name}}?",
+    "confirmBody": "This optional component is not bundled in the main app. Confirm to download it from the official source to your local data directory.",
+    "startDownload": "Confirm & download",
+    "cancelDownload": "Cancel download",
+    "retry": "Retry",
+    "readyMessage": "Component is ready to use!",
+    "close": "Done",
+    "remove": "Remove",
+    "enableTunnel": "Enable remote tunnel",
+    "tunnelTitle": "Remote access (Cloudflare Tunnel)",
+    "tunnelDesc": "Access your home library from outside via Cloudflare Tunnel without opening router ports.",
+    "configureAi": "Check / install ComfyUI"
   }
 }

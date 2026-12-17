@@ -314,7 +314,13 @@
       "titlesetpassword": "设置密码",
       "newpassword": "新密码",
       "confirmnewpassword": "确认新密码",
-      "tooltipeditbutton": "点击更改密码"
+      "tooltipeditbutton": "点击更改密码",
+      "currentpassword": "当前密码",
+      "currentpassworddescription": "更改密码或邮箱地址时需要验证",
+      "signinagaintitle": "请重新登录",
+      "signinagaindescription": "你的账号使用单点登录，没有可用于确认更改的密码。当前登录已超过 10 分钟，请重新登录后再修改。",
+      "signinagain": "重新登录",
+      "signinagainwith": "使用 {{provider}} 重新登录"
     },
     "public_sharing": "公开分享",
     "add_rule": "添加规则",
@@ -458,7 +464,25 @@
     "videoCacheClearTitle": "要清理临时播放空间吗？",
     "videoCacheClearMessage": "你的原片视频不会被删除；下次再播到这些视频时会重新临时转换。",
     "videoCacheCleared": "已清理 {{count}} 个临时播放文件",
-    "videoCacheDisabled": "当前未开启临时播放缓存。"
+    "videoCacheDisabled": "当前未开启临时播放缓存。",
+    "asking_title": "打开 Lumarcade 时",
+    "scanwatched": "文件夹中新增或修改的项目会自动显示。",
+    "scanwatchednetwork": "网络驱动器上的文件夹每 6 小时检查一次。",
+    "scanwatchedlimited": "目前 Lumarcade 每小时最多只能检查一次文件夹。",
+    "scanwatchedlookedat": "Lumarcade 上次自动检查文件夹时间：{{date}}。",
+    "scannow": "立即查找新项目",
+    "changephotofolders": "在系统设置中更改媒体文件夹",
+    "videoplayback": "视频播放",
+    "videoCacheCount_one": "{{count}} 个视频",
+    "videoCacheCount_other": "{{count}} 个视频",
+    "videoCacheInFlight_one": "正在转换 {{count}} 个视频",
+    "videoCacheInFlight_other": "正在转换 {{count}} 个视频",
+    "videoCacheCleared_one": "已清理 {{count}} 个已转换视频",
+    "videoCacheCleared_other": "已清理 {{count}} 个已转换视频",
+    "rescanmetadata": "重新读取文件元数据",
+    "rescanmetadatadescription": "重新读取图库中的每个文件：视频拍摄日期与位置、拍摄相机、以及此前漏读的 EXIF 字段。你手动修改的日期、地点和说明会保留。大型图库耗时较长。",
+    "rescanmetadataaction": "读取元数据",
+    "rescanmetadatastarted": "正在后台读取 {{count}} 个文件的元数据。"
   },
   "checkfilecontents": {
     "title": "检查文件内容",
@@ -720,14 +744,17 @@
       "rename_photos": "重命名照片",
       "repair_turned_faces": "修复旋转的人脸",
       "make_thumbhashes": "生成照片占位图",
-      "ai_restore": "AI 画质修复"
+      "ai_restore": "AI 画质修复",
+      "remove_small_thumbnails": "清理旧版小缩略图"
     },
     "queuebusy": {
       "reason": "有任务正在运行。请等它完成后再开始此任务。",
       "title": "任务正在运行：{{job}}",
       "titleother": "另一位用户的任务正在运行",
       "wait": "完成后，下方的按钮将再次可用。",
-      "joblist": "打开任务列表"
+      "joblist": "打开任务列表",
+      "depth_one": "后面还有 {{count}} 个任务在排队。",
+      "depth_other": "后面还有 {{count}} 个任务在排队。"
     }
   },
   "metadata": "元数据选项",
@@ -791,7 +818,13 @@
       "title_other": "{{count}} 个重复项待检查",
       "savings": "可释放 {{size}}"
     },
-    "backendversion": "后端版本：{{hash}}"
+    "backendversion": "后端版本：{{hash}}",
+    "cameras": "相机",
+    "backtolibrary": "返回主图库",
+    "roam": "漫游",
+    "videosLongPressHint": "点击看视频，长按切换为照片",
+    "exitprivatespace": "退出私密空间",
+    "photosOnlyShort": "照片"
   },
   "memories": {
     "title": "回忆",
@@ -831,7 +864,12 @@
     "placeCount_one": "{{count}} 个地点",
     "placeCount_other": "{{count}} 个地点",
     "thingCount_one": "{{count}} 个事物",
-    "thingCount_other": "{{count}} 个事物"
+    "thingCount_other": "{{count}} 个事物",
+    "categories": "分类与收纳",
+    "categoryCount_one": "{{count}} 个分类",
+    "categoryCount_other": "{{count}} 个分类",
+    "hiddenNote": "从主图库折叠，非私密空间",
+    "localFolders": "本地文件夹"
   },
   "sharing": {
     "subtitle": "与他人分享的照片和相册",
@@ -952,7 +990,32 @@
     "sharedGroupGoneTitle": "此处没有与你分享的内容",
     "sharedGroupGoneDescription": "这些照片可能已不再与你分享。",
     "whatRecipientsSee": "与你分享的人可以看到每张照片的日期、地点和事物。只有当你在“设置”中开启“显示你分享的照片上的人物姓名”时，他们才能看到照片上人物的姓名。",
-    "sharedByLine": "由 {{name}} 分享"
+    "sharedByLine": "由 {{name}} 分享",
+    "expiresOn": "将于 {{date}} 过期",
+    "expiredOn": "已于 {{date}} 过期",
+    "linkExpired": "链接已过期",
+    "linkExpiredHint": "{{expired}}。访客会看到链接已过期提示；选择新日期或「永不过期」可重新开放。",
+    "changeExpiry": "更改有效期",
+    "neverExpires": "永不过期",
+    "expirySaveFailed": "无法保存有效期，请重试。",
+    "linkRevokedElsewhere": "未作更改：此链接已在其他窗口或设备上关闭。",
+    "qrCodeExpired": "已过期：扫码将显示过期提示。",
+    "showQrCode": "显示二维码",
+    "qrCode": "二维码",
+    "qrCodeHint": "手机扫码即可打开",
+    "downloadQrCode": "下载 SVG",
+    "reach": {
+      "computerphoto": "仅本机可打开此链接。如需发给他人，请先下载后再发送（如通过邮件）。",
+      "computerphotos": "仅本机可打开这些链接。如需发给他人，请先下载后再发送（如通过邮件）。",
+      "computerlinks": "仅本机可打开这些链接。如需发给他人，请先下载后再发送（如通过邮件）。",
+      "computerqr": "手机无法打开此链接，仅限本机使用。",
+      "homephoto": "此链接仅在家庭局域网内有效。如需发给其他人，请先下载后再发送。",
+      "homephotos": "这些链接仅在家庭局域网内有效。如需发给其他人，请先下载后再发送。",
+      "homelinks": "这些链接仅在家庭局域网内有效。如需发给其他人，请先下载后再发送。",
+      "homeqr": "仅在家庭局域网内有效",
+      "download": "下载文件"
+    },
+    "rotateLinkFailed": "无法更换链接，原链接仍然有效。"
   },
   "librarySharing": {
     "yourLibrary": "你的图库",
@@ -1067,21 +1130,23 @@
   "defaultheader": {
     "welcome": "欢迎使用 Lumarcade",
     "days": "天",
-    "photos": "照片",
+    "photos": "项目",
     "setup": "要开始使用 Lumarcade，请设置用户的扫描目录。",
     "gettingstarted": "编辑用户",
     "loading": "加载中...",
-    "noimages": "未找到图片",
+    "noimages": "未找到项目",
     "dayscount_one": "{{count, number}} 天",
     "dayscount_other": "{{count, number}} 天",
-    "photoscount_one": "{{count, number}} 张照片",
-    "photoscount_other": "{{count, number}} 张照片",
+    "photoscount_one": "{{count, number}} 个项目",
+    "photoscount_other": "{{count, number}} 个项目",
+    "photosonlycount_one": "{{count, number}} 张照片",
+    "photosonlycount_other": "{{count, number}} 张照片",
     "videoscount_one": "{{count, number}} 个视频",
     "videoscount_other": "{{count, number}} 个视频",
     "oldestfirst": "{{counts}} · 最早的在前"
   },
   "selectionactions": {
-    "photoactions": "照片操作",
+    "photoactions": "项目操作",
     "labelwithselection": "{{label}}：{{selection}}",
     "selected": "已选择",
     "favorite": "收藏",
@@ -1143,7 +1208,9 @@
     "removefromalbum": "从相册中移除…",
     "removefromalbumdescription": "这只会把选中项从此相册移除，以及它们在此相册中的评论和点赞。文件、图库、其他相册和回收站不受影响。",
     "removephotostitle_one": "从 {{title}} 中移除 {{count}} 个项目？",
-    "removephotostitle_other": "从 {{title}} 中移除 {{count}} 个项目？"
+    "removephotostitle_other": "从 {{title}} 中移除 {{count}} 个项目？",
+    "outoflibrary": "移出图库",
+    "outoflibrarynote": "原文件会保留在磁盘上；项目会从所有列表和回收站中移除，且后续扫描会跳过。可在设置中放回。"
   },
   "fileactions": {
     "files": "文件",
@@ -1152,7 +1219,11 @@
     "rescannote": "重新读取文件：缩略图、日期、元数据",
     "detectfaces": "重新检测人脸",
     "selectall": "“全选”时不可用：最多逐张选择 1,000 张照片。若要处理整个图库，请在图库页面使用“重新扫描”。",
-    "toomany": "最多选择 1,000 张照片。若要处理整个图库，请在图库页面使用“重新扫描”。"
+    "toomany": "最多选择 1,000 张照片。若要处理整个图库，请在图库页面使用“重新扫描”。",
+    "moveout": "移出图库",
+    "moveoutnote": "原文件保留在磁盘上；项目从所有列表移除，且扫描会跳过。",
+    "reveal": "在文件资源管理器中显示",
+    "openexternally": "用系统播放器打开"
   },
   "folderactions": {
     "label": "文件夹操作",
@@ -1203,7 +1274,18 @@
     "shiftbutton_other": "偏移 {{count}} 张照片",
     "setbutton_one": "设置 {{count}} 张照片",
     "setbutton_other": "设置 {{count}} 张照片",
-    "cancel": "取消"
+    "cancel": "取消",
+    "convert": "转换时区",
+    "converthint": "将所选项目的拍摄时间从一个时区转换到另一个时区（适用于相机忘记改时区的情况）。若不同时间的夏令时偏移不同，调整幅度也会不同。",
+    "fromzone": "原时区",
+    "tozone": "目标时区",
+    "fromzonedescription": "相机当时设置的时区",
+    "tozonedescription": "实际拍摄地的时区",
+    "zoneplaceholder": "选择时区",
+    "pickzones": "请选择两个时区",
+    "samezone": "请选择两个不同的时区",
+    "convertbutton_one": "转换 {{count}} 个项目",
+    "convertbutton_other": "转换 {{count}} 个项目"
   },
   "lightbox": {
     "position": "{{current}} / {{total}}",
@@ -1274,7 +1356,11 @@
       "editCaption": "编辑说明",
       "noCaption": "无说明",
       "generateCaption": "生成说明",
-      "saving": "正在保存…"
+      "saving": "正在保存…",
+      "captionChangedElsewhere": "在你编辑期间，说明已在别处被修改。",
+      "useSavedCaption": "使用已保存的说明",
+      "suggestionconfidence": "推荐姓名，匹配度 {{percent}}",
+      "roam": "漫游"
     },
     "addface": {
       "tooltip": "添加扫描遗漏的人脸",
@@ -1328,7 +1414,18 @@
         "tiff": "TIFF 文件无法在浏览器中显示",
         "jxl": "JPEG XL 文件无法在浏览器中显示",
         "other": "此文件类型无法在浏览器中显示",
-        "rotated": "旋转过的照片会在预览中放大显示"
+        "rotated": "旋转过的照片会在预览中放大显示",
+        "rendering": "正在生成全尺寸编辑照片",
+        "renditionFailed": "无法生成全尺寸编辑照片"
+      },
+      "driveaway": "包含此文件的磁盘未连接",
+      "anotherdrive": "当前像是另一块磁盘，而非原媒体盘。如果你把文件复制到了新盘，请重新扫描一次。",
+      "why": "为什么？",
+      "edited": {
+        "loading": "正在加载编辑后的照片",
+        "shown": "已编辑",
+        "shownsize": "已编辑 · {{width}} × {{height}}",
+        "failed": "无法加载编辑后的照片"
       }
     },
     "controls": {
@@ -1344,7 +1441,8 @@
       "livetextoff": "停止选择文字（T）",
       "copy": "复制到剪贴板",
       "previous": "上一张",
-      "next": "下一张"
+      "next": "下一张",
+      "zoompercent": "{{percent}}%"
     },
     "walldisplay": {
       "title": "电视墙展示",
@@ -1360,7 +1458,10 @@
       "burnin": "防烧屏",
       "burnindesc": "让照片缓慢漂移几个像素，避免屏幕静止的部分出现残影。",
       "hidecursor": "隐藏光标",
-      "hidecursordesc": "播放幻灯片时，指针几秒不动就自动隐藏。"
+      "hidecursordesc": "播放幻灯片时，指针几秒不动就自动隐藏。",
+      "showqr": "显示二维码",
+      "showqrdesc": "在角落显示一个小二维码，手机扫码即可打开当前项目。",
+      "qrphoto": "用于在手机上打开当前项目的二维码"
     },
     "panorama": {
       "toggle": "360° 视图（V）",
@@ -1448,7 +1549,12 @@
       "copy": "复制此报告",
       "copied": "已复制",
       "copyheading": "Lumarcade - 此视频无法播放",
-      "formatnoconversion": "文件完整无损，因此这是浏览器无法解码的格式，且此处无法为播放进行转换。请尝试在其他浏览器中打开。"
+      "formatnoconversion": "文件完整无损，因此这是浏览器无法解码的格式，且此处无法为播放进行转换。请尝试在其他浏览器中打开。",
+      "formatconvert": "文件本身完整，但当前浏览器无法直接解码该格式。可在设置中开启「播放前转码所有视频」。",
+      "driveawaytitle": "包含此视频的磁盘未连接",
+      "driveaway": "接上该磁盘即可播放视频，文件未被删除。",
+      "anotherdrivetitle": "这像是另一块磁盘，而非原图库盘",
+      "anotherdrive": "接上原图库盘即可播放视频。如果你已复制到新盘，请重新扫描一次。文件未被删除。"
     },
     "category": {
       "change": "类别：{{category}}。更改类别",
@@ -1473,6 +1579,17 @@
       },
       "undo": "撤销",
       "videoonlyphoto": "视频只能标记为照片"
+    },
+    "download": {
+      "photo": "下载",
+      "edited": "下载已编辑版",
+      "original": "下载原图",
+      "editedFailed": "无法生成全尺寸编辑版，请打开编辑器重新保存。",
+      "failed": "下载失败，请重试。"
+    },
+    "videoplayback": {
+      "resumed": "上次观看到 {{time}}",
+      "continue": "从此处继续播放"
     }
   },
   "exif": {
@@ -1579,7 +1696,18 @@
     "showing_other": "正在显示 {{count}} 个重复组",
     "nomatch": "没有符合当前筛选条件的重复组。",
     "photoalt": "重复照片",
-    "original": "原图"
+    "original": "原图",
+    "preview": "预览",
+    "previewResult_one": "此阈值将找到 {{groups}} 组（共 {{photos}} 个项目），当前未作任何改动。",
+    "previewResult_other": "此阈值将找到 {{groups}} 组（共 {{photos}} 个项目），当前未作任何改动。",
+    "dismissedMany_one": "已将 {{count}} 组标记为非重复",
+    "dismissedMany_other": "已将 {{count}} 组标记为非重复",
+    "autoResolve": "自动处理所选",
+    "autoResolveTitle_one": "处理 {{count}} 组重复项？",
+    "autoResolveTitle_other": "处理 {{count}} 组重复项？",
+    "autoResolveMessage": "每组将保留最清晰的一份，其余移入回收站（清空前随时可恢复）。",
+    "autoResolved_one": "已处理 1 组，{{trashed}} 个项目已移入回收站",
+    "autoResolved_other": "已处理 {{resolved}} 组，{{trashed}} 个项目已移入回收站"
   },
   "stacks": {
     "title": "照片堆叠",
@@ -1682,7 +1810,8 @@
     "videos": "视频",
     "screenshots": "截图",
     "documents": "文档",
-    "deleted": "回收站"
+    "deleted": "回收站",
+    "items": "项目"
   },
   "phototile": {
     "photo": "照片",
@@ -1699,7 +1828,8 @@
     "spheretaken": "360° 照片拍摄于 {{date}}",
     "spherebadge": "360° 照片：打开后开启 360° 视图即可环视",
     "rating": "评分为 5 星中的 {{rating}} 星",
-    "withlength": "{{label}}，{{length}}"
+    "withlength": "{{label}}，{{length}}",
+    "filesize": "文件大小 {{size}}"
   },
   "trash": {
     "restorePhoto": "恢复照片",
@@ -1724,7 +1854,9 @@
     "trashedOn": "移至回收站于 {{date}}",
     "deletedIn_one": "将在 {{count}} 天后（{{date}}）永久删除",
     "deletedIn_other": "将在 {{count}} 天后（{{date}}）永久删除",
-    "deletedNext": "将在下一次每日清理时永久删除"
+    "deletedNext": "将在下一次每日清理时永久删除",
+    "selectionChanged_one": "自你选择后回收站发生了变化：当前有 {{count}} 个项目匹配所选。确认后将从图库移除并从磁盘永久删除原文件。",
+    "selectionChanged_other": "自你选择后回收站发生了变化：当前有 {{count}} 个项目匹配所选。确认后将从图库移除并从磁盘永久删除原文件。"
   },
   "login": {
     "name": "Lumarcade",
@@ -1773,12 +1905,20 @@
       "errorprovidercancelled": "你已在身份提供方处取消登录。",
       "errorprovider": "身份提供方无法完成登录。详情请查看服务器日志。",
       "errorunknown": "单点登录失败。请重试，或使用密码登录。",
-      "errortitle": "无法通过单点登录登录"
+      "errortitle": "无法通过单点登录登录",
+      "erroremailnottrusted": "该邮箱对应的账号尚未启用单点登录确认，请联系管理员在用户设置中配置邮箱。",
+      "erroraccountinactive": "此 Lumarcade 账号已停用，请联系管理员重新启用。",
+      "errorproviderunreachable": "无法连接身份认证服务，请稍后重试或使用密码登录。"
     },
     "errordetail": "用户名或密码错误。",
     "errortitle": "登录失败",
     "registrationdisabled": "此服务器已关闭注册功能。请让管理员为你创建账户。",
-    "setupsitesettings": "选择用户是否可以上传照片和注册。"
+    "setupsitesettings": "选择用户是否可以上传照片和注册。",
+    "errorusernamecharacters": "仅支持字母、数字及 @ . + - _，请勿包含空格。",
+    "nameorusername": "姓名或用户名",
+    "setupsigninagain": "管理员账号已创建，但自动登录失败，请手动登录继续。",
+    "setupstepworkers": "后台性能",
+    "setupworkers": "选择 Lumarcade 在这台电脑上的后台运行强度。"
   },
   "passwordreset": {
     "forgotpassword": "忘记密码？",
@@ -1827,7 +1967,16 @@
     "saved": "电子邮件设置已保存",
     "savefailed": "无法保存电子邮件设置。",
     "secretcleared": "已移除存储的凭据",
-    "errorport": "请输入大于 0 的端口号。"
+    "errorport": "请输入大于 0 的端口号。",
+    "missing": {
+      "title": "添加你自己的邮箱地址",
+      "text": "你的账号还没有邮箱地址。没有邮箱时，「{{link}}」无法给你发送邮件。请先添加邮箱并发送测试邮件。",
+      "save": "保存邮箱",
+      "erroraddress": "请输入有效的邮箱地址，例如 anna@example.org。",
+      "signinagain": "添加邮箱前需要先重新登录一次，可在个人资料页操作。",
+      "others_one": "还有 {{count, number}} 个账号未设置邮箱，无法通过邮件找回密码。",
+      "others_other": "还有 {{count, number}} 个账号未设置邮箱，无法通过邮件找回密码。"
+    }
   },
   "search": {
     "search": "搜索",
@@ -1837,7 +1986,11 @@
     "explore": "探索",
     "exploresubtitle": "图库中的人物、地点和事物",
     "scopeHint": "可按文件名、人物、地点、标签/事物、描述、图中文字（OCR）和拍摄日期检索",
-    "matches": "匹配的人物、地点和事物"
+    "matches": "匹配的人物、地点和事物",
+    "similartitle": "相似项目",
+    "recent": "最近搜索",
+    "recentclear": "清空",
+    "recentforget": "移除 {{query}}"
   },
   "spotlight": {
     "placeholder": "支持文件名、人物、地点、标签、描述、图中文字和日期，或运行命令…",
@@ -1900,7 +2053,16 @@
       "changePasswordDesc": "更新你的账户密码",
       "changeAvatar": "更换头像",
       "changeAvatarDesc": "更新你的个人头像",
-      "filterphotos": "筛选照片"
+      "filterphotos": "筛选照片",
+      "cameras": "前往相机统计",
+      "thingsSettingsDesc": "识别事物数量与搜索结果上限",
+      "filesSettingsDesc": "将修改写回文件、星标、时区与版权",
+      "datesSettingsDesc": "项目拍摄日期的读取来源",
+      "duplicatesSettingsDesc": "判断重复项目的相似阈值",
+      "peopleSettings": "人物设置",
+      "peopleSettingsDesc": "人脸聚类与分组方式",
+      "captionSettingsDesc": "自动说明是否包含人物与地点",
+      "sharingSettingsDesc": "公开分享链接中展示的日期、地点、人名与说明"
     },
     "actions": {
       "scanPhotos": "扫描照片",
@@ -1913,7 +2075,8 @@
     },
     "quick": {
       "toggleTheme": "切换深色模式"
-    }
+    },
+    "suggestionsFailed": "无法加载搜索建议，请重试"
   },
   "services": {
     "header": "服务",
@@ -1984,11 +2147,11 @@
     "jobrunning": "运行中",
     "jobpercent": "{{percent}}%",
     "viewjob": "查看任务",
-    "serverlogs": "Server Logs",
-    "serverlogslines": "Lines",
-    "refresh": "Refresh",
-    "downloadserverlogs": "Download Server Logs",
-    "serverlogsnone": "No logs available",
+    "serverlogs": "服务器日志",
+    "serverlogslines": "行数",
+    "refresh": "刷新",
+    "downloadserverlogs": "下载服务器日志",
+    "serverlogsnone": "暂无日志",
     "actions": "操作",
     "unauthorized": "仅限管理员",
     "unauthorizeddescription": "只有管理员可以打开管理员区域。如需访问权限，请联系管理员。",
@@ -2071,6 +2234,14 @@
       "title": "要移除已存储的凭据吗？",
       "message": "大多数邮件服务商在没有凭据时会拒绝发送，因此在你重新输入密码或 API 密钥之前，密码重置链接将无法送达。",
       "confirm": "移除凭据"
+    },
+    "confirmall": {
+      "title_one": "确认将 {{count, number}} 张人脸标记为 {{name}}？",
+      "title_other": "确认将这 {{count, number}} 张人脸全部标记为 {{name}}？",
+      "message_one": "该组人脸将被命名为 {{name}}，操作后可在提示中撤销。",
+      "message_other": "该组全部 {{count, number}} 张人脸将被命名为 {{name}}，操作后可在提示中撤销。",
+      "confirm_one": "确认 {{count, number}} 个",
+      "confirm_other": "全部确认（{{count, number}}）"
     }
   },
   "joblist": {
@@ -2125,7 +2296,20 @@
     "finishedat": "完成时间",
     "errordetails": "错误详情",
     "errormessage": "错误信息",
-    "resultdata": "结果数据"
+    "resultdata": "结果数据",
+    "errorkinds": {
+      "title": "失败原因",
+      "line_one": "{{count}} 个{{kind}}",
+      "line_other": "{{count}} 个{{kind}}",
+      "unreadable_one": "读不到（权限问题，或磁盘/共享已断开）",
+      "unreadable_other": "读不到（权限问题，或磁盘/共享已断开）",
+      "missing_one": "列出文件夹后已消失",
+      "missing_other": "列出文件夹后已消失",
+      "unsupported_one": "本版本无法读取的格式",
+      "unsupported_other": "本版本无法读取的格式",
+      "retry_one": "可以稍后重试",
+      "retry_other": "可以稍后重试"
+    }
   },
   "modaluseredit": {
     "header": "编辑用户",
@@ -2134,7 +2318,8 @@
     "errorusernamecannotbeblank": "用户名不能为空",
     "errorinvalidemail": "输入一个有效的电子邮件地址",
     "saveandtrash_one": "保存并将 {{count}} 张照片移至回收站",
-    "saveandtrash_other": "保存并将 {{count}} 张照片移至回收站"
+    "saveandtrash_other": "保存并将 {{count}} 张照片移至回收站",
+    "errorfurtherfolders": "该图库还包含其他文件夹，请先在「系统设置 > 用户 > 修改 > 图库文件夹」中移除。"
   },
   "libraryfolders": {
     "title": "图库文件夹",
@@ -2190,7 +2375,11 @@
     "uploadlocation": "通过网页界面或移动应用上传的照片保存在 {{path}}",
     "uploadfolder": "上传文件夹",
     "uploadfolderexplanation": "可选。通过网页界面或移动应用上传的照片的保存位置。留空则使用扫描目录中的 uploads 文件夹。",
-    "uploadfolderdefault": "默认：扫描目录中的 uploads 文件夹"
+    "uploadfolderdefault": "默认：扫描目录中的 uploads 文件夹",
+    "title": "{{username}} 的媒体文件夹",
+    "text": "Lumarcade 会向 {{username}} 展示此文件夹中的项目。",
+    "nofolder": "尚未选择文件夹，请在下方选择。",
+    "removed": "保存后，Lumarcade 将不再从此文件夹扫描新项目。{{username}} 已有项目会保留，磁盘文件不会被删除。"
   },
   "sitesettings": {
     "workers_upload_profile": "上传策略：主图库 {{chunkMb}} MB 分片，私密空间 {{concurrency}} 并发上传。",
@@ -2368,14 +2557,73 @@
     "publicGalleryNamesMore_one": "{{names}} 以及另外 {{count}} 位",
     "publicGalleryNamesMore_other": "{{names}} 以及另外 {{count}} 位",
     "publicGalleryConfirmNote": "这些照片通过每位用户自己的链接本来就是公开的。用户可随时在设置中退出图库。",
-    "publicGalleryConfirmButton": "开放图库"
+    "publicGalleryConfirmButton": "开放图库",
+    "library_watch": "自动发现新文件",
+    "library_watch_description": "在图库文件夹中新增、修改或移动文件时自动感知，无需手动扫描。网络驱动器每 6 小时检查一次。",
+    "library_watch_limited": "仅每小时检查一次新文件",
+    "library_watch_limited_description": "系统允许监听的文件夹数量不足，建议调高 fs.inotify.max_user_watches（如 524288），之后几分钟内即可自动感知。",
+    "workers": "并行工作进程",
+    "workers_description": "同时扫描和处理文件的后台任务数。Lumarcade 不会超出本机内存承受范围，且至少保留 1 个。",
+    "workers_detected": "本机配置：{{cores}} 核，{{memory}} GB 内存{{source}}，可用 {{available}} GB。",
+    "workers_source_cgroup": "（容器限制）",
+    "workers_source_job": "（任务限制）",
+    "workers_gentle": "温和模式",
+    "workers_balanced": "均衡模式",
+    "workers_fast": "首次导入加速",
+    "workers_gentle_description": "仅 1 个后台进程：电脑几乎不卡顿，扫描耗时最长。",
+    "workers_balanced_description": "使用一半核心（最多 4 个），兼顾速度与流畅度。",
+    "workers_fast_description": "在内存允许范围内全速运行，首次导入完成后自动切回均衡模式。",
+    "workers_result_one": "{{count}} 个工作进程，预计占用约 {{needed}} GB / {{budget}} GB 预算。",
+    "workers_result_other": "{{count}} 个工作进程，预计占用约 {{needed}} GB / {{budget}} GB 预算。",
+    "workers_limited_memory": "受内存限制，少于 CPU 核心上限。",
+    "workers_limited_database": "使用 SQLite 时最多 4 个，避免并发写入冲突。",
+    "workers_too_small": "单个进程约需 {{needed}} GB，当前可用预算为 {{budget}} GB，仍会以单进程缓慢运行。",
+    "workers_override_one": "服务端环境变量 WORKER_CONCURRENCY 已固定为 {{count}} 个进程。",
+    "workers_override_other": "服务端环境变量 WORKER_CONCURRENCY 已固定为 {{count}} 个进程。",
+    "workers_running": "当前运行中：{{active}} / {{total}} 个活跃，因内存重启 {{recycles}} 次。",
+    "workers_faces_one": "人脸识别：{{count}} 个服务进程，约占 {{memory}} GB。",
+    "workers_faces_other": "人脸识别：{{count}} 个并行服务进程，每个约占 {{memory}} GB。",
+    "workers_faces_gpu_one": "人脸识别（GPU）：{{count}} 个服务进程，约占 {{memory}} GB 内存与 {{vram}} GB 显存。",
+    "workers_faces_gpu_other": "人脸识别（GPU）：{{count}} 个并行服务进程，每个约占 {{memory}} GB 内存与 {{vram}} GB 显存。",
+    "workers_faces_limited_memory": "人脸服务数少于工作进程（{{lanes}}）：内存不足以开启更多。",
+    "workers_faces_limited_vram": "人脸服务数少于工作进程（{{lanes}}）：超出 {{budget}} GB 可用显存预算。",
+    "workers_faces_limited_gpu": "GPU 上仅运行 1 个人脸服务（无法获取准确显存容量）。",
+    "workers_faces_limited_gpu_share": "人脸服务数少于工作进程（{{lanes}}）：2 个共享 GPU，再多不会更快。",
+    "workers_faces_override": "FACE_SIDECAR_REPLICAS 请求 {{wanted}} 个，实际可运行 {{count}} 个。",
+    "workers_faces_running_one": "当前运行中的人脸服务：{{count}} 个，占用 {{memory}} GB。",
+    "workers_faces_running_other": "当前运行中的人脸服务：{{count}} 个，占用 {{memory}} GB。",
+    "updatecheck_release_description": "每天检查一次新版本并通知管理员。不上传任何照片、用户数据或设置。",
+    "updatecount": "匿名统计服务器数量",
+    "updatecount_description": "每日检查更新时仅发送随机生成的实例 ID、版本号与安装方式，不包含任何照片、数据、设置或 IP 地址。",
+    "updatecount_unavailable": "仅在开启检查更新时生效；可通过环境变量 UPDATE_CHECK_COUNT=false 永久关闭。",
+    "headercachemax": "视频转码缓存上限",
+    "cachemax": "转换后视频缓存目录的最大容量，满时自动清理最旧的缓存；设为 0 则关闭缓存。",
+    "headercachefree": "磁盘保留剩余空间",
+    "cachefree": "缓存目录所在磁盘始终保留的最小空闲空间，避免磁盘写满导致扫描或上传失败。",
+    "cacheunit": "GB",
+    "updatecheck_local": "本地定制版（{{current}}）：已关闭官方自动更新。如需升级请手动下载新版本安装包覆盖。"
   },
   "libraryhealth": {
     "unnamedfaces": {
       "title": "还没有名字的人脸",
       "text": "有 {{count}} 张人脸还没有归到任何人物。到「人脸」页给一组脸命名，就能变成人物。",
       "action": "打开人脸"
-    }
+    },
+    "undatedtitle_one": "{{count}} 个文件缺少拍摄时间",
+    "undatedtitle_other": "{{count}} 个文件缺少拍摄时间",
+    "undatedtext": "它们会显示在时间线「无拍摄日期」分组中。重新读取元数据可补全，手动修改过的日期与地点不受影响。",
+    "readmetadata": "读取元数据",
+    "cardtitle": "图库体检",
+    "carddescription": "当前待整理项目一览，点击可直接前往处理。",
+    "rowundated": "无拍摄时间",
+    "rowunlocated": "无位置信息",
+    "rowduplicates": "待确认的重复组",
+    "open_one": "打开",
+    "open_other": "打开",
+    "undatedfootnote": "重新读取元数据仅补全文件自带的时间和位置，不会改动你手动设置的内容。",
+    "rowpeople": "未命名人物",
+    "rowduplicateswithsize": "待处理重复项（可释放 {{size}}）",
+    "rowtrashwithsize": "回收站中的项目（占用 {{size}}）"
   },
   "backup": {
     "title": "从相册备份",
@@ -2416,7 +2664,23 @@
     "photocount_other": "{{count, number}} 张照片",
     "facecount_one": "{{name}}：{{count, number}} 张人脸",
     "facecount_other": "{{name}}：{{count, number}} 张人脸",
-    "otherplaces": "其他"
+    "otherplaces": "其他",
+    "barlabel": "{{label}}：{{value}}",
+    "monthchartsummary": "{{from}} 至 {{to}} 每月项目数，最多为 {{peak}}（{{value}}）。使用方向键浏览每根柱状图。",
+    "photosperday": "每日项目数",
+    "dayheatmapyear": "年份",
+    "nodatedphotos": "暂无带拍摄日期的项目",
+    "daychartsummary": "{{from}} 至 {{to}} 每日项目数，最多在 {{peak}}（{{value}}）。方向键移动日期，回车打开当天。",
+    "less": "少",
+    "more": "多",
+    "staylabel": "{{place}}，{{from}} – {{to}}",
+    "staychartsummary": "{{from}} 至 {{to}} 按地点统计的拍摄轨迹。使用方向键查看各停留地。",
+    "cameras": "相机",
+    "lenses": "镜头",
+    "distchartsummary": "{{from}} 至 {{to}} 的{{name}}分布，最多为 {{peak}}（{{value}}）。方向键查看，回车搜索相关项目。",
+    "showall": "显示全部",
+    "showfewer": "收起部分",
+    "bucketname": "{{name}} {{value}}"
   },
   "autoalbum": {
     "subtitle": "显示 {{ autoalbumlength }} 个自动生成的相册",
@@ -2484,7 +2748,9 @@
     "numberofpeople_one": "{{count}} 位人物",
     "numberofpeople_other": "{{count}} 位人物",
     "numberingroup_one": "{{name}} 中有 {{count}} 位人物",
-    "numberingroup_other": "{{name}} 中有 {{count}} 位人物"
+    "numberingroup_other": "{{name}} 中有 {{count}} 位人物",
+    "namepeople": "命名人物",
+    "unnamed": "未命名"
   },
   "personbirthdate": {
     "menuadd": "添加出生日期…",
@@ -2556,7 +2822,15 @@
     "openPhotos_one": "打开 {{count}} 张照片",
     "openPhotos_other": "打开 {{count}} 张照片",
     "openPhoto": "打开此照片",
-    "mapHeight": "地图高度"
+    "mapHeight": "地图高度",
+    "mapMode": "地图显示方式",
+    "mapModeClusters": "聚合点",
+    "mapModeHeatmap": "热力图",
+    "year": "年份",
+    "allyears": "全部年份",
+    "emptytitle": "暂无包含位置信息的项目",
+    "emptytext": "地图需要文件中的 GPS 位置信息。可重新读取元数据（手机视频通常带有定位），或在图库选中项目后通过「更多 → 设置地点」手动标注。",
+    "emptyread": "读取元数据"
   },
   "thingalbum": {
     "showingthings": "显示前 {{number}} 个物体",
@@ -2615,7 +2889,23 @@
     "newalbumincollection": "它将加入合集 {{name}}。",
     "share": "分享",
     "addphotos": "添加照片",
-    "clicktorename": "点击重命名"
+    "clicktorename": "点击重命名",
+    "selectalbum": "选择 {{title}}",
+    "merge": "合并",
+    "mergetitle": "合并相册",
+    "mergeintolabel": "要保留的目标相册",
+    "mergeexplanation_one": "另一个所选相册中的项目和共享成员会移入目标相册，随后删除该相册（评论和点赞不保留）。",
+    "mergeexplanation_other": "其余 {{count}} 个所选相册中的项目和共享成员会移入目标相册，随后删除这些相册（评论和点赞不保留）。",
+    "mergetargetrequired": "请选择要保留的相册",
+    "mergefailed": "无法合并相册",
+    "bulkdeletetitle_one": "删除 {{count}} 个相册？",
+    "bulkdeletetitle_other": "删除这 {{count}} 个相册？",
+    "bulkdeletemessage_one": "此相册将被删除，其中的照片和视频仍保留在图库中。",
+    "bulkdeletemessage_other": "这 {{count}} 个相册将被删除，其中的照片和视频仍保留在图库中。",
+    "selectedcount_one": "已选 {{count}} 个相册",
+    "selectedcount_other": "已选 {{count}} 个相册",
+    "mergeinto": "合并到...",
+    "clearselection": "取消选择"
   },
   "albumcollections": {
     "title": "合集",
@@ -2671,7 +2961,9 @@
     "newperson": "新的名字",
     "personname": "人物姓名",
     "addperson": "新增人物",
-    "recentlytagged": "最近标记"
+    "recentlytagged": "最近标记",
+    "selected_one": "{{count}} 张人脸",
+    "selected_other": "{{count}} 张人脸"
   },
   "facesdashboard": {
     "showeveryone": "显示所有人的人脸",
@@ -2692,7 +2984,7 @@
     "sortbyconfidence": "置信度",
     "sortbydate": "日期",
     "personorder": "人物排序",
-    "personorderbyname": "A–Z",
+    "personorderbyname": "按姓名",
     "personorderbycount": "人脸最多",
     "personorderbysimilarity": "相似人脸放在一起",
     "show": "显示",
@@ -2742,7 +3034,51 @@
     "restoreselected_other": "恢复 {{count}} 张人脸",
     "restoreexplanation": "将所选人脸归还给各自原先的人物",
     "restoreall": "恢复 {{name}} 的所有人脸",
-    "restoreface": "恢复人脸"
+    "restoreface": "恢复人脸",
+    "findmorehint": "在全部项目中查找你已命名的人物，结果会出现在「{{tab}}」下。",
+    "trainshort": "查找更多照片",
+    "rejectselected": "不是此人：移至「{{group}}」",
+    "sortbynewest": "最新优先",
+    "everyone": "所有人",
+    "peopleyounamed": "已命名人物",
+    "everyonehint": "「所有人」也会显示长相相似但尚未命名的人脸。",
+    "movetogroup": "移至「{{group}}」",
+    "unnamedperson": "未命名 {{number}}",
+    "guide": {
+      "title": "如何命名人物",
+      "namegroup": "在「{{tab}}」下，点击分组旁的「{{button}}」即可输入姓名。",
+      "nameface": "在「{{tab}}」下，点击人脸上的标签（「{{button}}」）并输入姓名。",
+      "find": "点击「{{button}}」，Lumarcade 会在所有项目中自动查找相同人物。",
+      "close": "知道了",
+      "checkanswers": "浏览「{{tab}}」，名字正确点绿色对勾，不对点叉号。手机端先点选人脸再操作。"
+    },
+    "selecthint": "点击选择",
+    "selectrangehint": "点击选择；按住 Shift 点击可连续多选。",
+    "keyshint": "快捷键：C 确认，X 否定，空格选中，P 或回车查看大图，方向键切换人脸。",
+    "selectall_one": "全选 {{count, number}} 个",
+    "selectall_other": "全选全部 {{count, number}} 个",
+    "selectallof_one": "选择 {{name}} 的 {{count, number}} 张人脸",
+    "selectallof_other": "选择 {{name}} 的全部 {{count, number}} 张人脸",
+    "loadingfacesof": "正在加载 {{name}} 的人脸",
+    "confirmallcount_one": "确认 {{count, number}} 个",
+    "confirmallcount_other": "全部确认（{{count, number}}）",
+    "confirmallas_one": "确认 {{count, number}} 张为 {{name}}",
+    "confirmallas_other": "全部确认 {{count, number}} 张为 {{name}}",
+    "count": "{{count, number}}",
+    "confirmselected_one": "确认 {{count, number}} 个",
+    "confirmselected_other": "确认 {{count, number}} 个",
+    "confirmsplit_one": "{{count, number}} 张设为 {{name}}",
+    "confirmsplit_other": "{{count, number}} 张设为 {{name}}",
+    "withoutname_one": "所选中有 {{count, number}} 张人脸没有推荐姓名，未确认并保持选中。",
+    "withoutname_other": "所选中有 {{count, number}} 张人脸没有推荐姓名，未确认并保持选中。",
+    "selectiontools": "已选人脸",
+    "answerbar": "当前人脸",
+    "alreadyanswered": "此人脸已完成标记。",
+    "isthis": "这是 {{name}} 吗？",
+    "isthisreally": "确定这是 {{name}} 吗？",
+    "whoisthis": "这是谁？",
+    "restoreto": "将此人脸恢复给 {{name}}？",
+    "restorethis": "恢复此人脸？"
   },
   "scan": "扫描",
   "socialgraph": "社交图谱",
@@ -3173,7 +3509,49 @@
     "setrights_other": "已设置 {{count}} 张照片的版权信息。",
     "setrightskept_one": "{{count}} 张照片保留了其自有版权信息。",
     "setrightskept_other": "{{count}} 张照片保留了其自有版权信息。",
-    "setrightsnone": "未作更改。"
+    "setrightsnone": "未作更改。",
+    "downloadnotfoundtitle": "未下载任何文件",
+    "downloadnotfound_one": "找不到文件，请检查存放媒体文件的磁盘是否已连接。",
+    "downloadnotfound_other": "找不到文件，请检查存放媒体文件的磁盘是否已连接。",
+    "downloadincompletetitle": "部分文件缺失",
+    "downloadincomplete_one": "压缩包包含 {{included}} / {{count}} 个文件，其余找不到，请检查磁盘连接。",
+    "downloadincomplete_other": "压缩包包含 {{included}} / {{count}} 个文件，其余找不到，请检查磁盘连接。",
+    "copiedlinkcomputer_one": "已复制链接（仅本机可打开）。如需发给他人，请下载文件后再发送。",
+    "copiedlinkcomputer_other": "已复制链接（仅本机可打开）。如需发给他人，请下载文件后再发送。",
+    "copiedlinkhome_one": "已复制链接（仅家庭局域网内有效）。如需发给他人，请下载文件后再发送。",
+    "copiedlinkhome_other": "已复制链接（仅家庭局域网内有效）。如需发给他人，请下载文件后再发送。",
+    "undounconfirmed": "服务端尚未确认撤销操作，请稍后刷新页面查看结果。",
+    "saveunconfirmed": "保存响应超时，正在核对服务端实际保存状态。",
+    "keepnewerratings_one": "{{count}} 个项目在此期间被重新评分，保留最新评分",
+    "keepnewerratings_other": "{{count}} 个项目在此期间被重新评分，保留最新评分",
+    "keepnewerfacelabels_one": "{{count}} 张人脸在此期间被重新命名，保留最新命名",
+    "keepnewerfacelabels_other": "{{count}} 张人脸在此期间被重新命名，保留最新命名",
+    "facesmoved_one": "已将 {{count}} 张人脸移至「{{group}}」",
+    "facesmoved_other": "已将 {{count}} 张人脸移至「{{group}}」",
+    "facesrejected_one": "不再将此人脸推荐为 {{names}}，已移入「{{group}}」。",
+    "facesrejected_other": "不再将这 {{count}} 张人脸推荐为 {{names}}，已移入「{{group}}」。",
+    "joblost": "此任务已不在任务列表中，无法获取其最终状态。",
+    "joblosttitle": "任务已移除",
+    "trashkeptdriveaway_one": "{{count}} 个项目留在回收站中：原磁盘未连接，接回磁盘后重试。",
+    "trashkeptdriveaway_other": "{{count}} 个项目留在回收站中：原磁盘未连接，接回磁盘后重试。",
+    "trashkeptdriveawaytitle": "部分项目未能删除",
+    "trashkeptunrecognised_one": "{{count}} 个项目留在回收站中：无法识别原文件，请接回磁盘并扫描后重试。",
+    "trashkeptunrecognised_other": "{{count}} 个项目留在回收站中：无法识别原文件，请接回磁盘并扫描后重试。",
+    "addfacepicturechanged": "画框期间画面已切换，当前显示最新画面，请重新框选。",
+    "dateotherzone_one": "已跳过 {{count}} 个原本就在其他时区的项目。",
+    "dateotherzone_other": "已跳过 {{count}} 个原本就在其他时区的项目。",
+    "photosmovedlater_one": "{{count}} 个项目正在写入中，稍后将自动移动。",
+    "photosmovedlater_other": "{{count}} 个项目正在写入中，稍后将自动移动。",
+    "photosrenamedlater_one": "{{count}} 个项目正在写入中，稍后将自动重命名。",
+    "photosrenamedlater_other": "{{count}} 个项目正在写入中，稍后将自动重命名。",
+    "mergealbums_one": "已合并 {{count}} 个相册",
+    "mergealbums_other": "已合并 {{count}} 个相册",
+    "mergealbumstitle": "相册已合并",
+    "deletealbumsbulk_one": "已删除 {{count}} 个相册",
+    "deletealbumsbulk_other": "已删除 {{count}} 个相册",
+    "deletealbumsbulktitle": "相册已删除",
+    "confirmallfailed": "无法加载 {{name}} 的全部人脸，未作任何确认，请重试。",
+    "selectallfailed": "无法加载 {{name}} 的全部人脸，未作任何选择，请重试。"
   },
   "rules": {
     "1": "提取 EXIF 中的 DATE_TIME_ORIGINAL 作为本地时间",
@@ -3235,7 +3613,9 @@
     "title": "分享的照片",
     "notFound": "未找到照片，或链接已被撤销",
     "videoUnsupported": "你的浏览器无法播放此视频，很可能是因为它无法解码该格式。请尝试其他浏览器，或下载此视频。",
-    "downloadVideo": "下载视频"
+    "downloadVideo": "下载视频",
+    "expired": "此分享链接已过期",
+    "expiredHint": "请联系分享者获取新链接。"
   },
   "publicalbum": {
     "notFound": "未找到相册，或链接已过期",
@@ -3346,7 +3726,9 @@
     },
     "people": {
       "title": "未找到人物",
-      "description": "扫描图库以检测人脸，并开始为人脸添加标签，即可按人物整理照片。"
+      "description": "扫描图库以检测人脸，并开始为人脸添加标签，即可按人物整理照片。",
+      "hint": "人物相册需要先对人脸聚类，大型图库可能需要几分钟。",
+      "start": "开始识别人物"
     },
     "places": {
       "title": "未找到地点",
@@ -3451,6 +3833,25 @@
     "search": {
       "title": "没有匹配的项目",
       "description": "没有与“{{query}}”匹配的结果。请尝试其他关键词、地点、人物或日期。"
+    },
+    "watched": {
+      "photos": "复制到媒体文件夹中的照片会自动出现在这里。",
+      "videos": "复制到媒体文件夹中的视频会自动出现在这里。",
+      "screenshots": "复制到媒体文件夹中的截图会自动出现在这里。",
+      "documents": "复制到媒体文件夹中的票据、证件等文档照片会自动出现；也可以在详情里手动标记为文档。",
+      "laterlimited": "最多可能需要约 1 小时。",
+      "laternetwork": "网络驱动器上的文件夹最多可能需要 6 小时。",
+      "sooner": "想立即看到，可在设置中点击「立即查找新项目」。"
+    },
+    "uploaded": {
+      "photos": "上传的照片会自动出现在这里。",
+      "videos": "上传的视频会自动出现在这里。",
+      "screenshots": "上传的截图会自动出现在这里。",
+      "documents": "上传的文档照片会自动出现；也可以在详情里手动标记为文档。"
+    },
+    "camerastats": {
+      "title": "暂无相机数据",
+      "description": "包含 EXIF 相机、镜头或曝光参数的照片扫描后会统计在这里。"
     }
   },
   "errorstate": {
@@ -3603,14 +4004,26 @@
       "favorites": "仅收藏",
       "noscreenshots": "不含截图",
       "nodocuments": "不含文档",
-      "everything": "全部内容"
+      "everything": "全部内容",
+      "sortedby": "排序：{{what}}"
     },
     "empty": {
       "title": "没有符合此筛选条件的内容",
       "description": "更改筛选条件，查看图库中的更多内容。",
       "action": "显示全部"
     },
-    "savefailed": "无法保存你的默认视图。请重试。"
+    "savefailed": "无法保存你的默认视图。请重试。",
+    "sortlabel": "排序方式",
+    "sort": {
+      "date": "拍摄日期",
+      "size": "文件大小",
+      "length": "视频时长",
+      "largest": "从大到小",
+      "smallest": "从小到大",
+      "longest": "从长到短",
+      "shortest": "从短到长"
+    },
+    "missingviews": "整理缺项与清理"
   },
   "numberofphotos_one": "{{count}} 张照片",
   "numberofphotos_other": "{{count}} 张照片",
@@ -3720,7 +4133,8 @@
       "albumhint": "添加到相册",
       "download": "下载",
       "more": "更多",
-      "details": "详情"
+      "details": "详情",
+      "edit": "编辑"
     },
     "more": {
       "copy": "复制图片"
@@ -3814,7 +4228,8 @@
       "iso": "ISO",
       "aperture": "光圈",
       "focal": "焦距",
-      "focal35": "35 mm 等效焦距"
+      "focal35": "35 mm 等效焦距",
+      "shutter": "快门速度"
     },
     "min": "最小",
     "max": "最大",
@@ -3822,11 +4237,15 @@
     "preset": {
       "upto": "最多 {{high}}",
       "between": "{{low}} 至 {{high}}",
-      "atleast": "{{low}} 或以上"
+      "atleast": "{{low}} 或以上",
+      "faster": "{{high}} 或更快",
+      "betweenseconds": "{{low}}–{{high}} 秒",
+      "longer": "{{low}} 或更慢"
     },
     "unit": {
       "fnumber": "f/{{value}}",
-      "mm": "{{value}} mm"
+      "mm": "{{value}} mm",
+      "seconds": "{{value}} 秒"
     },
     "rating": {
       "any": "任意",
@@ -3877,7 +4296,12 @@
         "raw": "有 RAW 文件",
         "video": "主文件为视频"
       },
-      "extension": ".{{value}} 文件"
+      "extension": ".{{value}} 文件",
+      "similar": "与此项目相似",
+      "faster": "{{name}} {{high}} 或更快",
+      "betweenseconds": "{{name}} {{low}}–{{high}} 秒",
+      "longer": "{{name}} {{low}} 或更慢",
+      "equals": "{{name}} {{value}}"
     },
     "empty": {
       "title": "没有符合这些筛选条件的照片",
@@ -3891,7 +4315,8 @@
     "rejected": {
       "title": "未应用搜索筛选",
       "description": "{{message}}。请移除或更改该筛选条件以查看结果。"
-    }
+    },
+    "exposuretimeerror": "格式如 1/250 或 2 s"
   },
   "allmetadata": {
     "button": "所有元数据",
@@ -3919,7 +4344,9 @@
     "footer": "刚刚由 ExifTool 从文件中读取。不会存储任何内容。仅你可以看到。",
     "filemissingtitle": "无法读取文件",
     "readfailedtitle": "ExifTool 无法读取文件",
-    "retry": "重试"
+    "retry": "重试",
+    "driveaway": "包含此文件的磁盘未连接，请接上磁盘后重试。",
+    "anotherdrive": "这像是另一块磁盘，请接回原图库盘。如已复制到新盘，请先扫描一次。"
   },
   "backendStatus": {
     "updating": {
@@ -3971,6 +4398,17 @@
     "back": {
       "title": "Lumarcade 已恢复",
       "message": "服务器已再次响应。"
+    },
+    "closed": {
+      "title": "Lumarcade 已关闭",
+      "text": {
+        "desktop_icon": "双击桌面上的 Lumarcade 图标重新打开，本页面将自动恢复。",
+        "start_menu": "打开开始菜单输入 Lumarcade 回车重新启动，本页面将自动恢复。",
+        "dock": "点击程序坞中的 Lumarcade 重新打开，本页面将自动恢复。",
+        "applications": "在应用程序中重新打开 Lumarcade，本页面将自动恢复。",
+        "same_way": "按原来的方式重新启动 Lumarcade，本页面将自动恢复。"
+      },
+      "tab": "已关闭 · Lumarcade"
     }
   },
   "updates": {
@@ -4017,7 +4455,23 @@
         "read_only": "Lumarcade 无法在此处自动更新：它无法写入其程序文件夹旁边（例如 Program Files 中）。请按照更新步骤操作。",
         "data_in_program_folder": "Lumarcade 无法在此处自动更新：数据文件夹位于程序文件夹内，而更新会替换程序文件夹。请按照更新步骤操作。",
         "library_in_program_folder": "Lumarcade 无法在此处自动更新：照片文件夹（照片文件夹、扫描目录、上传或图库文件夹）位于程序文件夹内，而更新会替换程序文件夹。请将照片移出，或按照更新步骤操作。"
-      }
+      },
+      "duringmove": "正在迁移到安装版，完成后再更新。"
+    },
+    "howtoupdatemacos": "如何更新 Mac 版",
+    "move": {
+      "header": "安装版",
+      "title": "迁移到安装版",
+      "description": "当前 {{version}} 运行在解压目录中。安装版支持开始菜单入口、开机自启和在系统设置中卸载，图库数据目录保持不变。",
+      "start": "迁移到安装版",
+      "hint": "将从 GitHub 下载 {{version}} 安装程序并校验 SHA-256，原解压目录会保留作为备份。",
+      "downloading": "正在下载安装程序：{{received}} / {{total}}",
+      "downloadingunsized": "正在下载安装程序：{{received}}",
+      "verifying": "正在校验安装程序...",
+      "ready": "安装程序已下载并校验完成。重启后将自动完成迁移并刷新本页。",
+      "restart": "立即重启完成迁移",
+      "restarting": "正在迁移到安装版，完成后页面会自动刷新。",
+      "failed": "迁移到安装版失败：{{reason}}"
     }
   },
   "processingstatus": {
@@ -4155,6 +4609,10 @@
     "make_thumbhashes": {
       "title": "为较早的照片生成占位图",
       "description": "缩略图加载时，照片网格会显示照片的模糊预览。此次更新前添加的照片现在会根据其缩略图生成占位图。你的照片不会更改。"
+    },
+    "remove_small_thumbnails": {
+      "title": "清理旧版小缩略图",
+      "description": "1.6 及更早版本保留了已不再使用的小尺寸缩略图，清理可释放磁盘空间，原图不受影响。"
     }
   },
   "movephotos": {
@@ -4188,7 +4646,9 @@
       "shared_file_one": "{{count}} 张照片与另一张照片共享文件，将保留在原处。",
       "shared_file_other": "{{count}} 张照片与另一张照片共享文件，将保留在原处。",
       "not_on_disk_one": "{{count}} 张照片在磁盘上没有对应文件，将保留在原处。",
-      "not_on_disk_other": "{{count}} 张照片在磁盘上没有对应文件，将保留在原处。"
+      "not_on_disk_other": "{{count}} 张照片在磁盘上没有对应文件，将保留在原处。",
+      "in_trash_one": "{{count}} 个项目在回收站中，保持原位未移动。",
+      "in_trash_other": "{{count}} 个项目在回收站中，保持原位未移动。"
     },
     "listfailed": "无法读取文件夹。",
     "truncated": "未显示更多文件夹。请在上方输入路径。",
@@ -4264,7 +4724,8 @@
     "refusedrow": {
       "nextcloud": "Nextcloud 副本",
       "shared_file": "共享文件",
-      "not_on_disk": "不在磁盘上"
+      "not_on_disk": "不在磁盘上",
+      "in_trash": "在回收站中"
     },
     "firstshown": "仅显示前 {{count}} 张照片；下方会统计全部数量。",
     "summary_one": "{{count}} 张照片及其 {{files}} 个文件将获得新名称。",
@@ -4283,7 +4744,9 @@
       "shared_file_one": "{{count}} 张照片与另一张照片共享文件，将保留原名。",
       "shared_file_other": "{{count}} 张照片与另一张照片共享文件，将保留原名。",
       "not_on_disk_one": "{{count}} 张照片在磁盘上没有对应文件，将保留原名。",
-      "not_on_disk_other": "{{count}} 张照片在磁盘上没有对应文件，将保留原名。"
+      "not_on_disk_other": "{{count}} 张照片在磁盘上没有对应文件，将保留原名。",
+      "in_trash_one": "{{count}} 个项目在回收站中，保持原文件名。",
+      "in_trash_other": "{{count}} 个项目在回收站中，保持原文件名。"
     },
     "background": "此操作在后台运行。你可以关闭此对话框，继续使用。",
     "filesnote": "RAW 文件、实况照片视频和 XMP 边车文件会随照片一起重命名。不会覆盖任何文件：已占用的名称会获得 (1)、(2) 后缀。"
@@ -4376,7 +4839,27 @@
     "nameblank": "请输入文件夹名称。",
     "nameinvalid": "文件夹名称不能包含 / 或 \\，也不能为 . 或 ..",
     "choosefolderfirst": "请先选择一个已存在的文件夹",
-    "drives": "磁盘："
+    "drives": "磁盘：",
+    "photofolder": "媒体文件夹",
+    "placeholder": "请在下方选择文件夹",
+    "description": "点击包含照片或视频的文件夹（会自动包含子文件夹）。",
+    "driveshint": "媒体文件在外接硬盘上？插上硬盘后就会出现在这里。",
+    "pictures": "图片",
+    "desktop": "桌面",
+    "documents": "文档",
+    "downloads": "下载",
+    "home": "{{name}} 的其他文件夹",
+    "drive": "{{name}} 盘",
+    "missing": "此文件夹不存在。",
+    "notafolder": "这是一个文件，不是文件夹。",
+    "notallowed": "无法使用此文件夹，请选择你自己的文件夹或其他磁盘。",
+    "notallowedoutside": "只能选择 {{path}} 内的文件夹。",
+    "unreadable": "无权读取此文件夹，请检查权限。",
+    "blockedbymacos": "macOS 阻止了读取此文件夹，请在系统隐私设置中授予权限。",
+    "drivenotconnected": "包含此文件夹的磁盘未连接，请插上磁盘或另选文件夹。",
+    "unusable": "无法使用此文件夹，请另选一个。",
+    "listfailed": "无法加载文件夹列表。",
+    "retry": "重试"
   },
   "scandirectorychange": {
     "counting": "正在统计 {{username}} 的照片……",
@@ -4396,7 +4879,11 @@
     "then": "然后",
     "adminsonly": "仅管理员",
     "thislist": "此列表",
-    "note": "在字段中输入或对话框打开时，快捷键不生效。照片查看器有自己的快捷键，显示在其提示中。"
+    "note": "在字段中输入或对话框打开时，快捷键不生效。照片查看器有自己的快捷键，显示在其提示中。",
+    "onaface": "在人物识别页面的人脸上",
+    "faceconfirm": "确认推荐姓名",
+    "faceselect": "选中或取消选中人脸",
+    "facemove": "跳到下一张人脸"
   },
   "whatsnew": {
     "menu": "更新内容",
@@ -4435,7 +4922,16 @@
       "elsewhere": "将你的 {{size}} 存放在别处，大约需要花费",
       "ours": "Lumarcade，部署在你自己的服务器上",
       "ask": "LibrePhotos 是免费的开源软件，由少数志愿者在业余时间开发。如果它为你省了钱，请考虑回馈一点支持。",
-      "footer": "或<translate>帮助翻译</translate>。此提示只会显示一次。"
+      "footer": "或<translate>帮助翻译</translate>。此提示只会显示一次。",
+      "read": "Lumarcade 已读取你的媒体库。",
+      "lookedfor": "同时识别了其中的{{list}}。",
+      "found": {
+        "people": "人物",
+        "places": "地点",
+        "things": "事物",
+        "text": "文字"
+      },
+      "captions": "并为照片生成了文字描述。"
     }
   },
   "rewind": {
@@ -4876,7 +5372,42 @@
       "pullView": "临时拽出查看",
       "photo": "照片",
       "video": "视频"
-    }
+    },
+    "settingsDescription": "设置或修改私密空间的访问口令与手势解锁。",
+    "openPrivateSpace": "打开私密空间",
+    "manageSecurity": "口令与手势设置",
+    "moveTitle": "将 {{count}} 个项目移入私密空间？",
+    "moveExplanation": "项目会从主图库列表中移出并进入私密空间（磁盘原文件不复制、位置不变）；从私密空间移出即可还原。",
+    "moveConfirm": "移入 {{count}} 个",
+    "moveAction": "移入私密空间",
+    "enterTitle": "进入私密空间",
+    "enterHint": "私密空间在停止操作 3 分钟后会自动重新锁定。点击进入查看私密相册。",
+    "enterButton": "进入",
+    "enterExpired": "3 分钟无操作已自动锁定，请重新输入口令。",
+    "sessionLeft": "约 {{minutes}} 分钟无操作后自动锁定。",
+    "all": "全部",
+    "video": "视频",
+    "uploadFiles": "上传文件",
+    "uploadedCount_one": "已上传 {{count}} 个文件。",
+    "uploadedCount_other": "已上传 {{count}} 个文件。",
+    "pickAlbumFirst": "请先选择要上传到的相册。",
+    "deleteAlbum": "删除相册",
+    "deleteAlbumBody": "确定删除「{{title}}」及其中的全部文件？磁盘原文件也会一并删除且无法恢复。",
+    "deleteItemBody": "确定永久删除此文件？磁盘原文件也会一并删除且无法恢复。",
+    "deleteItemHint": "方向键切换项目，Delete 键删除当前项目。",
+    "viewer": "私密空间项目",
+    "position": "{{index}} / {{total}}",
+    "previous": "上一个",
+    "next": "下一个",
+    "loading": "加载中…",
+    "emptySpace": "私密空间暂无内容，先创建一个相册再上传或移入文件。",
+    "roam": "私密漫游",
+    "roamExplanation": "从「{{album}}」随机抽取一批，刚看过的不会在下一批重复。",
+    "roamNext": "换一批",
+    "roamExit": "退出漫游",
+    "roamEmpty": "暂无可抽取的项目，或刚刚已全部看完。",
+    "playAll": "连续播放",
+    "pausePlayback": "暂停"
   },
   "largefiles": {
     "ascending": "从小到大",
@@ -4987,7 +5518,11 @@
       "all": "库里还没有视频。",
       "filtered": "当前方向下没有视频。",
       "showAll": "查看全部视频"
-    }
+    },
+    "info": "文件属性",
+    "addToAlbum": "移入相册 / 文件夹",
+    "moveToTrash": "移入回收站",
+    "trashed": "已移入回收站"
   },
   "settingsMode": {
     "title": "设置显示模式",
@@ -5031,5 +5566,812 @@
     "cfStep1": "在 Cloudflare Zero Trust 控制台创建 Tunnel（建议同时开启 Cloudflare Access 邮箱验证保护）。",
     "cfStep2": "隧道转发目标只填写主图库地址：",
     "cfStep3": "切勿映射 8001 端口；仅当你已配好 Cloudflare Access 等外层登录校验时，才关闭上方纯本地开关。"
+  },
+  "photodrive": {
+    "switched": "当前图库盘已切换为 {{name}}",
+    "switchedtext": "Lumarcade 已自动切换到该磁盘。",
+    "change": "更改文件夹",
+    "found": "你的媒体文件现在位于 {{name}}",
+    "foundtext": "你的相册、人物和评分都会保留。",
+    "copy": "{{name}} 上也有你的媒体副本",
+    "copytext": "{{name}} 是另一个存有副本的磁盘，你之前使用的磁盘当前未连接。",
+    "part": "{{name}} 上存有部分媒体副本",
+    "parttext_one": "{{name}} 看起来像是媒体副本，但缺少 {{count, number}} 个文件。要保留全部文件，请接回之前的磁盘。",
+    "parttext_other": "{{name}} 看起来像是媒体副本，但缺少 {{count, number}} 个文件。要保留全部文件，请接回之前的磁盘。",
+    "several": "多个磁盘上都存有你的媒体文件",
+    "severaltext": "请选择 Lumarcade 要使用的磁盘。",
+    "use": "使用此文件夹",
+    "usedrive": "使用 {{name}}",
+    "usecopy": "使用 {{name}} 上的副本",
+    "usepart_one": "使用 {{name}} 上的副本（缺少 {{count, number}} 个项目）",
+    "usepart_other": "使用 {{name}} 上的副本（缺少 {{count, number}} 个项目）",
+    "close": "关闭"
+  },
+  "photosort": {
+    "bestmatch": "最佳匹配",
+    "largestfirst": "文件从大到小",
+    "smallestfirst": "文件从小到大",
+    "largestshown": "显示最大的 {{shown, number}} 个",
+    "smallestshown": "显示最小的 {{shown, number}} 个"
+  },
+  "desktopapp": {
+    "quit": "退出 Lumarcade",
+    "ask": {
+      "title": "确定要退出 Lumarcade 吗？",
+      "working": "Lumarcade 仍在后台处理任务。现在退出，下次打开时会继续。",
+      "uploading": "仍有文件尚未上传完成。现在退出会中断上传，已上传的文件会保留。",
+      "keep": "保持运行"
+    },
+    "failed": "暂时无法关闭 Lumarcade，请稍后重试。",
+    "start": {
+      "title": "开机自动启动 Lumarcade？",
+      "text": "开启后每次开机即可直接使用，它在后台静默运行，不会弹出多余窗口。",
+      "dock": "如未添加，也可将应用拖入程序坞方便打开。",
+      "later": "随时可在设置中更改此选项。",
+      "yes": "是",
+      "no": "否",
+      "setting": "开机自动启动 Lumarcade"
+    }
+  },
+  "showinfolder": {
+    "windows": "在文件资源管理器中显示",
+    "macos": "在访达中显示",
+    "failedtitle": "未能打开文件夹",
+    "failed": "出现错误，请重试。",
+    "drivenotconnected": "包含此文件的磁盘未连接，请接上后重试。",
+    "anotherdrive": "这像是另一块磁盘，请接回原图库盘后重试。",
+    "filemissing": "文件已不在原路径。如你移动了文件，请重新扫描图库。",
+    "notinlibrary": "该文件所在的文件夹已不再属于你的图库。",
+    "toomany": "短时间内打开了过多文件夹，请稍等一分钟再试。",
+    "latertitle": "即将打开文件夹",
+    "later": "磁盘响应较慢，如长时间未打开，请检查磁盘连接。"
+  },
+  "editor": {
+    "open": "编辑 (E)",
+    "unsupported": {
+      "short": "当前浏览器不支持编辑器（需要 WebGL 2）",
+      "long": "当前浏览器无法运行照片编辑器，需要支持浮点渲染的 WebGL 2。请使用新版 Chrome、Edge、Firefox 或 Safari，并开启硬件加速。"
+    },
+    "renderFailed": "无法绘制预览，请关闭编辑器后重试。",
+    "contextLost": "显卡上下文已重置，预览即将恢复。",
+    "canvas": "已编辑照片",
+    "panel": "编辑工具栏",
+    "loading": "正在打开编辑器",
+    "driveaway": "原图磁盘未连接，接上磁盘后即可编辑。",
+    "anotherdrive": "当前像是另一块磁盘，请接回原图库盘后编辑。",
+    "backToPhoto": "返回照片",
+    "close": "关闭 (Esc)",
+    "undo": "撤销 ({{shortcut}})",
+    "redo": "重做 ({{shortcut}})",
+    "nothingToUndo": "没有可撤销的操作",
+    "nothingToRedo": "没有可重做的操作",
+    "compare": "按住对比原图（含裁剪与旋转）(\\)",
+    "reset": "重置全部编辑",
+    "nothingToReset": "没有可重置的编辑",
+    "more": "更多操作",
+    "revert": "恢复为原图...",
+    "save": "保存",
+    "nothingToSave": "没有需要保存的更改",
+    "saved": "编辑已保存",
+    "saving": "正在保存编辑…",
+    "reverting": "正在恢复为原图…",
+    "reverted": "已恢复显示原图",
+    "mode": {
+      "label": "编辑模式",
+      "simple": "简洁",
+      "advanced": "专业"
+    },
+    "zoom": {
+      "percent": "{{percent}}%",
+      "fit": "适应窗口",
+      "actual": "100%"
+    },
+    "slider": {
+      "reset": "重置{{control}}"
+    },
+    "section": {
+      "reset": "重置{{section}}"
+    },
+    "unsaved": {
+      "title": "保存更改？",
+      "message": "你对这张照片的编辑尚未保存。",
+      "discard": "放弃",
+      "keep": "继续编辑"
+    },
+    "revertDialog": {
+      "title": "恢复为原图？",
+      "message": "这将清除当前编辑与历史记录并恢复显示原图，原始文件本身从未被修改。",
+      "confirm": "恢复原图"
+    },
+    "editedElsewhere": {
+      "title": "替换别处保存的编辑？",
+      "message": "在你打开编辑器后，该照片在其他标签页或应用中被保存了新编辑。保存你的版本将覆盖它。",
+      "confirm": "用我的覆盖",
+      "keep": "继续编辑"
+    },
+    "simple": {
+      "adjust": "调节",
+      "filters": "滤镜",
+      "crop": "裁剪与旋转",
+      "brightness": "亮度",
+      "contrast": "对比度",
+      "highlights": "高光",
+      "shadows": "阴影",
+      "saturation": "饱和度",
+      "warmth": "色温",
+      "tint": "色调",
+      "sharpness": "锐化",
+      "vignette": "暗角",
+      "resetAdjustments": "重置调节"
+    },
+    "filters": {
+      "original": "原图",
+      "vivid": "鲜艳",
+      "warm": "暖调",
+      "cool": "冷调",
+      "fade": "褪色",
+      "matte": "哑光",
+      "punch": "通透",
+      "golden": "金色",
+      "cinematic": "电影",
+      "mono": "黑白",
+      "monoContrast": "高反差黑白",
+      "sepia": "复古棕",
+      "film": "胶片",
+      "strength": "强度"
+    },
+    "crop": {
+      "frame": "裁剪框。方向键微调，按住 Shift 大步移动。",
+      "frameRole": "裁剪框",
+      "aspect": "宽高比",
+      "free": "自由",
+      "original": "原图比例",
+      "swap": "切换横竖",
+      "swapUnavailable": "该比例仅支持单一方向",
+      "straighten": "拉直",
+      "rotateFlip": "旋转与翻转",
+      "rotateLeft": "向左旋转",
+      "rotateRight": "向右旋转",
+      "flipHorizontal": "水平翻转",
+      "flipVertical": "垂直翻转",
+      "reset": "重置裁剪与旋转"
+    },
+    "advanced": {
+      "light": "光效",
+      "color": "色彩",
+      "effects": "效果",
+      "detail": "细节",
+      "crop": "裁剪与旋转",
+      "presets": "预设",
+      "toneCurve": "色调曲线",
+      "colorMixer": "混色器",
+      "bwMix": "黑白混合",
+      "colorGrading": "色彩分级",
+      "history": "历史记录"
+    },
+    "control": {
+      "exposure": "曝光",
+      "contrast": "对比度",
+      "highlights": "高光",
+      "shadows": "阴影",
+      "whites": "白色色阶",
+      "blacks": "黑色色阶",
+      "temperature": "色温",
+      "tint": "色调",
+      "vibrance": "自然饱和度",
+      "saturation": "饱和度",
+      "texture": "纹理",
+      "clarity": "清晰度",
+      "dehaze": "去雾",
+      "vignette": "暗角",
+      "midpoint": "中点",
+      "feather": "羽化",
+      "roundness": "圆度",
+      "grain": "颗粒",
+      "grainSize": "颗粒大小",
+      "roughness": "粗糙度",
+      "sharpening": "锐化",
+      "radius": "半径",
+      "noiseReduction": "降噪",
+      "colorNoise": "杂色抑制"
+    },
+    "openEdited": "编辑 (E)（当前为已编辑版）",
+    "histogram": {
+      "label": "直方图",
+      "shadowsClipped": "阴影溢出",
+      "highlightsClipped": "高光溢出"
+    },
+    "curve": {
+      "channel": "曲线通道",
+      "master": "全部",
+      "red": "红",
+      "green": "绿",
+      "blue": "蓝",
+      "box": "色调曲线（{{channel}}）。点击曲线添加控制点。",
+      "point": "第 {{index}} / {{count}} 个控制点（{{channel}}）。方向键移动，Delete 删除。",
+      "pointValue": "输入 {{input}} · 输出 {{output}}",
+      "hint": "点击曲线添加控制点；双击控制点或拖出区域可删除。",
+      "reset": "重置曲线（{{channel}}）"
+    },
+    "color": {
+      "treatment": "色彩模式",
+      "color": "彩色",
+      "bw": "黑白"
+    },
+    "band": {
+      "red": "红",
+      "orange": "橙",
+      "yellow": "黄",
+      "green": "绿",
+      "aqua": "青",
+      "blue": "蓝",
+      "purple": "紫",
+      "magenta": "洋红"
+    },
+    "mixer": {
+      "bands": "色相范围",
+      "bandChanged": "{{band}}（已修改）",
+      "hue": "色相",
+      "saturation": "饱和度",
+      "luminance": "明度"
+    },
+    "grading": {
+      "shadows": "阴影",
+      "midtones": "中间调",
+      "highlights": "高光",
+      "global": "全局",
+      "readout": "{{hue}}° · {{sat}}",
+      "wheel": "{{wheel}}色轮。左右键调节色相，上下键调节强度。",
+      "valueText": "色相 {{hue}}°，强度 {{sat}}",
+      "luminance": "明度",
+      "wheelLuminance": "{{wheel}}明度",
+      "blending": "混合",
+      "balance": "平衡"
+    },
+    "presets": {
+      "list": "预设"
+    },
+    "copyPaste": {
+      "copy": "复制编辑参数",
+      "paste": "粘贴编辑参数",
+      "copied": "已复制编辑参数，打开其他照片后选择「粘贴编辑参数」即可应用。",
+      "nothing": "暂无可粘贴的参数：请先在已编辑照片上选择「复制编辑参数」。"
+    },
+    "history": {
+      "list": "编辑历史",
+      "original": "原图",
+      "crop": "裁剪",
+      "preset": "滤镜：{{name}}",
+      "auto": "自动调节",
+      "paste": "粘贴参数",
+      "reset": "重置",
+      "import": "导入",
+      "unknown": "编辑",
+      "rotate": "旋转 {{degrees}}°",
+      "aspect": "宽高比 {{ratio}}",
+      "curveMaster": "色调曲线",
+      "curveRed": "色调曲线：红",
+      "curveGreen": "色调曲线：绿",
+      "curveBlue": "色调曲线：蓝",
+      "mixerHue": "{{band}}色相",
+      "mixerSaturation": "{{band}}饱和度",
+      "mixerLuminance": "{{band}}明度",
+      "bwMix": "黑白 {{band}}",
+      "wheel": "{{wheel}}色调",
+      "treatmentColor": "恢复彩色"
+    },
+    "auto": {
+      "label": "自动",
+      "hint": "根据直方图自动优化光影",
+      "notReady": "照片仍在加载中",
+      "inCrop": "裁剪模式下不可用，请先退出裁剪"
+    },
+    "split": {
+      "toggle": "并排对比前后效果 (Y)",
+      "before": "编辑前",
+      "after": "编辑后",
+      "divider": "对比分割线，方向键可左右移动。",
+      "inCrop": "裁剪模式下不可用"
+    },
+    "panelToggle": {
+      "collapse": "收起调节面板",
+      "expand": "展开调节面板"
+    }
+  },
+  "demoSite": {
+    "badge": "只读演示",
+    "badgeHint": "这是一个包含示例媒体的公开演示站点，可自由浏览但无法修改内容。",
+    "signInTitle": "只读演示模式",
+    "signInBody": "使用账号 {{username}}、密码 {{password}} 登录浏览。",
+    "signInButton": "登录演示站点",
+    "impressum": "站点声明",
+    "privacy": "隐私说明",
+    "legalLinks": "法律信息"
+  },
+  "preparation": {
+    "tryagain": "重试",
+    "downloaded": "已下载 {{received}} / {{total}}",
+    "read_one": "已读取 {{current, number}} / {{count, number}} 个项目",
+    "read_other": "已读取 {{current, number}} / {{count, number}} 个项目",
+    "waiting": {
+      "title": "正在准备你的媒体库",
+      "description": "Lumarcade 即将开始读取你的文件。",
+      "downloading": "首次运行需要下载识别模型（仅下载一次）。完成后将开始读取本地文件，所有文件均在本地处理，不会上传到任何地方。"
+    },
+    "looking": {
+      "title": "正在查找媒体文件",
+      "description": "首批项目很快就会出现。"
+    },
+    "reading": {
+      "title": "正在读取媒体文件",
+      "description": "项目会陆续自动显示，无需一直停留在当前页面。",
+      "more_one": "已读取 {{current, number}} / {{count, number}} 个项目，其余正在处理。",
+      "more_other": "已读取 {{current, number}} / {{count, number}} 个项目，其余正在处理。"
+    },
+    "folderproblem": "{{problem}} 当前媒体文件夹：{{folder}}。",
+    "folderclosed": {
+      "title": "无法打开媒体文件夹"
+    },
+    "driveunplugged": {
+      "title": "包含媒体文件的磁盘未连接"
+    },
+    "foldermissing": {
+      "title": "找不到媒体文件夹",
+      "description": "无法打开 {{folder}}。若该文件夹在外接硬盘上，请连接硬盘后重试。"
+    },
+    "failed": {
+      "title": "读取媒体文件失败",
+      "description": "读取文件夹时遇到问题，原文件未被改动，请重试。"
+    },
+    "search": {
+      "title": "媒体库仍在准备中",
+      "reading_one": "已读取 {{current, number}} / {{count, number}} 个项目，搜索结果暂不完整。",
+      "reading_other": "已读取 {{current, number}} / {{count, number}} 个项目，搜索结果暂不完整。",
+      "recognising_one": "已分析 {{current, number}} / {{count, number}} 个项目，搜索结果暂不完整。",
+      "recognising_other": "已分析 {{current, number}} / {{count, number}} 个项目，搜索结果暂不完整。",
+      "waiting": "即将开始分析媒体内容，在此之前搜索结果暂不完整。",
+      "downloading": "正在下载内容识别组件：{{progress}}。完成后即可完整搜索。",
+      "missingtitle": "暂无法识别画面内容",
+      "missing": "需要先下载一次识别模型，下载完成前搜索结果暂不完整。",
+      "download": "立即下载",
+      "failed": "识别模型下载失败，请检查网络连接后重试。"
+    },
+    "list": {
+      "fills": "仍在读取媒体文件，符合条件的内容会自动显示。",
+      "comeback": "仍在读取媒体文件，完成后请再回来查看。"
+    }
+  },
+  "setup": {
+    "question": "第 {{number}} / {{count}} 步",
+    "finished": "完成",
+    "back": "上一步",
+    "goal_title": "你希望如何使用 Lumarcade？",
+    "goal_here": "Lumarcade 运行在这台电脑本地，照片和视频不会上传到互联网。",
+    "goal_server": "所有文件都保存在你自己的设备上。",
+    "goal_find": "快速找到想要的照片",
+    "goal_find_text": "例如搜索：海边的狗。",
+    "goal_phone": "在手机上也能浏览",
+    "goal_phone_text": "直接用手机浏览器打开。",
+    "goal_family": "与家人共享",
+    "goal_family_text": "每人拥有独立的用户名和密码。",
+    "name_title": "你的名字是？",
+    "name_text": "使用你的名字和密码即可登录。",
+    "name_text_asking": "电脑确认是你本人后即可打开图库。",
+    "name_text_without": "在此电脑上无需密码即可直接打开图库。",
+    "name_label": "用户名",
+    "name_missing": "请输入你的名字。",
+    "password_label": "设置密码",
+    "password_find": "用于保护你的图库隐私。",
+    "password_here": "登录时需要输入此密码。",
+    "password_phone": "在手机上登录时也需要输入。",
+    "password_family": "仅归你本人使用，其他家人各自设置。",
+    "without_password": "任何使用你当前电脑账户的人都可以查看图库。",
+    "own_account_windows": "在 Windows 中为其他家人创建独立账户。",
+    "own_account_macos": "在 Mac 上为其他家人创建独立账户。",
+    "want_asking_windows": "每次通过 Windows 身份验证确认",
+    "want_asking_macos": "每次通过 Mac 身份验证确认",
+    "want_no_asking": "免验证直接打开",
+    "asking_windows": "关闭超过 15 分钟或注销后，Windows 会请求 PIN 或密码，无需额外记忆软件密码。",
+    "asking_macos": "关闭超过 15 分钟或注销后，Mac 会请求触控 ID 或密码，无需额外记忆软件密码。",
+    "asking_limits": "这可防止他人随意打开你的电脑查看，但知道你系统 PIN 的人仍可访问。磁盘上的原文件本身保持不变。",
+    "cannot_ask": "此电脑当前未设置系统密码，无法代为验证身份。请设置软件密码或无密码继续。",
+    "want_no_password": "不设置密码",
+    "password_needed": "当前会话已超时，请设置密码或重新打开 Lumarcade。",
+    "password_short_one": "密码至少需要 {{count}} 个字符。",
+    "password_short_other": "密码至少需要 {{count}} 个字符。",
+    "sign_in_again": "用户名和密码已保存，但自动登录失败，请重试。",
+    "folder_title": "你的媒体文件存放在哪里？",
+    "folder_text": "原文件会留在原地，Lumarcade 不会移动或复制它们。",
+    "folder_family": "请选择只属于你自己的文件夹，其他家人可各自选择。",
+    "folder_mac": "Mac 可能会弹窗询问是否允许访问该文件夹，请点击「允许」。",
+    "folder_later": "你也可以稍后再选择文件夹。",
+    "folder_without": "暂不选择文件夹",
+    "folder_read": "开始读取媒体库",
+    "end_reading_title": "正在读取你的媒体库",
+    "end_reading_text": "首批内容读取后即可浏览，后台会继续完成剩余扫描。",
+    "end_title": "准备就绪",
+    "end_text": "请在下一页选择存放媒体文件的文件夹。",
+    "search_title": "搜你想找的画面",
+    "search_text": "输入关键词即可查找，例如：海边的狗。读取完成后即可使用。",
+    "reopen_title": "以后如何再次打开",
+    "reopen_desktop_icon": "双击桌面上的 Lumarcade 图标即可打开。",
+    "reopen_windows_installed": "打开开始菜单，输入 Lumarcade 并按回车。",
+    "reopen_windows_zip": "再次双击解压目录中的 librephotos.exe。",
+    "reopen_macos": "在「应用程序」中双击 Lumarcade Server。",
+    "reopen_server": "在浏览器打开 {{address}}，建议加入书签。",
+    "sign_in_title": "登录",
+    "sign_in_name": "你的名字是 {{name}}。",
+    "sign_in_names": "你的名字是 {{name}}，输入 {{username}} 也可以。",
+    "sign_in_password": "同时需要输入你设置的密码。",
+    "sign_in_none": "本机无需密码，点击「打开 Lumarcade」即可进入。",
+    "devices_title": "在手机和其他设备上访问",
+    "devices_desktop": "目前仅限在这台电脑上打开。",
+    "devices_desktop_link": "同时允许其他设备访问",
+    "devices_server": "在其他设备的浏览器打开 {{address}}，使用你的账号密码登录。",
+    "devices_server_here": "在手机浏览器输入相同地址（将 {{host}} 替换为这台电脑的名称或局域网 IP）。",
+    "family_title": "家人账号",
+    "family_text": "可在「设置 → 系统与高级」中为每位家人创建独立账号和密码。",
+    "settings_title": "更多设置",
+    "settings_text": "上传、注册与更新选项均在「设置」中管理。",
+    "open_photos": "查看我的图库",
+    "open_app": "打开 Lumarcade"
+  },
+  "ownwindow": {
+    "photos_title": "打开你的图库",
+    "photos_text": "当前未设置密码，将在新窗口中打开图库。",
+    "photos_asks_windows": "将在新窗口中打开图库，Windows 会先确认是你本人。",
+    "photos_asks_macos": "将在新窗口中打开图库，Mac 会先确认是你本人。",
+    "photos_open": "打开 Lumarcade",
+    "first_title": "请先设置密码",
+    "first_text": "图库已不再仅限你一人使用，查看前请先设置访问密码。",
+    "password_open": "设置密码",
+    "opened": "已打开新窗口，你可以关闭当前页面。",
+    "not_opened": "未能打开新窗口，请重启 Lumarcade 后重试。",
+    "asking_windows": "Windows 正在确认身份，请在弹窗中确认。",
+    "asking_macos": "Mac 正在确认身份，请在弹窗中确认。",
+    "cancelled": "你取消了身份确认，未作任何更改。",
+    "cancelled_command": "如无法弹窗确认，请使用命令行修改。",
+    "busy": "已有身份确认窗口在等待处理，请先完成它。",
+    "unavailable": "此电脑无法验证当前用户身份（例如系统账户未设密码），请参见手册通过命令行设置密码。",
+    "unavailable_windows": "Windows 无法确认身份（例如系统账户未设密码）。",
+    "command_windows": "请改用命令 librephotos.exe manage changepassword。",
+    "unavailable_macos": "Mac 无法验证你的身份。",
+    "command_macos": "请改用命令 LibrePhotos Server manage changepassword。",
+    "forgotten": "忘记密码？",
+    "forgotten_here": "在这台电脑上重设密码",
+    "forgotten_other_device": "可由图库管理员在运行软件的电脑上重设密码。",
+    "forgotten_server": "管理员可使用 manage.py changepassword 命令重设密码。",
+    "forgotten_server_link": "查看方法",
+    "reset_text": "这是初始化 Lumarcade 的管理员密码。"
+  },
+  "devices": {
+    "title": "手机与其他设备",
+    "card_text": "在手机上浏览图库，或与家人共用。",
+    "card_open": "查看方法",
+    "now_here": "当前仅限在本机打开。",
+    "switch_title": "同时允许手机或家人设备访问",
+    "change_reach": "开启后，同一家庭局域网内的手机和电脑均可打开。",
+    "change_password": "访问密码将保护你的图库安全。",
+    "change_stay": "现有项目、相册与人物数据均会保留。",
+    "password_description": "在手机上登录时同样输入此密码。",
+    "has_password": "在手机上使用你的名字和密码登录。",
+    "ask_windows": "Windows 可能会弹出防火墙询问，请点击「允许」。",
+    "ask_macos": "Mac 可能会询问是否允许传入连接，请点击「允许」。",
+    "home_only": "请仅在家庭等可信局域网内使用，勿在公共场所使用。",
+    "allow": "允许局域网设备访问",
+    "connect_title": "在手机上打开 Lumarcade",
+    "connect_wifi": "请确保手机与这台电脑连接同一个 Wi-Fi。",
+    "connect_scan": "用手机相机扫描下方二维码，或在手机浏览器输入：",
+    "connect_sign_in": "输入账号登录（{{names}}）并填写密码。",
+    "connect_sign_in_without": "按与本机相同的方式登录，你当前未设置密码。",
+    "connect_running": "需保持这台电脑开机且 Lumarcade 处于运行状态。若局域网 IP 变化，可随时在此查看最新地址。",
+    "no_address": "暂未获取到局域网地址，请确认电脑已联网并刷新页面。",
+    "qr_label": "Lumarcade 访问地址二维码",
+    "family": "为每位家人创建独立的用户名和密码",
+    "trouble_title": "如果手机打不开",
+    "trouble_wifi": "确认手机连的是家庭正常 Wi-Fi，而非手机流量或访客网络。",
+    "trouble_windows_private": "在电脑「设置 → 网络和 Internet」中将当前网络设为「专用网络」。",
+    "trouble_windows_firewall": "打开「Windows 安全中心 → 防火墙和网络保护 → 允许应用通过防火墙」，勾选 Lumarcade。",
+    "trouble_macos": "在 Mac「系统设置 → 网络 → 防火墙 → 选项」中允许 Lumarcade Server。",
+    "close_text": "关闭后其他设备将无法再访问，你的密码会保留。",
+    "close_before": "携带电脑外出连接公共网络前，建议先关闭。",
+    "close": "恢复仅本机访问",
+    "change_elsewhere": "只能在运行 Lumarcade 的本机上修改此项。",
+    "given": "启动时已通过命令行指定了监听地址，如需在此开关请去掉监听参数启动。",
+    "server_title": "在其他设备上打开 Lumarcade",
+    "cannot_open": "无法开启局域网访问，可能端口被占用，请重启电脑后重试。",
+    "password_saved": "密码已保存。",
+    "password_first": "请先为自己设置密码，再开启多设备访问。"
+  },
+  "usersettings": {
+    "advanced": "高级",
+    "changed": "已修改项：{{settings}}",
+    "hideadvanced": "收起高级选项",
+    "look": {
+      "title": "语言与外观",
+      "languagehint": "同时决定智能识别事物标签所使用的语言。",
+      "scheme": "浅色或深色模式",
+      "schemehint": "仅对当前设备生效。",
+      "schemeauto": "跟随系统",
+      "slideshow": "幻灯片每张停留时间"
+    },
+    "account": {
+      "title": "账号与媒体文件夹",
+      "profile": "姓名、头像、邮箱与密码在个人资料中修改。",
+      "openprofile": "打开个人资料",
+      "folderhint": "Lumarcade 会展示此文件夹及其子文件夹中的项目。",
+      "nofolder": "尚未选择文件夹",
+      "choosefolder": "选择文件夹",
+      "otherfolder": "更换文件夹",
+      "otherfolderkeeps": "已展示的项目会保留。",
+      "removefolder": "停用此文件夹",
+      "removetitle": "停用此文件夹？",
+      "removemessage": "停用后不再从此目录扫描新项目，暂无法上传新文件；已展示项目保留，原文件不会被删除。",
+      "removeconfirm": "停用",
+      "folderremoved": "已停用该文件夹。",
+      "folderfromadmin": "管理员已为你指定了媒体文件夹。",
+      "nofolderfromadmin": "你还没有媒体文件夹，请联系管理员为你指定。",
+      "changeinsettings": "可在设置中更换文件夹。"
+    },
+    "photos": {
+      "title": "图库与文件",
+      "about": "日期规则、去重阈值、视频转码、版权以及是否将修改写回原文件。",
+      "rating": "收藏与星标方式",
+      "ratinghint": {
+        "favorite": "一键标为收藏；取消收藏时也会清除其他软件写入的星标。",
+        "stars": "可评 1～5 星；达到 {{stars}} 星及以上的项目会自动归入「收藏」。"
+      },
+      "files": "文件写入、收藏与时区",
+      "favoritestars": "自动归入收藏的最低星数",
+      "favoritestarshint": "达到此星数的项目会出现在「收藏」中；点击收藏时也会设为该星数。",
+      "timezone": "默认时区",
+      "timezonehint": "用于未携带时区信息的视频和照片，以及「回忆」的每日日期判断。",
+      "dates": "拍摄日期读取方式",
+      "series": "连拍堆栈分组",
+      "serieshint": "自动把连拍照片折叠成一组。可靠模式仅依据相机标记，猜测模式会按时间和画面相似度归组。",
+      "seriesaddhint": "可靠模式准确但可能漏掉部分连拍；猜测模式找得更多但偶尔会误合。",
+      "seriessure": "可靠模式",
+      "seriesguess": "智能猜测",
+      "duplicates": "重复项检测",
+      "alike": "重复判定严格度",
+      "alikehint": "严格模式仅匹配几乎完全一致的文件；宽松模式会找出更多相似文件。",
+      "forgetunchecked": "每次扫描前清空未处理列表",
+      "forgetuncheckedhint": "重新查找重复项前移除尚未确认的旧分组，不会删除任何文件。",
+      "videos": "视频",
+      "convertvideos": "播放前转码所有视频"
+    },
+    "recognition": {
+      "title": "人物、事物与搜索",
+      "about": "控制识别灵敏度与搜索展示数量，默认设置适合大多数人。",
+      "text": "自动识别同一人物并归类，你只需填上名字。",
+      "namepeople": "命名人物",
+      "thingsandsearch": "事物识别与搜索",
+      "things": "每张照片识别的事物数量",
+      "thingshint": "如海滩、小狗等标签。数量越多越容易搜到，但也可能多出误判。",
+      "thingschoices": {
+        "sure": "仅高置信度",
+        "standard": "标准",
+        "more": "更多",
+        "all": "全部"
+      },
+      "lookalikes": "展示视觉相似的补充结果",
+      "lookalikeshint": "即使文件没有文字标签，也会按画面相似度匹配。",
+      "lookalikeschoices": {
+        "upto": "最多 {{number}} 个",
+        "none": "不显示"
+      },
+      "people": "人物识别",
+      "smallfaces": "忽略过小的人脸",
+      "smallfaceshint": "忽略背景路人等极小人脸（按占画面短边比例过滤），对新扫描生效。",
+      "smallfacesoff": "保留检测到的所有人脸。",
+      "groupsize": "成组所需最少人脸数",
+      "groupsizehint": "数值越小会生成越多分组（包含不太熟的人）。",
+      "strictness": "分组严格度",
+      "strictnesshint": "数值越高，只把高度相似的人脸归为同一人。",
+      "joining": "自动合并相似人物分组",
+      "joininghint": "数值过高可能会把长相相近的亲友混为同一人。",
+      "nametags": "将人名写回照片文件",
+      "nametagshint": "命名后同时按「写入方式」保存人名与人脸框位置，Lightroom 等软件可读取。",
+      "nametagsneedfiles": "请先在「图库与文件」中将写入方式设为「写入 sidecar」或「写入媒体文件」。",
+      "captions": "智能描述",
+      "captionsknow": "描述中结合已知信息",
+      "captionsknowhint": "生成照片一句话描述时，可附带人物与地点信息。",
+      "captionspeople": "包含人物姓名",
+      "captionsplace": "包含拍摄地点",
+      "groupshint": "自动把相似的未命名人脸归成一组，以下参数将在下次人物聚类时生效。"
+    },
+    "sharing": {
+      "about": "控制通过公开链接访问时可见的信息范围。",
+      "nameshint": "开启后，收到分享链接的人也能看到你命名的人名（未命名人脸永不显示）。",
+      "links": "公开链接默认展示内容",
+      "linkshint": "单个相册可在各自设置中覆盖这些默认开关。",
+      "gallerynever": "以下内容永不对外展示：原文件名、目录路径、未命名人脸、已隐藏/已归档/私密空间内容、标签与评分。"
+    }
+  },
+  "shareTarget": {
+    "ready_one": "已准备好上传 {{count}} 个文件。",
+    "ready_other": "已准备好上传 {{count}} 个文件。",
+    "folder": "上传子文件夹",
+    "folderhint": "可选：填写上传目录下的子文件夹名（如 2026-06），留空则使用默认目录。",
+    "folderexample": "2026-06",
+    "album": "添加到相册",
+    "albumhint": "留空则仅放入图库。",
+    "noalbum": "不添加到相册",
+    "upload": "上传",
+    "choose": "从相册选择",
+    "title": "分享到 Lumarcade",
+    "subtitle": "你分享的文件会上传到这里",
+    "reading": "正在读取分享内容…",
+    "nothing": "未收到任何文件，请在系统相册中选择照片或视频分享到 Lumarcade。",
+    "uploaded": "已上传 {{done}} / {{total}}。",
+    "uploadedSome": "已上传 {{done}} / {{total}}；{{failed}} 个失败，可重新分享。",
+    "tolibrary": "打开图库"
+  },
+  "namepeople": {
+    "action_one": "命名 {{count}} 位人物",
+    "action_other": "命名 {{count}} 位人物",
+    "title": "命名人物",
+    "subtitle": "系统已聚好以下人物分组，只差一个名字",
+    "progress": "第 {{position}} / {{total}} 位",
+    "faces_one": "{{count}} 张人脸",
+    "faces_other": "{{count}} 张人脸",
+    "name": "姓名",
+    "required": "请输入姓名，或跳过此人。",
+    "toolong": "姓名过长。",
+    "placeholder": "这是谁？",
+    "save": "保存并下一个",
+    "skip": "跳过",
+    "back": "返回人物",
+    "done": "所有分组都已命名",
+    "doneicon": "✓",
+    "donedescription": "当前没有待命名分组，下次扫描或聚类后出现的新人物会显示在这里。"
+  },
+  "notices": {
+    "offline": "当前处于离线状态",
+    "offlinetext": "媒体来自本地服务端，恢复连接后即可继续加载。",
+    "install": "将 Lumarcade 添加到主屏幕",
+    "installtext": "在浏览器菜单中选择「添加到主屏幕」，即可全屏使用并支持系统分享上传。"
+  },
+  "integrity": {
+    "title": "图库完整性检查",
+    "subtitle": "检查无法正常显示的项目及数量",
+    "description": "统计缺失原文件、缺失缩略图、未读取视频或缺少基础元数据的项目。",
+    "allgood": "全部 {{total}} 个项目均完整无误",
+    "summary_one": "共 {{total}} 个项目中，有 {{count}} 个存在异常",
+    "summary_other": "共 {{total}} 个项目中，有 {{count}} 个存在异常",
+    "no_file": "缺少文件记录",
+    "no_thumbnail": "缺少缩略图",
+    "unprobed_videos": "未读取的视频",
+    "no_metadata": "缺少详细信息",
+    "photo": "项目",
+    "problem": "问题",
+    "nofile": "文件记录已丢失",
+    "listed": "仅显示最新的 {{listed}} / {{total}} 条。",
+    "reason": {
+      "missing_file": "文件记录丢失",
+      "missing_thumbnail": "缺少缩略图",
+      "missing_metadata": "缺少详细信息",
+      "unprobed_video": "视频未读取"
+    },
+    "error": "无法读取完整性报告",
+    "errordescription": "完整性报告加载失败，请稍后重试。",
+    "actionHint": "缺少缩略图、未读取视频或缺少详情通常可通过「重新扫描并修复」无损修复；若磁盘上文件已被删除，可将其移入回收站。",
+    "rescanFix": "重新扫描并修复",
+    "openLibrary": "打开图库状态",
+    "refresh": "刷新",
+    "trashMissingFiles": "将 {{count}} 条缺文件记录移入回收站",
+    "actions": "操作",
+    "viewItem": "查看项目",
+    "moveToTrash": "移入回收站"
+  },
+  "showhidepassword": "显示或隐藏密码",
+  "coverage": {
+    "title": "元数据完整度",
+    "description": "统计文件自身携带的日期、位置和缩略图比例，重新读取元数据可提升前两项覆盖率。",
+    "what": "项目",
+    "have": "已有",
+    "percent": "占比",
+    "dates": "拍摄时间",
+    "positions": "位置信息",
+    "thumbnails": "缩略图"
+  },
+  "videolength": {
+    "any": "全部时长",
+    "one": "1 分钟及以上",
+    "five": "5 分钟及以上",
+    "ten": "10 分钟及以上"
+  },
+  "roam": {
+    "title": "漫游",
+    "description": "从图库中随机抽取 5 个项目（全部或仅视频），看完可换下一批，最近看过的 50 个暂不重复。",
+    "videosonly": "仅视频",
+    "viewphoto": "查看照片",
+    "playvideo": "播放视频",
+    "pickphoto": "放大查看",
+    "hint": "点开大图即可播放视频，底部缩略图条可随时切换。",
+    "next": "换一批",
+    "empty": "图库暂无项目，或近期已全部浏览过。"
+  },
+  "outOfLibrary": {
+    "title": "已移出图库的项目",
+    "description": "这些项目已从所有列表中隐藏且扫描时跳过，磁盘原文件仍保留在原处。",
+    "count_one": "已移出 {{count}} 个项目",
+    "count_other": "已移出 {{count}} 个项目",
+    "review": "查看列表",
+    "empty": "没有移出图库的项目。",
+    "row": "磁盘占用 {{size}}",
+    "putBack": "放回图库"
+  },
+  "maintenance": {
+    "title": "数据库体积维护",
+    "description": "删除项目、清空回收站或清理任务后，数据库文件内部会留下空闲空间。压缩整理可回收这部分空间。",
+    "loading": "正在检查数据库大小…",
+    "size": "当前数据库大小 {{size}}，其中可回收空闲空间约 {{free}}。",
+    "reclaimable": "预计可回收约 {{percent}}% 的空间。",
+    "last": "上次压缩：{{when}}",
+    "busy": "有后台任务正在排队时无法压缩，请等待任务完成后再试。",
+    "button": "立即压缩",
+    "confirmTitle": "压缩数据库文件？",
+    "confirm": "当前文件大小 {{size}}，压缩需要重写数据库，请等待完成期间勿关闭程序。",
+    "done": "压缩完成，已释放 {{saved}}。"
+  },
+  "privacyVeil": {
+    "trigger": "一键遮盖（老板键）",
+    "restore": "恢复浏览",
+    "clockMode": "极简时钟",
+    "notesMode": "极简笔记",
+    "notesPlaceholder": "临时记录一些待办或笔记…",
+    "notesTitle": "今日备忘",
+    "hint": "连按两次 Esc 或点击「恢复浏览」即可返回",
+    "settingsTitle": "全局防窥与老板键",
+    "settingsDesc": "一键遮盖当前画面、暂停并静音所有视频，若在私密空间则自动上锁。",
+    "disguiseLabel": "伪装界面",
+    "hotkeyLabel": "桌面端快捷键",
+    "hotkeyDoubleEsc": "连按两次 Esc",
+    "hotkeyAltB": "Alt + B",
+    "hotkeyCtrlShiftH": "Ctrl + Shift + H"
+  },
+  "unifiedSettings": {
+    "title": "设置",
+    "group": {
+      "general": "常规与外观",
+      "access": "手机与访问",
+      "privateSpace": "私密空间",
+      "library": "图库与备份",
+      "tasks": "后台任务",
+      "system": "系统与高级"
+    },
+    "tasksDesc": "查看后台扫描、索引、AI 修复与导入任务进度及历史。"
+  },
+  "topBarJob": {
+    "running": "运行中",
+    "importing": "正在导入 {{done}}/{{total}}",
+    "viewTasks": "查看全部任务"
+  },
+  "optionalComponents": {
+    "title": "可选扩展组件",
+    "desc": "重型扩展默认不打入主安装包，仅在你启用对应功能时按需下载到本地数据目录。",
+    "source": "官方来源",
+    "estimatedSize": "预估体积",
+    "status": {
+      "not_installed": "未安装",
+      "downloading": "下载中",
+      "verifying": "校验中",
+      "installed": "已就绪",
+      "error": "下载失败",
+      "cancelled": "已取消"
+    },
+    "confirmTitle": "下载并启用 {{name}}？",
+    "confirmBody": "该可选组件未打入主安装包，确认后将从官方源下载到本地数据目录并自动配置。",
+    "startDownload": "确认下载",
+    "cancelDownload": "取消下载",
+    "retry": "重试",
+    "readyMessage": "组件已安装，功能已可用！",
+    "close": "完成",
+    "remove": "移除",
+    "enableTunnel": "启用外网内网穿透",
+    "tunnelTitle": "外网访问（内网穿透）",
+    "tunnelDesc": "无需配置路由器端口转发，通过 Cloudflare 隧道在外出时安全访问家中图库。",
+    "configureAi": "检查 / 安装组件"
   }
 }

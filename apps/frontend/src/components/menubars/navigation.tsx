@@ -60,7 +60,6 @@ export function getNavigationItems(t: TFunction<"translation", undefined>, isAut
       // The views the Photos header dropdown switches between.
       activePrefixes: [
         "/",
-        "/photos",
         "/favorites",
         "/recent",
         "/hidden",
@@ -79,7 +78,7 @@ export function getNavigationItems(t: TFunction<"translation", undefined>, isAut
       link: "/videos",
       icon: Video,
       color: "brand",
-      activePrefixes: ["/videos"],
+      activePrefixes: ["/videos", "/photos"],
     },
     {
       label: t("sidemenu.reels"),

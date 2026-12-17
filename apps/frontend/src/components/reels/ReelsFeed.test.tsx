@@ -12,10 +12,26 @@ const playerStubs = vi.hoisted(() => ({
   onMutedChangeById: new Map<string, ((muted: boolean) => void) | undefined>(),
   onTimeChangeById: new Map<string, ((time: number, duration: number, ended: boolean) => void) | undefined>(),
   setFavorite: vi.fn<(req: { image_hashes: string[]; favorite: boolean }) => void>(),
+  markDeleted: vi.fn<(req: { image_hashes: string[]; deleted: boolean }) => void>(),
 }));
 
 vi.mock("../../api_client/photos/hooks", () => ({
   useSetFavoritePhotosMutation: () => ({ mutate: playerStubs.setFavorite }),
+  useMarkPhotosDeletedMutation: () => ({ mutate: playerStubs.markDeleted }),
+}));
+
+vi.mock("../lightbox/Sidebar", () => ({
+  Sidebar: ({ id }: { id: string }) => <div data-testid="reels-info-sidebar" data-id={id} />,
+}));
+
+vi.mock("../modals/AlbumEdit/AlbumEditModal", () => ({
+  AlbumEditModal: ({ isOpen }: { isOpen: boolean }) =>
+    isOpen ? <div data-testid="reels-album-modal" /> : null,
+}));
+
+vi.mock("../movephotos/MovePhotosModal", () => ({
+  MovePhotosModal: ({ opened }: { opened: boolean }) =>
+    opened ? <div data-testid="reels-move-modal" /> : null,
 }));
 
 vi.mock("../../api_client/user/hooks/useCurrentUserSelfDetailsQuery", () => ({
@@ -441,5 +457,27 @@ describe("ReelsFeed", () => {
       window.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp" }));
     });
     expect(container.querySelector('[data-testid="reels-video-player"]')?.getAttribute("data-initial-time")).toBe("0");
+  });
+
+  it("opens info drawer and moves to trash with advance to next video (#15)", async () => {
+    const videos = ["v1", "v2", "v3"].map(makeVideo);
+    const fetcher = vi.fn<ReelsBatchFetcher>().mockResolvedValue(videos);
+
+    await renderFeed(fetcher);
+
+    const infoBtn = container.querySelector<HTMLButtonElement>('[data-testid="reels-info-btn"]');
+    expect(infoBtn).not.toBeNull();
+    await act(async () => {
+      infoBtn?.click();
+    });
+    expect(document.querySelector('[data-testid="reels-info-sidebar"]')?.getAttribute("data-id")).toBe("hash-v1");
+
+    const trashBtn = container.querySelector<HTMLButtonElement>('[data-testid="reels-trash-btn"]');
+    expect(trashBtn).not.toBeNull();
+    await act(async () => {
+      trashBtn?.click();
+    });
+    expect(playerStubs.markDeleted).toHaveBeenCalledWith({ image_hashes: ["hash-v1"], deleted: true });
+    expect(container.querySelector('[data-testid="reels-video-player"]')?.getAttribute("data-photo-id")).toBe("v2");
   });
 });

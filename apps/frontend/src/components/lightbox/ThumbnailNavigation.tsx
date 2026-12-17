@@ -43,10 +43,14 @@ function useReveal(stripRef: React.RefObject<HTMLDivElement | null>) {
       if (STEP_KEYS.has(event.key)) reveal();
     };
     const stage = stripRef.current?.parentElement;
+    const isInteractiveTarget = (target: EventTarget | null) =>
+      target instanceof Element && Boolean(target.closest("[data-bottom-bar], button, a"));
     const onPointerMove = (event: PointerEvent) => {
+      if (isInteractiveTarget(event.target)) return;
       if (stage && event.clientY >= stage.getBoundingClientRect().bottom - REVEAL_BAND) reveal();
     };
     const onPointerDown = (event: PointerEvent) => {
+      if (isInteractiveTarget(event.target)) return;
       if (
         event.pointerType === "touch" &&
         stage &&

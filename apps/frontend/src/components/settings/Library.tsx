@@ -38,7 +38,7 @@ import { SettingsModeSwitch } from "./SettingsModeSwitch";
 import { useSettingsMode } from "./useSettingsMode";
 import { useUserSettingsDraft } from "./useUserSettingsDraft";
 
-export function Library() {
+export function Library({ embedded = false }: Readonly<{ embedded?: boolean }> = {}) {
   const [avatarImgSrc, setAvatarImgSrc] = useState("/unknown_user.jpg");
   const [scanDirectorySetupOpen, { open: openScanDirectorySetup, close: closeScanDirectorySetup }] =
     useDisclosure(false);
@@ -94,28 +94,15 @@ export function Library() {
     return <PageLoader />;
   }
 
-  return (
-    <SettingsPageFrame
-      header={
-        <PageHeader
-          title={t("settings.library")}
-          actions={
-            <Anchor component={Link} to="/statistics" size="sm" className={classes.statisticsLink}>
-              {t("countstats.viewstatistics")}
-              <IconChevronRight size={14} />
-            </Anchor>
-          }
-        />
-      }
-    >
-      <Stack>
-        <SettingsModeSwitch mode={mode} onChange={setMode} />
-        <CountStats />
-        <LibraryFoldersCard user={userSelfDetails} isAdmin={isAdmin} />
-        {isAdmin && <AccessCard />}
-        {isAdmin && <AccessLimitSetting />}
-        {isAdmin && <DatabaseBackupCard />}
-        <SettingsCard>
+  const content = (
+    <Stack>
+      {!embedded && <SettingsModeSwitch mode={mode} onChange={setMode} />}
+      <CountStats />
+      <LibraryFoldersCard user={userSelfDetails} isAdmin={isAdmin} />
+      {!embedded && isAdmin && <AccessCard />}
+      {!embedded && isAdmin && <AccessLimitSetting />}
+      {isAdmin && <DatabaseBackupCard />}
+      <SettingsCard>
           <Stack>
             <Title order={4}>
               <Trans i18nKey="settings.photos" />
@@ -173,6 +160,25 @@ export function Library() {
           onCancel={draft.discard}
         />
       </Stack>
+  );
+
+  if (embedded) return content;
+
+  return (
+    <SettingsPageFrame
+      header={
+        <PageHeader
+          title={t("settings.library")}
+          actions={
+            <Anchor component={Link} to="/statistics" size="sm" className={classes.statisticsLink}>
+              {t("countstats.viewstatistics")}
+              <IconChevronRight size={14} />
+            </Anchor>
+          }
+        />
+      }
+    >
+      {content}
     </SettingsPageFrame>
   );
 }

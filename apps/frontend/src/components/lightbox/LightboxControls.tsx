@@ -249,7 +249,13 @@ export function LightboxControls({
         )}
       </div>
       {compact && (
-        <div className={classes.bottomBar}>
+        <div
+          className={classes.bottomBar}
+          data-bottom-bar="true"
+          onPointerDown={event => event.stopPropagation()}
+          onTouchStart={event => event.stopPropagation()}
+          onClick={event => event.stopPropagation()}
+        >
           {share}
           {edit}
           {info}

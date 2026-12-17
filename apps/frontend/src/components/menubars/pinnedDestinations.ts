@@ -25,7 +25,7 @@ import { isNavItemActive } from "./navigation";
  * from "Customize sidebar". Shown entries render directly in the sidebar without a "Pinned" header.
  */
 export const PINNABLE_DESTINATIONS = [
-  { id: "videos", link: "/videos", icon: IconVideo, label: "sidemenu.videos" },
+  { id: "videos", link: "/videos", icon: IconVideo, label: "sidemenu.videos", activePrefixes: ["/videos", "/photos"] },
   { id: "reels", link: "/reels", icon: IconPlayerPlay, label: "sidemenu.reels" },
   { id: "albums", link: "/album", icon: IconAlbum, label: "sidemenu.albums", activePrefixes: ["/album", "/faces"] },
   { id: "roam", link: "/roam", icon: IconArrowsShuffle, label: "sidemenu.roam" },

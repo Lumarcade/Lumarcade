@@ -53,6 +53,8 @@ export const STORAGE_KEYS = {
   performanceTier: "lp:perf.tier.v1",
   // Settings page complexity mode: beginner-friendly "simple" (default) or "full".
   settingsMode: "lp:settings.mode.v1",
+  // Global Privacy Veil / Boss Key disguise mode and hotkey preference.
+  privacyVeilConfig: "lp:privacy.veil.v1",
 } as const;
 
 export type StorageKey = (typeof STORAGE_KEYS)[keyof typeof STORAGE_KEYS];

@@ -14,12 +14,18 @@ import {
 } from "@mantine/core";
 import { useDisclosure } from "@mantine/hooks";
 import {
+  IconAlbumOff as AlbumOff,
+  IconCalendarOff as CalendarOff,
   IconCheck as Check,
+  IconCopy as Copy,
   IconFileText as FileText,
   IconFilter as Filter,
+  IconLayersSubtract as Stacks,
+  IconMapPinOff as MapPinOff,
   IconScreenshot as Screenshot,
   IconStar as Star,
 } from "@tabler/icons-react";
+import { useNavigate } from "@tanstack/react-router";
 import React from "react";
 import { useTranslation } from "react-i18next";
 import { i18nResolvedLanguage } from "../../i18n";
@@ -84,6 +90,7 @@ export function TimelineFilterPopover({
   ready = true,
 }: Props) {
   const { t } = useTranslation();
+  const navigate = useNavigate();
   const compact = useCompactToolbar();
   const active = countActiveFilters(current);
   const isDefault = sameTimelineFilter(current, saved);
@@ -241,6 +248,71 @@ export function TimelineFilterPopover({
           </Group>
         </>
       )}
+
+      <Divider />
+      <SectionLabel>{t("timelinefilter.missingviews")}</SectionLabel>
+      <Group gap={6} wrap="wrap">
+        <Button
+          variant="light"
+          color="gray"
+          size="compact-xs"
+          leftSection={<CalendarOff size={14} />}
+          onClick={() => {
+            close();
+            void navigate({ to: "/notimestamp" });
+          }}
+        >
+          {t("sidemenu.withouttimestamp")}
+        </Button>
+        <Button
+          variant="light"
+          color="gray"
+          size="compact-xs"
+          leftSection={<MapPinOff size={14} />}
+          onClick={() => {
+            close();
+            void navigate({ to: "/nolocation" });
+          }}
+        >
+          {t("sidemenu.withoutlocation")}
+        </Button>
+        <Button
+          variant="light"
+          color="gray"
+          size="compact-xs"
+          leftSection={<AlbumOff size={14} />}
+          onClick={() => {
+            close();
+            void navigate({ to: "/noalbum" });
+          }}
+        >
+          {t("sidemenu.notinalbum")}
+        </Button>
+        <Button
+          variant="light"
+          color="gray"
+          size="compact-xs"
+          leftSection={<Copy size={14} />}
+          onClick={() => {
+            close();
+            void navigate({ to: "/organizing/$tab", params: { tab: "duplicates" } });
+          }}
+        >
+          {t("sidemenu.duplicates")}
+        </Button>
+        <Button
+          variant="light"
+          color="gray"
+          size="compact-xs"
+          leftSection={<Stacks size={14} />}
+          onClick={() => {
+            close();
+            void navigate({ to: "/organizing/$tab", params: { tab: "stacks" } });
+          }}
+        >
+          {t("sidemenu.stacks")}
+        </Button>
+      </Group>
     </Stack>
   );
 

@@ -15,6 +15,8 @@ import { FooterMenu } from "../../components/menubars/FooterMenu";
 import { SideMenuNarrow } from "../../components/menubars/SideMenuNarrow";
 import { TopMenu } from "../../components/menubars/TopMenu";
 import { LibraryRefresher } from "../../components/preparation/LibraryRefresher";
+import { PrivacyVeilOverlay } from "../../components/privacy/PrivacyVeilOverlay";
+import { PrivacyVeilProvider } from "../../components/privacy/PrivacyVeilContext";
 import { PromptQueueProvider } from "../../components/prompts/PromptQueueProvider";
 import { KeyboardShortcuts } from "../../components/shortcuts/KeyboardShortcuts";
 import { SpotlightProvider } from "../../components/spotlight";
@@ -77,8 +79,9 @@ function AppShellProtected() {
   if (pendingSetupStep !== null) return <Navigate to="/login" replace />;
 
   return (
-    <UploadProvider>
-      <LibraryRefresher />
+    <PrivacyVeilProvider>
+      <UploadProvider>
+        <LibraryRefresher />
       {/* Here, not in __root: its search queries need a session, and login,
           signup and public pages have none (each fired 401s on load). */}
       <SpotlightProvider />
@@ -139,7 +142,9 @@ function AppShellProtected() {
           </SupportProvider>
         </WhatsNewProvider>
       </PromptQueueProvider>
-      <UploadProgressCard />
-    </UploadProvider>
+        <UploadProgressCard />
+      </UploadProvider>
+      <PrivacyVeilOverlay />
+    </PrivacyVeilProvider>
   );
 }

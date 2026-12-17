@@ -1,10 +1,9 @@
-import { createFileRoute } from "@tanstack/react-router";
-import { AdminPage } from "../../../components/settings/AdminPage";
+import { createFileRoute, Navigate } from "@tanstack/react-router";
 
 export const Route = createFileRoute("/_protected/admin/")({
   component: RouteComponent,
 });
 
 function RouteComponent() {
-  return <AdminPage />;
+  return <Navigate to="/settings" search={{ section: "system" }} replace />;
 }

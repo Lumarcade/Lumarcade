@@ -1,6 +1,15 @@
-import { Skeleton, Stack, Text } from "@mantine/core";
-import { IconFolder, IconSettingsAutomation, IconTag, IconTags } from "@tabler/icons-react";
-import { createFileRoute } from "@tanstack/react-router";
+import { Group, Skeleton, Stack, Text, UnstyledButton } from "@mantine/core";
+import {
+  IconArchive,
+  IconEyeOff,
+  IconFileText,
+  IconFolder,
+  IconScreenshot,
+  IconSettingsAutomation,
+  IconTag,
+  IconTags,
+} from "@tabler/icons-react";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import clsx from "clsx";
 import React from "react";
 import { useTranslation } from "react-i18next";
@@ -14,7 +23,9 @@ import {
 import { useFetchTagsQuery } from "../../../api_client/tags/hooks";
 import { AlbumSection, AlbumSectionHeading, HUB_CARD_WIDTH } from "../../../components/album/AlbumSection";
 import classes from "../../../components/album/AlbumSection.module.css";
+import { FolderCoverTile } from "../../../components/album/FolderCoverTile";
 import { HubPeopleRow } from "../../../components/album/HubPeopleRow";
+import { NewAlbumButton } from "../../../components/album/NewAlbumButton";
 import { PlacesMapCard } from "../../../components/album/PlacesMapCard";
 import { UserAlbumCard } from "../../../components/album/UserAlbumCard";
 import { DeleteUserAlbumModal, RenameUserAlbumModal } from "../../../components/album/UserAlbumModals";
@@ -25,6 +36,7 @@ import { PageBody } from "../../../components/PageBody";
 import { PageHeader } from "../../../components/PageHeader";
 import { ModalAlbumShare } from "../../../components/sharing/ModalAlbumShare";
 import { useEventTitle } from "../../../hooks/useEventTitle";
+import { isPrivateDoor } from "../../../util/privateDoor";
 
 /** How many albums the hub's row holds: one line of up to five on a wide screen; a phone swipes through all of them. */
 const HUB_ROW_MAX = 12;
@@ -91,6 +103,16 @@ function AlbumExplore() {
     linkTo: `/album/events/${album.id}`,
   }));
 
+  const door = isPrivateDoor();
+  const categoryItems = [
+    { to: "/screenshots", label: t("sidemenu.screenshots"), icon: IconScreenshot, note: undefined },
+    { to: "/documents", label: t("sidemenu.documents"), icon: IconFileText, note: undefined },
+    { to: "/archived", label: t("sidemenu.archive"), icon: IconArchive, note: undefined },
+    ...(!door
+      ? [{ to: "/hidden", label: t("sidemenu.hidden"), icon: IconEyeOff, note: t("explore.hiddenNote") }]
+      : []),
+  ];
+
   return (
     <>
       <PageHeader title={t("explore.title")} />
@@ -98,13 +120,42 @@ function AlbumExplore() {
       <PageBody gap={0} pt={12}>
         {/* One left edge for every section */}
         <Stack gap={40}>
-          {/* My Albums - using UserAlbumCard component */}
+          {/* Auto-mapped Local Folder Albums (#11): visible out of the box */}
+          {(isLoadingFolders || folders.length > 0 || foldersFailure) && (
+            <div className={classes.section}>
+              <AlbumSectionHeading
+                title={t("explore.localFolders")}
+                summary={t("explore.folderCount", { count: folders.length })}
+                viewAllLink="/album/folder"
+              />
+              {isLoadingFolders ? (
+                <div className={clsx(classes.hubGrid, classes.hubRow)}>
+                  {[1, 2, 3, 4, 5].map(i => (
+                    <Skeleton key={i} className={classes.hubSkeleton} radius={12} />
+                  ))}
+                </div>
+              ) : foldersFailure ? (
+                <ErrorState failure={foldersFailure} compact />
+              ) : (
+                <div className={clsx(classes.hubGrid, classes.hubRow)}>
+                  {folders.slice(0, HUB_ROW_MAX).map(folder => (
+                    <FolderCoverTile key={folder.path} folder={folder} size={HUB_CARD_WIDTH} />
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* My Albums - using UserAlbumCard component + NewAlbumButton */}
           <div className={classes.section}>
-            <AlbumSectionHeading
-              title={t("sidemenu.myalbums")}
-              summary={t("explore.albumCount", { count: userAlbums?.length ?? 0 })}
-              viewAllLink="/album/user"
-            />
+            <Group justify="space-between" align="center" wrap="wrap" gap="xs">
+              <AlbumSectionHeading
+                title={t("sidemenu.myalbums")}
+                summary={t("explore.albumCount", { count: userAlbums?.length ?? 0 })}
+                viewAllLink="/album/user"
+              />
+              <NewAlbumButton existingTitles={userAlbums?.map(album => album.title) ?? []} />
+            </Group>
 
             {isLoadingUser ? (
               <div className={clsx(classes.hubGrid, classes.hubRow)}>
@@ -195,6 +246,43 @@ function AlbumExplore() {
                 countLabel={t("explore.folderCount", { count: folders.length })}
                 variant="card"
               />
+            </div>
+          </div>
+
+          {/* Smart Categories & Storage (#18): Screenshots, Documents, Archive, Hidden */}
+          <div className={classes.section}>
+            <AlbumSectionHeading
+              title={t("explore.categories")}
+              summary={t("explore.categoryCount", { count: categoryItems.length })}
+            />
+            <div className={classes.hubGrid}>
+              {categoryItems.map(item => (
+                <UnstyledButton
+                  key={item.to}
+                  component={Link}
+                  to={item.to}
+                  p="md"
+                  style={{
+                    borderRadius: "var(--mantine-radius-lg)",
+                    background: "var(--app-surface-1)",
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: 6,
+                  }}
+                >
+                  <Group gap="xs">
+                    <item.icon size={20} stroke={1.75} />
+                    <Text fw={600} size="sm">
+                      {item.label}
+                    </Text>
+                  </Group>
+                  {item.note && (
+                    <Text size="xs" c="dimmed">
+                      {item.note}
+                    </Text>
+                  )}
+                </UnstyledButton>
+              ))}
             </div>
           </div>
         </Stack>

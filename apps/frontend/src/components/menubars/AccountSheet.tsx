@@ -3,12 +3,9 @@ import type { MantineColorScheme } from "@mantine/core";
 import { Divider, Group, SegmentedControl, Stack, Text, UnstyledButton, useMantineColorScheme } from "@mantine/core";
 import type { Icon } from "@tabler/icons-react";
 import {
-  IconAdjustments,
   IconArrowLeft,
   IconArrowsShuffle,
-  IconBook,
   IconCloudUpload,
-  IconListDetails,
   IconLock,
   IconLogout,
   IconSettings,
@@ -84,12 +81,10 @@ export function AccountSheet({ opened, onClose, user, imports, onLogout, onQuit 
     ...(door
       ? []
       : [
-          { icon: IconBook, label: t("topmenu.library"), onClick: go("/library") },
           // 增量备份：从相册选照片，只传新的（1.6.0.55）。
           { icon: IconCloudUpload, label: t("backup.title"), onClick: go("/upload/backup") },
           { icon: IconUser, label: t("topmenu.profile"), onClick: go("/profile") },
           { icon: IconSettings, label: t("topmenu.settings"), onClick: go("/settings") },
-          { icon: IconListDetails, label: t("topmenu.jobs"), onClick: go("/jobs") },
           { icon: IconUsers, label: t("sidemenu.sharing"), onClick: go("/sharing") },
         ]),
     // Rare destinations the phone's bottom bar leaves out (1.6.0.26).
@@ -110,9 +105,6 @@ export function AccountSheet({ opened, onClose, user, imports, onLogout, onQuit 
       ? [{ icon: IconLock, label: t("vault.lock"), onClick: lockPrivateDoor }]
       : [{ icon: IconLock, label: t("sidemenu.privatespace"), onClick: openPrivateAlbum }]),
     { icon: IconTrash, label: t("photos.deleted"), onClick: go(TRASH_LINK) },
-    ...(user?.is_superuser && !door
-      ? [{ icon: IconAdjustments, label: t("topmenu.adminarea"), onClick: go("/admin") }]
-      : []),
   ];
 
   return (

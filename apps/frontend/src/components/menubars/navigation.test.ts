@@ -18,7 +18,9 @@ describe("isNavItemActive", () => {
     expect(isNavItemActive(photos, "/")).toBe(true);
     expect(isNavItemActive(photos, "/favorites")).toBe(true);
     expect(isNavItemActive(photos, "/videos")).toBe(false);
+    expect(isNavItemActive(photos, "/photos")).toBe(false);
     expect(isNavItemActive(item("/videos"), "/videos")).toBe(true);
+    expect(isNavItemActive(item("/videos"), "/photos")).toBe(true);
     expect(isNavItemActive(photos, "/reels")).toBe(false);
     expect(isNavItemActive(item("/reels"), "/reels")).toBe(true);
     expect(isNavItemActive(photos, "/screenshots")).toBe(true);

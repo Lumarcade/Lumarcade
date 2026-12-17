@@ -13,15 +13,17 @@ import {
   Title,
 } from "@mantine/core";
 import { useDisclosure } from "@mantine/hooks";
-import { IconCode, IconPlugConnected, IconSparkles } from "@tabler/icons-react";
+import { IconCode, IconDownload, IconPlugConnected, IconSparkles } from "@tabler/icons-react";
 import React, { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useOptionalComponentsQuery } from "../../api_client/admin/hooks/useOptionalComponents";
 import {
   useAIRestoreConfigQuery,
   useTestAIRestoreMutation,
   useUpdateAIRestoreConfigMutation,
 } from "../../api_client/server/useAIRestore";
 import { GuideLink } from "../common/GuideLink";
+import { OptionalComponentModal } from "./OptionalComponentModal";
 import { SettingsCard } from "./SettingsCard";
 
 function formatVramGb(bytes: number): string {
@@ -34,7 +36,10 @@ export function AIRestoreCard() {
   const { data } = useAIRestoreConfigQuery();
   const update = useUpdateAIRestoreConfigMutation();
   const testConn = useTestAIRestoreMutation();
+  const { data: components } = useOptionalComponentsQuery();
   const [workflowOpened, { toggle: toggleWorkflow }] = useDisclosure(false);
+  const [componentModalOpen, setComponentModalOpen] = useState(false);
+  const comfyComp = components?.find(c => c.id === "comfyui") ?? null;
 
   const [comfyUrl, setComfyUrl] = useState("");
   const [resolution, setResolution] = useState("512");
@@ -88,6 +93,11 @@ export function AIRestoreCard() {
           </Group>
           <Group gap="sm">
             <GuideLink anchor="ai" />
+            {comfyComp && (
+              <Badge size="sm" variant="light" color={comfyComp.status === "installed" ? "green" : "gray"}>
+                {t(`optionalComponents.status.${comfyComp.status}`)}
+              </Badge>
+            )}
             <Badge variant="light">{data.enabled ? t("airestore.statusEnabled") : t("airestore.statusOff")}</Badge>
           </Group>
         </Group>
@@ -119,7 +129,21 @@ export function AIRestoreCard() {
           >
             {t("airestore.testConnection")}
           </Button>
+          {comfyComp && comfyComp.status !== "installed" && (
+            <Button
+              variant="subtle"
+              leftSection={<IconDownload size={16} />}
+              onClick={() => setComponentModalOpen(true)}
+            >
+              {t("optionalComponents.configureAi")}
+            </Button>
+          )}
         </Group>
+        <OptionalComponentModal
+          opened={componentModalOpen}
+          onClose={() => setComponentModalOpen(false)}
+          component={comfyComp}
+        />
 
         {testConn.data && (
           <Text size="xs" c={testConn.data.reachable ? "green" : "red"}>

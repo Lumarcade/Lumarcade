@@ -29,6 +29,8 @@ type Props = Readonly<{
   // Count the items as videos rather than photos (the Videos view and the
   // videos-only media filter).
   countsVideos?: boolean;
+  // Count the items explicitly as photos (the Photos-only view or photos media filter).
+  countsPhotosOnly?: boolean;
   // See PhotoListView's `titleOrder`.
   titleOrder?: 1 | 2;
   // A line under the count saying what the page's media filter shows; also
@@ -63,6 +65,7 @@ type PhotoCounterProps = Readonly<
     | "numPhotos"
     | "hasEmptyState"
     | "countsVideos"
+    | "countsPhotosOnly"
     | "oldestFirst"
     | "date"
     | "dayHeaderPrefix"
@@ -79,11 +82,20 @@ function photoCountLine(
     numPhotosetItems,
     numPhotos,
     countsVideos,
+    countsPhotosOnly,
     collection,
     sizeCap,
-  }: Pick<PhotoCounterProps, "numPhotosetItems" | "numPhotos" | "countsVideos" | "collection" | "sizeCap">
+  }: Pick<
+    PhotoCounterProps,
+    "numPhotosetItems" | "numPhotos" | "countsVideos" | "countsPhotosOnly" | "collection" | "sizeCap"
+  >
 ): string {
-  const items = t(countsVideos ? "defaultheader.videoscount" : "defaultheader.photoscount", {
+  const countKey = countsVideos
+    ? "defaultheader.videoscount"
+    : countsPhotosOnly
+      ? "defaultheader.photosonlycount"
+      : "defaultheader.photoscount";
+  const items = t(countKey, {
     count: sizeCap?.total ?? numPhotos,
   });
   if (sizeCap) {
@@ -103,7 +115,7 @@ function countLineWithOrder(
   t: TFunction,
   props: Pick<
     PhotoCounterProps,
-    "numPhotosetItems" | "numPhotos" | "countsVideos" | "oldestFirst" | "collection" | "sizeCap"
+    "numPhotosetItems" | "numPhotos" | "countsVideos" | "countsPhotosOnly" | "oldestFirst" | "collection" | "sizeCap"
   >
 ): string {
   const line = photoCountLine(t, props);
@@ -124,6 +136,7 @@ function PhotoCounter({
   numPhotos,
   hasEmptyState,
   countsVideos,
+  countsPhotosOnly,
   oldestFirst,
   date,
   dayHeaderPrefix,
@@ -156,7 +169,15 @@ function PhotoCounter({
 
   return (
     <Text ta="left" c="dimmed" size="sm">
-      {countLineWithOrder(t, { numPhotosetItems, numPhotos, countsVideos, oldestFirst, collection, sizeCap })}
+      {countLineWithOrder(t, {
+        numPhotosetItems,
+        numPhotos,
+        countsVideos,
+        countsPhotosOnly,
+        oldestFirst,
+        collection,
+        sizeCap,
+      })}
       {dayDate(date, dayHeaderPrefix)}
     </Text>
   );
@@ -197,6 +218,7 @@ export function DefaultHeader(props: Props) {
     hasEmptyState,
     isPublic,
     countsVideos,
+    countsPhotosOnly,
     titleOrder,
     filterHint,
     oldestFirst,
@@ -245,6 +267,7 @@ export function DefaultHeader(props: Props) {
           numPhotos={numPhotos}
           hasEmptyState={hasEmptyState}
           countsVideos={countsVideos}
+          countsPhotosOnly={countsPhotosOnly}
           oldestFirst={oldestFirst}
           date={(!hasEmptyState || numPhotosetItems > 0) && date ? date : undefined}
           dayHeaderPrefix={dayHeaderPrefix}

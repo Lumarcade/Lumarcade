@@ -131,7 +131,7 @@ function AdminTools() {
   );
 }
 
-export function AdminPage() {
+export function AdminPage({ embedded = false }: Readonly<{ embedded?: boolean }> = {}) {
   // isPending, not isLoading: the query stays disabled until the access token resolves, and a
   // disabled query is not "loading", which used to flash the unauthorized state for admins.
   const { data: currentUser, isPending } = useCurrentUserSelfDetailsQuery();
@@ -177,12 +177,10 @@ export function AdminPage() {
     { id: ADMIN_SECTIONS.jobs, label: t("joblist.workerlogs") },
   ];
 
-  return (
-    <SettingsPageFrame withSectionNav header={<PageHeader title={t("adminarea.header")} />}>
-      <SectionNav sections={sections}>
-        <Stack>
-          <SettingsModeSwitch mode={mode} onChange={setMode} />
-          {update ? (
+  const content = (
+    <Stack>
+      {!embedded && <SettingsModeSwitch mode={mode} onChange={setMode} />}
+      {update ? (
             <SettingsSection id={ADMIN_SECTIONS.update}>
               <UpdateAvailableCard status={update} />
             </SettingsSection>
@@ -251,7 +249,13 @@ export function AdminPage() {
             </SettingsSection>
           </AdvancedSettingsGroup>
         </Stack>
-      </SectionNav>
+  );
+
+  if (embedded) return content;
+
+  return (
+    <SettingsPageFrame withSectionNav header={<PageHeader title={t("adminarea.header")} />}>
+      <SectionNav sections={sections}>{content}</SectionNav>
     </SettingsPageFrame>
   );
 }

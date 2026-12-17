@@ -4,15 +4,17 @@
  * 手机上该输哪个地址，取决于它在哪：在家是局域网地址，在外面是隧道地址（Tailscale/WireGuard 的
  * 100.64.0.0/10）。这张卡把两者列出来（可复制），并在局域网地址旁直接生成二维码，手机扫一扫即可打开。
  */
-import { Badge, Button, Code, CopyButton, Group, Stack, Text, Tooltip } from "@mantine/core";
-import { IconCheck, IconCopy, IconQrcode, IconWorldWww } from "@tabler/icons-react";
+import { Badge, Button, Code, CopyButton, Divider, Group, Stack, Text, Tooltip } from "@mantine/core";
+import { IconCheck, IconCopy, IconDownload, IconQrcode, IconWorldWww } from "@tabler/icons-react";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useAccessInfoQuery } from "../../api_client/admin/hooks";
+import { useOptionalComponentsQuery } from "../../api_client/admin/hooks/useOptionalComponents";
 import { GuideLink } from "../common/GuideLink";
 import { Panel } from "../common/surfaces/Panel";
 import { QrCode } from "../sharing/QrCode";
 import { qrSquares } from "../sharing/qrMatrix";
+import { OptionalComponentModal } from "./OptionalComponentModal";
 import { SettingsCard } from "./SettingsCard";
 
 const LAN_QR_SIZE = 160;
@@ -60,7 +62,11 @@ function AddressRow({
 export function AccessCard() {
   const { t } = useTranslation();
   const { data } = useAccessInfoQuery();
+  const { data: components } = useOptionalComponentsQuery();
   const [selectedUrl, setSelectedUrl] = useState<string | null>(null);
+  const [tunnelModalOpen, setTunnelModalOpen] = useState(false);
+
+  const cloudflared = components?.find(c => c.id === "cloudflared") ?? null;
 
   const lanUrls = data?.lan_urls ?? [];
   const activeLanUrl = selectedUrl && lanUrls.includes(selectedUrl) ? selectedUrl : (lanUrls[0] ?? null);
@@ -131,6 +137,47 @@ export function AccessCard() {
             </Panel>
           )}
         </Group>
+
+        {cloudflared && (
+          <>
+            <Divider my={4} />
+            <Group justify="space-between" wrap="wrap" gap="xs">
+              <Stack gap={2} flex="1 1 240px">
+                <Group gap="xs">
+                  <Text size="sm" fw={500}>
+                    {t("optionalComponents.tunnelTitle")}
+                  </Text>
+                  <Badge
+                    size="sm"
+                    variant="light"
+                    color={cloudflared.status === "installed" ? "green" : "gray"}
+                  >
+                    {t(`optionalComponents.status.${cloudflared.status}`)}
+                  </Badge>
+                </Group>
+                <Text size="xs" c="dimmed">
+                  {t("optionalComponents.tunnelDesc")}
+                </Text>
+              </Stack>
+              {cloudflared.status !== "installed" && (
+                <Button
+                  size="xs"
+                  variant="light"
+                  leftSection={<IconDownload size={14} />}
+                  onClick={() => setTunnelModalOpen(true)}
+                  data-testid="enable-tunnel-btn"
+                >
+                  {t("optionalComponents.enableTunnel")}
+                </Button>
+              )}
+            </Group>
+            <OptionalComponentModal
+              opened={tunnelModalOpen}
+              onClose={() => setTunnelModalOpen(false)}
+              component={cloudflared}
+            />
+          </>
+        )}
       </Stack>
     </SettingsCard>
   );

@@ -24,7 +24,7 @@ export const useFetchPeopleAlbumsQuery = (skip: boolean = false) =>
     queryKey: albumKeys.peopleAlbums(),
     queryFn: async () => {
       // 1000 is the server's largest page: the fewest requests for a big library.
-      const rows = await endpoints.fetchPeopleAlbums(apiClient, { pageSize: 1000 });
+      const rows = await endpoints.fetchPeopleAlbums(apiClient, { pageSize: 1000, includeUnnamed: true });
 
       const people: PersonList = rows.map(item => ({
         id: item.id.toString(),

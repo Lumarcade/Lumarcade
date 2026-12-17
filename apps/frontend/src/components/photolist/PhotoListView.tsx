@@ -152,6 +152,7 @@ type Props = Readonly<{
   // The count line says "videos" rather than "photos": a videos-only view, from
   // `mediaType` or from the timeline filter's media type (1.6.0.25).
   countsVideos?: boolean;
+  countsPhotosOnly?: boolean;
   // Each tile shows its file size in its bottom-right corner (1.6.0.28): the
   // sorted library grid, where the size is what the reader is choosing by.
   sizeBadge?: boolean;
@@ -265,6 +266,7 @@ function PhotoListViewComponent({
   trashSnapshot,
   mediaType,
   countsVideos,
+  countsPhotosOnly,
   sizeBadge,
   headerActions,
   headerMenu,
@@ -381,6 +383,9 @@ function PhotoListViewComponent({
                 hasEmptyState={!!emptyStateConfig && !isFirstTimeSetup}
                 isPublic={isPublic}
                 countsVideos={countsVideos ?? (mediaType === "videos" || location.pathname.startsWith("/videos"))}
+                countsPhotosOnly={
+                  countsPhotosOnly ?? (mediaType === "photos" || location.pathname.startsWith("/photos"))
+                }
                 titleOrder={titleOrder}
                 filterHint={mediaType === undefined ? undefined : <MediaTypeHint />}
                 oldestFirst={pageOrSettingOldestFirst(photoOrder, preferences.photoOrder, sort, isDateView)}

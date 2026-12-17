@@ -210,6 +210,9 @@ class PersonSerializer(serializers.ModelSerializer):
         if "newPersonName" in validated_data:
             instance.name = validated_data["newPersonName"]
             fields.append("name")
+            if instance.kind != Person.KIND_USER:
+                instance.kind = Person.KIND_USER
+                fields.append("kind")
         elif "cover_photo" in validated_data:
             fields += ["cover_photo", "cover_face"]
         if not fields:

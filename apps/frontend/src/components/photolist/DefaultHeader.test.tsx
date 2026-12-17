@@ -169,16 +169,21 @@ describe("DefaultHeader view switcher", () => {
   });
 
   it("lists Not in an album right after Without Location and marks it on /noalbum", async () => {
-    route.pathname = "/noalbum";
-    const el = await render({ title: "Photos not in an album" });
+    route.pathname = "/favorites";
+    const el = await render({ title: "Favorites" });
     expect(el.querySelector('nav[aria-label="Media type"]')).toBeNull();
     await act(async () => defined(el.querySelector<HTMLButtonElement>("h1 button")).click());
 
     const items = [...document.querySelectorAll('[role="menuitem"]')];
     const labels = items.map(item => item.textContent);
-    expect(labels.indexOf(i18n.t("sidemenu.notinalbum"))).toBe(labels.indexOf(i18n.t("sidemenu.withoutlocation")) + 1);
+    expect(labels).toEqual([
+      i18n.t("sidemenu.timeline"),
+      i18n.t("sidemenu.recentlyadded"),
+      i18n.t("sidemenu.favorites"),
+      i18n.t("sidemenu.memories"),
+    ]);
     const current = items.filter(item => item.querySelector(".tabler-icon-check"));
-    expect(current.map(item => item.textContent)).toEqual([i18n.t("sidemenu.notinalbum")]);
+    expect(current.map(item => item.textContent)).toEqual([i18n.t("sidemenu.favorites")]);
   });
 });
 

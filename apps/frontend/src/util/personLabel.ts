@@ -18,11 +18,10 @@ export function personLabel(name: string, locale: string): string {
   if (!locale.toLowerCase().startsWith("zh")) {
     return name;
   }
-  if (UNKNOWN_SENTINELS.has(name)) {
-    return "未命名人物";
+  if (UNKNOWN_SENTINELS.has(name) || /^Unknown(?:\s+\d+|\s*-\s*Other)?$/i.test(name)) {
+    return "未命名";
   }
-  const numbered = /^Unknown (\d+)$/.exec(name);
-  return numbered ? `未命名 ${numbered[1]}` : name;
+  return name;
 }
 
 /** `personLabel` for the current language. */

@@ -116,9 +116,18 @@ class PersonViewSet(
         # Resolving that in the serializer costs eight queries per person, so
         # the values are pulled in with the page instead (issue #618).
         first_face = first_face_of_person(user)
+        include_unnamed = (
+            self.action == "list"
+            and self.request.query_params.get("include_unnamed") in ("1", "true")
+        )
+        allowed_kinds = (
+            [Person.KIND_USER, Person.KIND_CLUSTER]
+            if (include_unnamed or self.action != "list")
+            else [Person.KIND_USER]
+        )
         qs = (
             Person.objects.owned_by(user)
-            .filter(kind=Person.KIND_USER)
+            .filter(kind__in=allowed_kinds)
             .select_related("cover_photo", "cover_face")
             .only(
                 "name",
@@ -138,6 +147,10 @@ class PersonViewSet(
             .prefetch_related(person_groups_prefetch())
             .order_by("name")
         )
+        if include_unnamed:
+            qs = qs.filter(face_count__gt=0).exclude(
+                name__in=["unknown", Person.UNKNOWN_PERSON_NAME]
+            )
         if self.action == "list":
             group = parse_query(self.request, PersonListQuery).get("group")
             if group is not None:

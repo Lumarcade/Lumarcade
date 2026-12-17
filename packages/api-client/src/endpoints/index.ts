@@ -882,8 +882,17 @@ export async function removePhotosFromTag(client: ApiClient, tagId: number | str
 /* ---- persons ----------------------------------------------------------- */
 
 /** Every person, all pages; `pageSize` asks for bigger pages (the server allows up to 1000). */
-export async function fetchPeopleAlbums(client: ApiClient, options: { pageSize?: number } = {}): Promise<S.PersonList> {
-  const results = await fetchAllPages(client, `/persons/${buildQuery({ page_size: options.pageSize })}`);
+export async function fetchPeopleAlbums(
+  client: ApiClient,
+  options: { pageSize?: number; includeUnnamed?: boolean } = {}
+): Promise<S.PersonList> {
+  const results = await fetchAllPages(
+    client,
+    `/persons/${buildQuery({
+      page_size: options.pageSize,
+      include_unnamed: options.includeUnnamed ? 1 : undefined,
+    })}`
+  );
   return parseResponse(S.FetchPeopleAlbumsResponse, { results }, "people albums").results;
 }
 
@@ -4021,6 +4030,55 @@ export async function startAIRestore(
 export async function fetchAIRestoreJobStatus(client: ApiClient, jobId: string): Promise<AIRestoreJobStatus> {
   const result = await client.request<unknown>(`/ai-restore/jobs/${encodeURIComponent(jobId)}/`, { method: "GET" });
   return parseResponse(AIRestoreJobStatusSchema, result, "AIRestoreJobStatus");
+}
+
+/* ---- optional components (on-demand download) ---------------------------- */
+
+export type OptionalComponentStatus =
+  | "not_installed"
+  | "downloading"
+  | "verifying"
+  | "installed"
+  | "error"
+  | "cancelled";
+
+export type OptionalComponentInfo = {
+  id: string;
+  name: string;
+  description: string;
+  source_url: string;
+  estimated_size_mb: number;
+  kind: "binary" | "archive" | "service";
+  status: OptionalComponentStatus;
+  downloaded_bytes: number;
+  total_bytes: number;
+  percent: number;
+  installed_path: string | null;
+  error: string | null;
+};
+
+export async function fetchOptionalComponents(client: ApiClient): Promise<{ components: OptionalComponentInfo[] }> {
+  return client.request<{ components: OptionalComponentInfo[] }>("/optional-components/", { method: "GET" });
+}
+
+export async function installOptionalComponent(client: ApiClient, componentId: string): Promise<OptionalComponentInfo> {
+  return client.request<OptionalComponentInfo>(`/optional-components/${encodeURIComponent(componentId)}/install/`, {
+    method: "POST",
+    body: {},
+  });
+}
+
+export async function cancelOptionalComponent(client: ApiClient, componentId: string): Promise<OptionalComponentInfo> {
+  return client.request<OptionalComponentInfo>(`/optional-components/${encodeURIComponent(componentId)}/cancel/`, {
+    method: "POST",
+    body: {},
+  });
+}
+
+export async function removeOptionalComponent(client: ApiClient, componentId: string): Promise<OptionalComponentInfo> {
+  return client.request<OptionalComponentInfo>(`/optional-components/${encodeURIComponent(componentId)}/`, {
+    method: "DELETE",
+  });
 }
 
 /* ---- the library in one flat order -------------------------------------- */
