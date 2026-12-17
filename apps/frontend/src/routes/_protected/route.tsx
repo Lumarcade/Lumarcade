@@ -1,12 +1,11 @@
-import { endpoints } from "@librephotos/api-client";
 import { AppShell } from "@mantine/core";
+import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Navigate, Outlet, useLocation } from "@tanstack/react-router";
-import React, { useEffect } from "react";
-import { apiClient, queryClient } from "../../api_client/api";
+import { useEffect } from "react";
 import { useIsAuthenticatedQuery, usePendingSetup } from "../../api_client/auth";
+import { fetchPrivateDoorStatus } from "../../api_client/vault";
 import { PhoneNotices } from "../../components/common/PhoneNotices";
 import { DesktopAppExtras } from "../../components/desktopapp/DesktopAppExtras";
-import { ErrorReportingPrompt } from "../../components/errorReports/ErrorReportingPrompt";
 import { LoggedOutHome } from "../../components/gallery/LoggedOutHome";
 import { LibraryOfflineBanner } from "../../components/libraryfolders/LibraryOfflineBanner";
 import { PhotoDriveNotice } from "../../components/libraryfolders/PhotoDriveNotice";
@@ -15,8 +14,8 @@ import { FooterMenu } from "../../components/menubars/FooterMenu";
 import { SideMenuNarrow } from "../../components/menubars/SideMenuNarrow";
 import { TopMenu } from "../../components/menubars/TopMenu";
 import { LibraryRefresher } from "../../components/preparation/LibraryRefresher";
-import { PrivacyVeilOverlay } from "../../components/privacy/PrivacyVeilOverlay";
 import { PrivacyVeilProvider } from "../../components/privacy/PrivacyVeilContext";
+import { PrivacyVeilOverlay } from "../../components/privacy/PrivacyVeilOverlay";
 import { PromptQueueProvider } from "../../components/prompts/PromptQueueProvider";
 import { KeyboardShortcuts } from "../../components/shortcuts/KeyboardShortcuts";
 import { SpotlightProvider } from "../../components/spotlight";
@@ -36,6 +35,7 @@ function AppShellProtected() {
   // never a loading state of its own (#2238).
   const { data: isAuthenticated } = useIsAuthenticatedQuery();
   const location = useLocation();
+  const queryClient = useQueryClient();
   const onPhotoPage = location.pathname.startsWith("/photo/");
   const onReelsPage = location.pathname.startsWith("/reels");
   const { step: pendingSetupStep } = usePendingSetup();
@@ -46,7 +46,7 @@ function AppShellProtected() {
     if (!isPrivateDoor()) return undefined;
     const verifyDoor = async () => {
       try {
-        const status = await endpoints.fetchVaultStatus(apiClient);
+        const status = await fetchPrivateDoorStatus();
         if (!status.unlocked) {
           queryClient.clear();
           clearUserSessionStorage();
@@ -68,7 +68,7 @@ function AppShellProtected() {
       document.removeEventListener("visibilitychange", onVisibilityChange);
       window.removeEventListener("pageshow", onPageShow);
     };
-  }, []);
+  }, [queryClient]);
 
   if (!isAuthenticated) {
     // The server's address opens the public gallery when the admin opened it to everyone (#434).
@@ -82,66 +82,64 @@ function AppShellProtected() {
     <PrivacyVeilProvider>
       <UploadProvider>
         <LibraryRefresher />
-      {/* Here, not in __root: its search queries need a session, and login,
+        {/* Here, not in __root: its search queries need a session, and login,
           signup and public pages have none (each fired 401s on load). */}
-      <SpotlightProvider />
-      {/* One dialog of the prompts below at a time, none opening by itself while files upload. */}
-      <PromptQueueProvider>
-        <DesktopAppExtras />
-        {/* Asks an admin once about error reporting (#2938). */}
-        <ErrorReportingPrompt />
-        <PhotoDriveNotice />
-        {/* The What's new card after an update, and the dialog the account menu opens (#2305). */}
-        <WhatsNewProvider>
-          {/* The thank-you dialog once the first library is processed, and Rewind around Christmas. */}
-          <SupportProvider>
-            {/* Files dropped anywhere in the app are uploaded; not on login or public pages. */}
-            <UploadDropTarget>
-              {/* The g chords and the ? list (#2037); the account menu opens the list too. */}
-              <KeyboardShortcuts>
-                <AppShell
-                  header={{ height: onReelsPage ? 0 : TOP_MENU_HEIGHT }}
-                  navbar={{
-                    width: { base: RAIL_MENU_WIDTH, md: LEFT_MENU_WIDTH },
-                    breakpoint: "sm",
-                    collapsed: { mobile: true, desktop: onReelsPage },
-                  }}
-                  footer={{ height: onPhotoPage || onReelsPage ? 0 : { base: FOOTER_HEIGHT, sm: 0 } }}
-                  transitionDuration={0}
-                  classNames={{ header: shellClasses.chrome, navbar: shellClasses.chrome, main: shellClasses.main }}
-                >
-                  {!onReelsPage && (
-                    <AppShell.Header>
-                      <TopMenu />
-                    </AppShell.Header>
-                  )}
-                  {!onReelsPage && (
-                    <AppShell.Navbar>
-                      <SideMenuNarrow />
-                    </AppShell.Navbar>
-                  )}
-                  <AppShell.Main>
-                    {!onReelsPage && <PhoneNotices pathname={location.pathname} />}
-                    {/* A disk that is unplugged, over every page: the scan skips that folder and
+        <SpotlightProvider />
+        {/* One dialog of the prompts below at a time, none opening by itself while files upload. */}
+        <PromptQueueProvider>
+          <DesktopAppExtras />
+          <PhotoDriveNotice />
+          {/* The What's new card after an update, and the dialog the account menu opens (#2305). */}
+          <WhatsNewProvider>
+            {/* The thank-you dialog once the first library is processed, and Rewind around Christmas. */}
+            <SupportProvider>
+              {/* Files dropped anywhere in the app are uploaded; not on login or public pages. */}
+              <UploadDropTarget>
+                {/* The g chords and the ? list (#2037); the account menu opens the list too. */}
+                <KeyboardShortcuts>
+                  <AppShell
+                    header={{ height: onReelsPage ? 0 : TOP_MENU_HEIGHT }}
+                    navbar={{
+                      width: { base: RAIL_MENU_WIDTH, md: LEFT_MENU_WIDTH },
+                      breakpoint: "sm",
+                      collapsed: { mobile: true, desktop: onReelsPage },
+                    }}
+                    footer={{ height: onPhotoPage || onReelsPage ? 0 : { base: FOOTER_HEIGHT, sm: 0 } }}
+                    transitionDuration={0}
+                    classNames={{ header: shellClasses.chrome, navbar: shellClasses.chrome, main: shellClasses.main }}
+                  >
+                    {!onReelsPage && (
+                      <AppShell.Header>
+                        <TopMenu />
+                      </AppShell.Header>
+                    )}
+                    {!onReelsPage && (
+                      <AppShell.Navbar>
+                        <SideMenuNarrow />
+                      </AppShell.Navbar>
+                    )}
+                    <AppShell.Main>
+                      {!onReelsPage && <PhoneNotices pathname={location.pathname} />}
+                      {/* A disk that is unplugged, over every page: the scan skips that folder and
                         keeps its photos, and this says so instead of leaving a silent gap. */}
-                    {!onReelsPage && <LibraryOfflineBanner />}
-                    <div className={onReelsPage ? undefined : shellClasses.content}>
-                      <Outlet />
-                    </div>
-                  </AppShell.Main>
-                  {/* The footer is the phone navigation. A 0px footer on desktop still
+                      {!onReelsPage && <LibraryOfflineBanner />}
+                      <div className={onReelsPage ? undefined : shellClasses.content}>
+                        <Outlet />
+                      </div>
+                    </AppShell.Main>
+                    {/* The footer is the phone navigation. A 0px footer on desktop still
                       drew a 1px border and left its links in the tab order. */}
-                  {!onPhotoPage && !onReelsPage && (
-                    <AppShell.Footer hiddenFrom="sm">
-                      <FooterMenu />
-                    </AppShell.Footer>
-                  )}
-                </AppShell>
-              </KeyboardShortcuts>
-            </UploadDropTarget>
-          </SupportProvider>
-        </WhatsNewProvider>
-      </PromptQueueProvider>
+                    {!onPhotoPage && !onReelsPage && (
+                      <AppShell.Footer hiddenFrom="sm">
+                        <FooterMenu />
+                      </AppShell.Footer>
+                    )}
+                  </AppShell>
+                </KeyboardShortcuts>
+              </UploadDropTarget>
+            </SupportProvider>
+          </WhatsNewProvider>
+        </PromptQueueProvider>
         <UploadProgressCard />
       </UploadProvider>
       <PrivacyVeilOverlay />

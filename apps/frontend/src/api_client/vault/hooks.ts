@@ -18,6 +18,8 @@ import { selectionArgs, type PhotoSelection } from "../photos/photoSelection";
  * only: it is never written to storage, so a reload locks the space again.
  */
 
+export const fetchPrivateDoorStatus = () => endpoints.fetchVaultStatus(apiClient);
+
 export const useVaultStatusQuery = (grant: string, enabled: boolean) =>
   useQuery({
     queryKey: vaultKeys.status(grant),

@@ -9,7 +9,7 @@
  */
 import { MantineProvider } from "@mantine/core";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import React, { act } from "react";
+import { act, type ComponentType, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { clearAuthCookies, setAuthCookie } from "../../api_client/authCookies";
@@ -17,7 +17,7 @@ import { clearAuthCookies, setAuthCookie } from "../../api_client/authCookies";
 import "./route";
 
 const stubs = vi.hoisted(() => ({
-  component: undefined as React.ComponentType | undefined,
+  component: undefined as ComponentType | undefined,
   navigateProps: vi.fn<(props: Record<string, unknown>) => void>(),
   // What each render of the layout put on screen, in order.
   painted: [] as string[],
@@ -27,7 +27,7 @@ const stubs = vi.hoisted(() => ({
 }));
 
 vi.mock("@tanstack/react-router", () => ({
-  createFileRoute: () => (options: { component?: React.ComponentType }) => {
+  createFileRoute: () => (options: { component?: ComponentType }) => {
     stubs.component = options.component;
     return {};
   },
@@ -37,6 +37,7 @@ vi.mock("@tanstack/react-router", () => ({
     return null;
   },
   Outlet: () => <div data-testid="outlet" />,
+  useLocation: () => ({ pathname: window.location.pathname }),
 }));
 vi.mock("../../components/common/PageLoader", () => ({
   PageLoader: () => {
@@ -57,27 +58,31 @@ vi.mock("../../api_client/auth", async importOriginal => ({
   ...(await importOriginal<typeof import("../../api_client/auth")>()),
   usePendingSetup: () => ({ step: stubs.pendingStep, isChecking: false }),
 }));
+vi.mock("../../components/libraryfolders/LibraryOfflineBanner", () => ({ LibraryOfflineBanner: () => null }));
+vi.mock("../../components/libraryfolders/PhotoDriveNotice", () => ({ PhotoDriveNotice: () => null }));
 vi.mock("../../components/preparation/LibraryRefresher", () => ({ LibraryRefresher: () => null }));
 vi.mock("../../components/menubars/SideMenuNarrow", () => ({ SideMenuNarrow: () => null }));
 vi.mock("../../components/menubars/FooterMenu", () => ({ FooterMenu: () => null }));
 vi.mock("../../components/spotlight", () => ({ SpotlightProvider: () => null }));
 vi.mock("../../components/shortcuts/KeyboardShortcuts", () => ({
-  KeyboardShortcuts: ({ children }: { children: React.ReactNode }) => children,
+  KeyboardShortcuts: ({ children }: { children: ReactNode }) => children,
 }));
 vi.mock("../../components/upload", () => ({
-  UploadProvider: ({ children }: { children: React.ReactNode }) => children,
-  UploadDropTarget: ({ children }: { children: React.ReactNode }) => children,
+  UploadProvider: ({ children }: { children: ReactNode }) => children,
+  UploadDropTarget: ({ children }: { children: ReactNode }) => children,
   UploadProgressCard: () => null,
 }));
 vi.mock("../../components/whatsnew/WhatsNewProvider", () => ({
-  WhatsNewProvider: ({ children }: { children: React.ReactNode }) => children,
+  WhatsNewProvider: ({ children }: { children: ReactNode }) => children,
 }));
-vi.mock("../../components/errorReports/ErrorReportingPrompt", () => ({ ErrorReportingPrompt: () => null }));
+vi.mock("../../components/errorReports/ErrorReportingPrompt", () => ({
+  ErrorReportingPrompt: () => <div data-testid="error-reporting-prompt" />,
+}));
 vi.mock("../../components/prompts/PromptQueueProvider", () => ({
-  PromptQueueProvider: ({ children }: { children: React.ReactNode }) => children,
+  PromptQueueProvider: ({ children }: { children: ReactNode }) => children,
 }));
 vi.mock("../../components/support/SupportProvider", () => ({
-  SupportProvider: ({ children }: { children: React.ReactNode }) => children,
+  SupportProvider: ({ children }: { children: ReactNode }) => children,
 }));
 
 let root: Root | undefined;
@@ -144,6 +149,7 @@ describe("protected layout", () => {
     expect(stubs.painted[0]).toBe("shell");
     expect(stubs.painted).not.toContain("loader");
     expect(container.querySelector("[data-testid=outlet]")).not.toBeNull();
+    expect(container.querySelector("[data-testid=error-reporting-prompt]")).toBeNull();
     expect(stubs.navigateProps).not.toHaveBeenCalled();
   });
 
