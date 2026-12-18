@@ -5,6 +5,7 @@ export type {
   AlbumMediaFilter,
   CheckFileContentsScope,
   DateAlbumFilter,
+  PeopleListOptions,
   DateTimeChange,
   MapBounds,
   PhotoCategory,

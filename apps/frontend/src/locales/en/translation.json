@@ -1975,7 +1975,7 @@
     "examples": "Example searches",
     "recent": "Recent searches",
     "suggestions": "Search suggestions",
-    "scopeHint": "Matches filename, people, places, tags/things, captions, OCR text, and date",
+    "scopeHint": "Matches filename, people, places, tags/things, captions, OCR text, and date. Use double quotes for a phrase.",
     "recentclear": "Clear",
     "recentforget": "Forget {{query}}"
   },
@@ -3922,6 +3922,8 @@
     "startUpload": "Start upload"
   },
   "timelinefilter": {
+    "minDuration": "Minimum video length (seconds)",
+    "minHeight": "Minimum height (pixels)",
     "activecount_one": "{{count}} filter active",
     "activecount_other": "{{count}} filters active",
     "empty": {

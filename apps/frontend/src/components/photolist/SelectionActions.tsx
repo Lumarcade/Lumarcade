@@ -9,7 +9,6 @@ import {
   IconTrash as Trash,
 } from "@tabler/icons-react";
 import { useLocation } from "@tanstack/react-router";
-import React from "react";
 import { useTranslation } from "react-i18next";
 import { useDownloadPhotosMutation } from "../../api_client/jobs";
 import { shareMediaUrl } from "../../api_client/media/mediaUrl";
@@ -26,9 +25,9 @@ import { copyToClipboard } from "../../util/util";
 import { PersonRemovePhotosModal } from "../album/PersonRemovePhotosModal";
 import { DisabledReason } from "../common/DisabledReason";
 import { ModalDownloadOptions } from "../modals/ModalDownloadOptions";
-import { MoveToVaultModal } from "../vault/MoveToVaultModal";
 import { shareReach } from "../sharing/shareReach";
 import { useShowsSharing } from "../sharing/useShowsSharing";
+import { MoveToVaultModal } from "../vault/MoveToVaultModal";
 import { AddToMenu } from "./AddToMenu";
 import { albumPageKind, AlbumSelectionActions, type AlbumPageKind } from "./AlbumSelectionActions";
 import { SelectionFileItems } from "./FileActionItems";
@@ -91,6 +90,7 @@ export function SelectionActions(props: Readonly<Props>) {
   // The menus' headings say what they act on, in the selection bar's words
   const selection = selectionLabel(t, selected);
   const door = isPrivateDoor();
+  const showsSharing = useShowsSharing() && !door;
 
   // Why the photo actions are off (#2608): they say so, and stay in the menu's arrow-key order.
   const noSelection = !hasSelection(selected) && t("selectionactions.selectphotosfirst");
@@ -165,7 +165,7 @@ export function SelectionActions(props: Readonly<Props>) {
         onShare={showsSharing ? onSharePhotos : undefined}
         onDownload={openDownloadModal}
         onDone={resetSelection}
-        showShare={!door}
+        showShare={showsSharing}
       />
       <AddToMenu reason={noSelection} selection={selection} onAddToAlbum={onAddToAlbum} onAddTags={onAddTags} />
 
@@ -222,7 +222,7 @@ export function SelectionActions(props: Readonly<Props>) {
               {t("selectionactions.download")}
             </Menu.Item>
           </DisabledReason>
-          {!door && (
+          {showsSharing && (
             <>
               <DisabledReason reason={noSelection} position="left">
                 <Menu.Item leftSection={<Share size={ICON_SIZE.menu} />} onClick={onSharePhotos}>
@@ -249,7 +249,7 @@ export function SelectionActions(props: Readonly<Props>) {
                 setAlbumCover(albumPage);
                 resetSelection();
               }}
-              onShareAlbum={onShareAlbum}
+              onShareAlbum={showsSharing ? onShareAlbum : undefined}
               onRemoveFromPerson={openRemoveFromPerson}
             />
           )}

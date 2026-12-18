@@ -1,7 +1,6 @@
 import { ActionIcon, Anchor, Button, Chip, Group, Stack, Text } from "@mantine/core";
 import { IconClockHour4, IconX } from "@tabler/icons-react";
 import { Link } from "@tanstack/react-router";
-import React from "react";
 import { useTranslation } from "react-i18next";
 import { useRecentSearches } from "./useRecentSearches";
 
@@ -11,7 +10,7 @@ import { useRecentSearches } from "./useRecentSearches";
  */
 export function RecentSearches() {
   const { t } = useTranslation();
-  const { searches, forget, clear } = useRecentSearches();
+  const { searches, remember, forget, clear } = useRecentSearches();
   if (searches.length === 0) {
     return null;
   }
@@ -33,6 +32,7 @@ export function RecentSearches() {
           <Chip key={query} variant="light" checked={false} onClick={() => undefined}>
             <Group gap={4} wrap="nowrap">
               <Anchor
+                onClick={() => remember(query)}
                 c="inherit"
                 underline="never"
                 renderRoot={props => <Link to="/search/$query" params={{ query }} {...props} />}

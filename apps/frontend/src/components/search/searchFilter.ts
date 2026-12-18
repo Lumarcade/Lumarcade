@@ -32,6 +32,8 @@ export type SearchPageParams = SearchPageFilters & PhotoSearch;
 
 /** A patch that removes every filter (and nothing else: the words and the media type stay). */
 export const CLEARED_SEARCH_FILTERS: Record<SearchFilterKey, undefined> = {
+  min_video_seconds: undefined,
+  min_height: undefined,
   camera: undefined,
   make: undefined,
   lens: undefined,
@@ -72,6 +74,8 @@ const SEARCH_FILTER_KEYS = Object.keys(CLEARED_SEARCH_FILTERS).filter(
 
 // Each key on its own: a bad value drops that filter, not the page or the other filters.
 const SearchFilterParams = z.object({
+  min_video_seconds: whole.positive().optional().catch(undefined),
+  min_height: whole.positive().optional().catch(undefined),
   camera: text.optional().catch(undefined),
   make: text.optional().catch(undefined),
   lens: text.optional().catch(undefined),

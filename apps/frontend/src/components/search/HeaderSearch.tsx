@@ -174,6 +174,7 @@ export function HeaderSearch({ rightActions }: Props) {
               autoComplete="off"
               spellCheck={false}
               aria-label={t("spotlight.triggerPlaceholder")}
+              title={t("search.scopeHint")}
               placeholder={t(phone ? "search.search" : "spotlight.triggerPlaceholder")}
               value={draft.text}
               onChange={event => {

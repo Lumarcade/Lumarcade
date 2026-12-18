@@ -16,6 +16,7 @@ const person = (id: string, name: string, faceCount: number): Person =>
     face_url: "",
     group_ids: [],
     birth_date: null,
+    hidden: false,
   }) as Person;
 
 describe("unnamedPeople", () => {

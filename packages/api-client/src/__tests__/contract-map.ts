@@ -12,6 +12,13 @@ import * as S from "../schemas";
 import type { ContractEntry } from "./openapi-contract";
 
 export const CONTRACT_MAP: Readonly<Record<string, ContractEntry>> = {
+  OptionalComponentInfo: { schema: S.OptionalComponentInfo, components: ["OptionalComponent"] },
+  OptionalComponentList: { schema: S.OptionalComponentList, components: ["OptionalComponentList"] },
+  MaintenanceReport: { schema: S.MaintenanceReport, components: ["MaintenanceReport"] },
+  MaintenanceVacuum: { schema: S.MaintenanceVacuum, components: ["MaintenanceVacuum"] },
+  OutOfLibraryPhoto: { schema: S.OutOfLibraryPhoto, components: ["OutOfLibraryPhoto"] },
+  VaultNameEntry: { schema: S.VaultNameEntry, components: ["VaultItemNameResponse"] },
+  VaultNameListResponse: { schema: S.VaultNameListResponse, components: ["VaultItemNameListResponse"] },
   // photos
   Photo: { schema: S.Photo, components: ["Photo"] },
   PhotoMetadataSummary: { schema: S.PhotoMetadataSummary, components: ["PhotoMetadataSummary"] },
@@ -400,11 +407,6 @@ export const CONTRACT_MAP: Readonly<Record<string, ContractEntry>> = {
 
 /** Exported zod objects that are not compared, and why. */
 export const UNMAPPED: Readonly<Record<string, string>> = {
-  MaintenanceReport: { schema: S.MaintenanceReport, components: ["MaintenanceReport"] },
-  MaintenanceVacuum: { schema: S.MaintenanceVacuum, components: ["MaintenanceVacuum"] },
-  OutOfLibraryPhoto: "a hand-built list of photos moved out of the library; no component",
-  VaultNameEntry: "Windows private-vault name lookup entry (not in upstream openapi.json)",
-  VaultNameListResponse: "Windows private-vault name lookup response (not in upstream openapi.json)",
   GalleryPlacesResponse:
     "a {results} envelope around rows compared on their own (GalleryPlace); the client reads every page into it",
   GalleryPeopleResponse:

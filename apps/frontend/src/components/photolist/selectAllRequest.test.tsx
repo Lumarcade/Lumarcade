@@ -3,7 +3,8 @@ import type { SearchSort } from "@librephotos/api-client";
 import { MantineProvider } from "@mantine/core";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { RouterProvider } from "@tanstack/react-router";
-import React, { act } from "react";
+import type React from "react";
+import { act } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -29,7 +30,7 @@ vi.mock("@tanstack/react-router", async importOriginal => ({
   ...(await importOriginal<typeof import("@tanstack/react-router")>()),
   createFileRoute: (path: string) => (options: RouteOptions) => {
     stubs.routes[path] = options;
-    return {};
+    return { useNavigate: () => () => Promise.resolve(), useSearch: () => ({}) };
   },
 }));
 vi.mock("../../api_client/user/hooks/useCurrentUserSelfDetailsQuery", () => ({

@@ -1,6 +1,5 @@
 import { Box, Checkbox, Image } from "@mantine/core";
 import { Link } from "@tanstack/react-router";
-import React from "react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { Person } from "../../api_client/albums/hooks";
@@ -69,7 +68,7 @@ function PersonPicture({ person, size }: Readonly<{ person: PersonShown; size: n
 export function PersonCard({ person, size, menuItems, onMenuOpen, selected = false, onToggleSelected }: Props) {
   const { t } = useTranslation();
   const label = usePersonLabel();
-  return (
+  const card = (
     <CollectionCard
       shape="portrait"
       size={size}

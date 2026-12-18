@@ -124,7 +124,7 @@ def _media_params(request: Request) -> dict[str, str | None]:
     """The media filter of a search: video/photo, is_screenshot, is_document."""
     return {
         param: request.query_params.get(param)
-        for param in ("video", "photo", "is_screenshot", "is_document")
+        for param in ("video", "photo", "is_screenshot", "is_document", "min_video_seconds", "min_height")
     }
 
 

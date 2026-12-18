@@ -254,3 +254,21 @@ export const EmailTestResponse = z.object({
   message: z.string(),
 });
 export type EmailTestResponse = z.infer<typeof EmailTestResponse>;
+
+export const OptionalComponentInfo = z.object({
+  id: z.string(),
+  name: z.string(),
+  description: z.string(),
+  source_url: z.string(),
+  estimated_size_mb: z.number(),
+  kind: z.enum(["binary", "archive", "service"]),
+  status: z.enum(["not_installed", "downloading", "verifying", "installed", "error", "cancelled"]),
+  downloaded_bytes: z.number(),
+  total_bytes: z.number(),
+  percent: z.number(),
+  installed_path: z.string().nullable(),
+  error: z.string().nullable(),
+});
+export type OptionalComponentInfo = z.infer<typeof OptionalComponentInfo>;
+export const OptionalComponentList = z.object({ components: z.array(OptionalComponentInfo) });
+export type OptionalComponentList = z.infer<typeof OptionalComponentList>;

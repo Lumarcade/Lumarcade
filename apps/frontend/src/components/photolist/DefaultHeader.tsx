@@ -2,7 +2,7 @@ import { Group, Loader, Text } from "@mantine/core";
 import { useRouter } from "@tanstack/react-router";
 import type { TFunction } from "i18next";
 import { DateTime } from "luxon";
-import React from "react";
+import type React from "react";
 import { useTranslation } from "react-i18next";
 import { useAccessToken } from "../../api_client/auth/hooks";
 import { useFetchUserSelfDetailsQuery } from "../../api_client/user/hooks";
@@ -90,7 +90,7 @@ function photoCountLine(
     sizeCap,
   }: Pick<
     PhotoCounterProps,
-    "numPhotosetItems" | "numPhotos" | "countsVideos" | "countsPhotosOnly" | "collection" | "sizeCap"
+    "numPhotosetItems" | "numPhotos" | "numDatedDays" | "countsVideos" | "countsPhotosOnly" | "collection" | "sizeCap"
   >
 ): string {
   const countKey = countsVideos
@@ -108,7 +108,7 @@ function photoCountLine(
     return `${items} · ${shown}`;
   }
   if (collection) return collection.dateSpan ? `${collection.dateSpan} · ${items}` : items;
-  if (numPhotosetItems === numPhotos) return items;
+  if (numDatedDays === undefined && numPhotosetItems === numPhotos) return items;
   const days = numDatedDays ?? numPhotosetItems;
   if (days < 1) return items;
   // Photos first, as the count people look for: "3 photos · 1 day"
@@ -120,7 +120,14 @@ function countLineWithOrder(
   t: TFunction,
   props: Pick<
     PhotoCounterProps,
-    "numPhotosetItems" | "numPhotos" | "countsVideos" | "countsPhotosOnly" | "oldestFirst" | "collection" | "sizeCap"
+    | "numPhotosetItems"
+    | "numPhotos"
+    | "numDatedDays"
+    | "countsVideos"
+    | "countsPhotosOnly"
+    | "oldestFirst"
+    | "collection"
+    | "sizeCap"
   >
 ): string {
   const line = photoCountLine(t, props);
@@ -178,6 +185,7 @@ function PhotoCounter({
       {countLineWithOrder(t, {
         numPhotosetItems,
         numPhotos,
+        numDatedDays,
         countsVideos,
         countsPhotosOnly,
         oldestFirst,

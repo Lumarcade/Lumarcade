@@ -1,6 +1,6 @@
 import { ActionIcon, Group } from "@mantine/core";
 import { IconDownload, IconShare, IconStar, IconTrash } from "@tabler/icons-react";
-import React from "react";
+import type React from "react";
 import { useTranslation } from "react-i18next";
 import { useMarkPhotosDeletedMutation, useSetFavoritePhotosMutation } from "../../api_client/photos/hooks";
 import type { PhotoSelection } from "../../api_client/photos/photoSelection";
@@ -66,7 +66,7 @@ export function SelectionQuickActions({
       >
         <IconStar {...icon} />
       </QuickAction>
-      {showShare && (
+      {showShare && onShare && (
         <QuickAction label={t("selectionactions.sharing")} disabledReason={disabledReason} onClick={onShare}>
           <IconShare {...icon} />
         </QuickAction>

@@ -13,6 +13,8 @@ export type TimelineFilter = {
   favorites: boolean;
   color_label?: ColorLabel;
   pick?: PickFilter;
+  min_video_seconds?: number;
+  min_height?: number;
 };
 
 export type SavedTimelineFilter = User["default_timeline_filter"];
@@ -24,7 +26,16 @@ export const SHOW_EVERYTHING: TimelineFilter = {
   favorites: false,
 };
 
-const KEYS = ["media", "hide_screenshots", "hide_documents", "favorites", "color_label", "pick"] as const;
+const KEYS = [
+  "media",
+  "hide_screenshots",
+  "hide_documents",
+  "favorites",
+  "color_label",
+  "pick",
+  "min_video_seconds",
+  "min_height",
+] as const;
 
 function isTimelineMedia(value: unknown): value is TimelineMedia {
   return value === "all" || value === "photos" || value === "videos";
@@ -39,6 +50,8 @@ export function savedTimelineFilter(saved: SavedTimelineFilter | undefined, show
     favorites: saved?.favorites === true,
     color_label: showsLabels ? saved?.color_label : undefined,
     pick: showsLabels ? saved?.pick : undefined,
+    ...(saved?.min_video_seconds ? { min_video_seconds: saved.min_video_seconds } : {}),
+    ...(saved?.min_height ? { min_height: saved.min_height } : {}),
   };
 }
 
@@ -61,6 +74,8 @@ export function timelineFilterToParams(filter: TimelineFilter | undefined): Reco
   if (filter.favorites) params.favorite = "true";
   if (filter.color_label) params.color_label = filter.color_label;
   if (filter.pick) params.pick = filter.pick;
+  if (filter.min_video_seconds) params.min_video_seconds = String(filter.min_video_seconds);
+  if (filter.min_height) params.min_height = String(filter.min_height);
   return params;
 }
 
@@ -77,6 +92,8 @@ export function timelineFilterToBulkQuery(filter: TimelineFilter): BulkPhotoQuer
   if (filter.favorites) query.favorite = true;
   if (filter.color_label) query.color_label = filter.color_label;
   if (filter.pick) query.pick = filter.pick;
+  if (filter.min_video_seconds) query.min_video_seconds = filter.min_video_seconds;
+  if (filter.min_height) query.min_height = filter.min_height;
   return query;
 }
 

@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 import {
   clearRecentSearches,
+  forgetRecentSearch,
+  migrateLegacyRecentSearches,
   readRecentSearches,
   recordRecentSearch,
   subscribeToRecentSearches,
@@ -16,11 +18,18 @@ export function useRecentSearches(userId: string | undefined) {
     searches = read();
     setStored({ read, searches });
   }
-  useEffect(() => subscribeToRecentSearches(() => setStored({ read, searches: read() })), [read]);
+  useEffect(() => {
+    const unsubscribe = subscribeToRecentSearches(() => setStored({ read, searches: read() }));
+    if (userId !== undefined) migrateLegacyRecentSearches(userId);
+    return unsubscribe;
+  }, [read, userId]);
   return {
     searches,
     record: (term: string) => {
       if (userId !== undefined) recordRecentSearch(userId, term);
+    },
+    forget: (term: string) => {
+      if (userId !== undefined) forgetRecentSearch(userId, term);
     },
     clear: () => {
       if (userId !== undefined) clearRecentSearches(userId);

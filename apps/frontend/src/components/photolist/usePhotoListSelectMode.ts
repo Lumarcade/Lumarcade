@@ -51,6 +51,14 @@ export function usePhotoListSelectMode(
     wasSelecting.current = selecting;
   }, [selecting]);
 
+  useEffect(() => {
+    if (!selecting) return undefined;
+    document.body.dataset.selecting = "true";
+    return () => {
+      delete document.body.dataset.selecting;
+    };
+  }, [selecting]);
+
   useHotkeys([
     [
       "Escape",

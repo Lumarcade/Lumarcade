@@ -18,6 +18,8 @@ export function compactTimelineFilter(filter: TimelineFilter): User["default_tim
   if (filter.favorites) saved.favorites = true;
   if (filter.color_label) saved.color_label = filter.color_label;
   if (filter.pick) saved.pick = filter.pick;
+  if (filter.min_video_seconds) saved.min_video_seconds = filter.min_video_seconds;
+  if (filter.min_height) saved.min_height = filter.min_height;
   return saved;
 }
 

@@ -1,93 +1,17 @@
-import { Button, CloseButton, Group, Kbd, Modal, Stack, Text, UnstyledButton } from "@mantine/core";
-import { useMediaQuery } from "@mantine/hooks";
-import { Spotlight as MantineSpotlight, spotlight } from "@mantine/spotlight";
+import { Button, Group, Modal, Stack } from "@mantine/core";
+import { Spotlight as MantineSpotlight } from "@mantine/spotlight";
 import { IconHistory, IconSearch } from "@tabler/icons-react";
-import { useNavigate, useRouterState } from "@tanstack/react-router";
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { useNavigate } from "@tanstack/react-router";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useDeleteMissingPhotosMutation } from "../../api_client/photos/hooks";
 import { useFetchCountStatsQuery } from "../../api_client/stats/hooks";
 import { notification } from "../../service/notifications";
+import { searchTermPath } from "../../service/useSearch";
 import { useRecentSearches } from "../search/useRecentSearches";
 import { MissingPhotosConfirmText } from "../settings/MissingPhotosBadge";
 import classes from "./Spotlight.module.css";
-import { AVATAR_SIZE, useSpotlightActions, type SpotlightActionGroup } from "./useSpotlightActions";
-
-type SpotlightTriggerProps = {
-  className?: string;
-};
-
-// The words of the search page being shown (/search/<words>), so the header field keeps them.
-function useShownSearchTerm(): string | null {
-  const pathname = useRouterState({ select: state => state.location.pathname });
-  const match = /^\/search\/([^/]+)\/?$/.exec(pathname);
-  if (!match?.[1]) return null;
-  try {
-    return decodeURIComponent(match[1]);
-  } catch {
-    return match[1];
-  }
-}
-
-export function SpotlightTrigger({ className }: SpotlightTriggerProps) {
-  const { t } = useTranslation();
-  const navigate = useNavigate();
-  const [isMac, setIsMac] = useState(false);
-  const term = useShownSearchTerm();
-  const pathname = useRouterState({ select: state => state.location.pathname });
-  const isPhone = useMediaQuery("(max-width: 36em)");
-  const compact = isPhone && pathname !== "/" && !pathname.startsWith("/search");
-
-  useEffect(() => {
-    setIsMac(/(Mac|iPhone|iPod|iPad)/i.test(navigator.userAgent));
-  }, []);
-
-  if (compact) {
-    return (
-      <div className={classes.compact}>
-        <UnstyledButton
-          className={classes.compactButton}
-          aria-label={t("search.search")}
-          onClick={() => spotlight.open()}
-        >
-          <IconSearch size={18} stroke={1.75} />
-        </UnstyledButton>
-      </div>
-    );
-  }
-
-  // On a search page the field shows the words searched for, with a button that clears them, as
-  // Google Photos keeps the query in its search field.
-  return (
-    <div className={className ? `${classes.trigger} ${className}` : classes.trigger}>
-      <UnstyledButton className={classes.open} onClick={() => spotlight.open()}>
-        <IconSearch size={18} stroke={1.75} />
-        {term !== null ? (
-          <Text size="sm" className={classes.label} truncate>
-            {term}
-          </Text>
-        ) : (
-          <>
-            {/* Phones have no keyboard shortcut to hint at, and need the header room */}
-            <Text size="sm" c="dimmed" className={classes.label} truncate visibleFrom="sm">
-              {t("spotlight.triggerPlaceholder")}
-            </Text>
-            <Text size="sm" c="dimmed" className={classes.label} truncate hiddenFrom="sm">
-              {t("search.search")}
-            </Text>
-            <Group gap={4} wrap="nowrap" visibleFrom="sm">
-              <Kbd size="xs">{isMac ? "⌘" : "Ctrl"}</Kbd>
-              <Kbd size="xs">K</Kbd>
-            </Group>
-          </>
-        )}
-      </UnstyledButton>
-      {term !== null && (
-        <CloseButton size="sm" radius="xl" aria-label={t("clear")} onClick={() => void navigate({ to: "/" })} />
-      )}
-    </div>
-  );
-}
+import { AVATAR_SIZE, SEARCH_FAILED_ID, useSpotlightActions } from "./useSpotlightActions";
 
 export function ConfirmDeleteMissingPhotosModal({ opened, onClose }: { opened: boolean; onClose: () => void }) {
   const { t } = useTranslation();
@@ -119,47 +43,10 @@ export function ConfirmDeleteMissingPhotosModal({ opened, onClose }: { opened: b
 
 export function SpotlightProvider() {
   const { t } = useTranslation();
-  const navigate = useNavigate();
   const [query, setQuery] = useState("");
-  const { actions, filterOptions, deleteMissingConfirm } = useSpotlightActions(query);
+  const navigate = useNavigate();
   const { searches, remember } = useRecentSearches();
-  const recent = useMemo<SpotlightActionGroup[]>(() => {
-    if (query.trim() || searches.length === 0) return [];
-    return [
-      {
-        group: t("spotlight.groups.recent"),
-        actions: searches.map(term => ({
-          id: `recent-${term}`,
-          label: term,
-          leftSection: <IconHistory size={18} />,
-          onClick: () => {
-            remember(term);
-            void navigate({ to: `/search/${encodeURIComponent(term)}` });
-          },
-        })),
-      },
-    ];
-  }, [query, searches, remember, navigate, t]);
-  const withRecent = useMemo(
-    () => [
-      ...recent,
-      ...actions.map(group => ({
-        ...group,
-        actions: group.actions.map(action =>
-          action.id.startsWith("search-")
-            ? {
-                ...action,
-                onClick: () => {
-                  remember(action.label ?? query);
-                  action.onClick();
-                },
-              }
-            : action
-        ),
-      })),
-    ],
-    [actions, recent, remember, query]
-  );
+  const { actions, filterOptions, deleteMissingConfirm } = useSpotlightActions(query);
 
   const handleQueryChange = useCallback(
     (newQuery: string) => {
@@ -172,23 +59,50 @@ export function SpotlightProvider() {
   const chosen = useRef(false);
   const clearingActions = useMemo(
     () =>
-      actions.map(group => ({
+      (query.trim() || searches.length === 0
+        ? actions
+        : [
+            {
+              group: t("spotlight.groups.recent"),
+              actions: searches.map(term => ({
+                id: `recent-${term}`,
+                label: term,
+                leftSection: <IconHistory size={18} />,
+                onClick: () => {
+                  remember(term);
+                  void navigate({ to: searchTermPath(term) });
+                },
+              })),
+            },
+            ...actions,
+          ]
+      ).map(group => ({
         ...group,
         actions: group.actions.map(action => ({
           ...action,
           onClick: () => {
             chosen.current = action.id !== SEARCH_FAILED_ID;
+            if (action.id === "search-query") remember(query);
             action.onClick();
           },
         })),
       })),
-    [actions]
+    [actions, navigate, query, remember, searches, t]
   );
 
   return (
     <>
       <MantineSpotlight
-        actions={withRecent}
+        actions={clearingActions}
+        clearQueryOnClose={false}
+        onSpotlightOpen={() => (chosen.current = false)}
+        transitionProps={{
+          duration: 200,
+          transition: "pop",
+          onExited: () => {
+            if (chosen.current) handleQueryChange("");
+          },
+        }}
         query={query}
         onQueryChange={handleQueryChange}
         nothingFound={t("spotlight.nothingFound")}

@@ -69,6 +69,8 @@ DEFAULT_FILTER_KEYS = {
     "favorites": bool,
     "color_label": str,
     "pick": str,
+    "min_video_seconds": int,
+    "min_height": int,
 }
 
 _FALSE_WORDS = {"false", "0", "no", "off"}
@@ -190,6 +192,8 @@ def saved_default(user: User | AnonymousUser) -> TimelineFilter:
         screenshots="hide" if saved.get("hide_screenshots") is True else "any",
         documents="hide" if saved.get("hide_documents") is True else "any",
         favorites=saved.get("favorites") is True,
+        min_video_seconds=_positive_int(saved.get("min_video_seconds")),
+        min_height=_positive_int(saved.get("min_height")),
         color_label=_choice(saved.get("color_label"), ColorLabel.values),
         pick=_choice(saved.get("pick"), PICK_FILTERS),
     )
@@ -271,8 +275,8 @@ def resolve_timeline_filter(
         documents=base.documents if documents is None else documents,
         favorites=base.favorites if favorites is None else favorites,
         archived=parse_tristate(params.get("archived")),
-        min_video_seconds=seconds,
-        min_height=height,
+        min_video_seconds=base.min_video_seconds if seconds is None else seconds,
+        min_height=base.min_height if height is None else height,
         color_label=base.color_label if color_label is None else color_label,
         pick=base.pick if pick is None else pick,
     )
@@ -299,6 +303,9 @@ def validate_default_timeline_filter(value: object) -> dict[str, object]:
     for key, expected in DEFAULT_FILTER_KEYS.items():
         if key in value and type(value[key]) is not expected:
             raise ValueError(f"{key} must be a {expected.__name__}")
+    for key in ("min_video_seconds", "min_height"):
+        if key in value and value[key] <= 0:
+            raise ValueError(f"{key} must be positive")
     for key, choices in (
         ("media", MEDIA_CHOICES),
         ("color_label", ColorLabel.values),

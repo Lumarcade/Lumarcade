@@ -1,7 +1,8 @@
-import type { OrderedPhoto, PigPhoto } from "@librephotos/api-client";
+import type { LibraryOrderQuery, OrderedPhoto, PigPhoto } from "@librephotos/api-client";
 import { endpoints, Media, photoGridKeys } from "@librephotos/api-client";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { apiClient } from "../api";
+import { usePhotoPages } from "../photos/hooks/usePhotoPages";
 
 /** What the flat list is ordered by: the timeline's sort, as the server names it. */
 type LibraryOrderBy = "size" | "video_length" | "exif_timestamp";
@@ -90,3 +91,13 @@ export const useLibraryOrderQuery = (params: LibraryOrderParams, options: { skip
     placeholderData: keepPreviousData,
     enabled: !options.skip,
   });
+
+export function useOrderedLibraryPages(pages: readonly number[], filter: Omit<LibraryOrderQuery, "page">) {
+  return usePhotoPages(pages, page => ({
+    queryKey: photoGridKeys.libraryOrder({ ...filter, page }),
+    queryFn: async () => {
+      const result = await endpoints.fetchOrderedLibrary(apiClient, { ...filter, page });
+      return { count: result.count, results: result.results.map(toPigPhoto) };
+    },
+  }));
+}

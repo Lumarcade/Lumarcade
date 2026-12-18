@@ -37,6 +37,8 @@ export const TimelineFilterDefault = z
     favorites: z.boolean().optional().catch(undefined),
     color_label: ColorLabel.optional().catch(undefined),
     pick: PickFilter.optional().catch(undefined),
+    min_video_seconds: z.number().int().positive().optional().catch(undefined),
+    min_height: z.number().int().positive().optional().catch(undefined),
   })
   .catch({});
 export type TimelineFilterDefault = z.infer<typeof TimelineFilterDefault>;

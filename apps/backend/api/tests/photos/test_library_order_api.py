@@ -92,6 +92,16 @@ class LibraryOrderViewTest(TestCase):
         self.assertEqual(photos["count"], 1)
         self.assertEqual(photos["results"][0]["video"], False)
 
+    def test_duration_order_is_numeric_and_keeps_the_filter(self) -> None:
+        short = self.photo_with_size(10, video=True, video_length="9")
+        long = self.photo_with_size(20, video=True, video_length="100")
+        self.photo_with_size(30)
+
+        ordered = self.client.get(URL, {"order_by": "video_length", "media": "videos"}).json()
+        self.assertEqual([row["id"] for row in ordered["results"]], [str(long.pk), str(short.pk)])
+        filtered = self.client.get(URL, {"order_by": "video_length", "min_video_seconds": 10}).json()
+        self.assertEqual([row["id"] for row in filtered["results"]], [str(long.pk)])
+
     def test_hidden_screenshots_and_documents_are_filtered(self) -> None:
         screenshot = self.photo_with_size(10, is_screenshot=True)
         document = self.photo_with_size(20, is_document=True)

@@ -1,24 +1,15 @@
 import { useCallback, useMemo, useRef } from "react";
 import {
-  resolveTimelineFilter,
-  savedTimelineFilter,
-  timelineSearchFor,
-  validateTimelineSearch,
-  type TimelineFilter,
-} from "./timelineFilter";
-import { resolveTimelineSort, sortSearchFor, validateSortSearch, type TimelineSort } from "./timelineSort";
+  useCurrentUserSelfDetailsQuery,
+  useRefreshUserSelfDetails,
+  useSaveTimelineFilterMutation,
+} from "../../api_client/user/hooks";
+import { useServerDraft } from "../../hooks/useServerDraft";
+import { showsPhotoLabels } from "../../util/photoLabels";
+import { useListFailure } from "../common/useListFailure";
+import { sameTimelineFilter, savedTimelineFilter, type TimelineFilter } from "./timelineFilter";
 
-// The main timeline's filter and sort state. The URL holds only the filter keys
-// that differ from the user's saved default, so a bare "/" is the default, plus
-// the sort when it is not the default day view; `ready` is false until the
-// default has loaded, and the timeline waits for it rather than fetching (and
-// showing) an unfiltered library first.
 export function useTimelineFilter() {
-  const navigate = useNavigate();
-  // The filter's keys (and the sort's) only, kept equal by structural sharing: the lightbox's
-  // `?photo=` neither re-renders the timeline nor gives the filter a new identity.
-  const search = useSearch({ strict: false, select: validateTimelineSearch, structuralSharing: true });
-  const sortSearch = useSearch({ strict: false, select: validateSortSearch, structuralSharing: true });
   const userQuery = useCurrentUserSelfDetailsQuery();
   const { data: user } = userQuery;
   const failure = useListFailure(userQuery);
@@ -27,61 +18,32 @@ export function useTimelineFilter() {
   const savedRaw = user?.default_timeline_filter;
   const userId = user?.id;
 
-  const saved = useMemo(() => savedTimelineFilter(savedRaw), [savedRaw]);
-  // The router and the query cache keep both inputs' identity until they
-  // change, so `current` is stable across unrelated renders.
-  const current = useMemo(() => resolveTimelineFilter(savedRaw, search), [savedRaw, search]);
-  const sort = useMemo(() => resolveTimelineSort(sortSearch), [sortSearch]);
+  const showsLabels = showsPhotoLabels(user);
+  const stored = useMemo(() => savedTimelineFilter(savedRaw, showsLabels), [savedRaw, showsLabels]);
+  const draft = useServerDraft(stored, {
+    save: filter =>
+      userId === undefined
+        ? Promise.resolve(false)
+        : saveFilter.mutateAsync({ userId, filter }).then(
+            () => true,
+            () => false
+          ),
+    isEqual: sameTimelineFilter,
+    refreshAfterTimeout: refreshUser,
+  });
+  const latest = useRef(draft);
+  latest.current = draft;
 
-  // A filter change keeps the sort and a sort change keeps the filter: both are
-  // one URL, and navigating replaces it whole.
-  const setFilter = useCallback(
-    (filter: TimelineFilter) => {
-      void navigate({
-        to: "/",
-        search: { ...timelineSearchFor(filter, savedRaw), ...sortSearchFor(sort) },
-        replace: true,
-      });
-    },
-    [navigate, savedRaw, sort]
-  );
-
-  const setSort = useCallback(
-    (next: TimelineSort) => {
-      void navigate({
-        to: "/",
-        search: { ...timelineSearchFor(current, savedRaw), ...sortSearchFor(next) },
-        replace: true,
-      });
-    },
-    [navigate, current, savedRaw]
-  );
-
-  // Back to the saved default filter; the sort is not part of that default, so
-  // it stays.
-  const reset = useCallback(() => {
-    void navigate({ to: "/", search: {}, replace: true });
-  }, [navigate, sort]);
-
-  const saveAsDefault = useCallback(() => {
-    if (!user) return;
-    saveDefault.mutate(
-      { userId: user.id, filter: current },
-      // The URL's overrides are now the default: drop them.
-      { onSuccess: reset }
-    );
-  }, [user, saveDefault, current, reset]);
+  const change = useCallback((next: (filter: TimelineFilter) => TimelineFilter) => {
+    void latest.current.commit(next(latest.current.value));
+  }, []);
 
   return {
     filter: draft.value,
     ready: user !== undefined,
     failure,
     libraryEmpty: user?.photo_count === 0,
-    sort,
-    setFilter,
-    setSort,
-    reset,
-    saveAsDefault,
-    saving: saveDefault.isPending,
+    showsLabels,
+    change,
   };
 }

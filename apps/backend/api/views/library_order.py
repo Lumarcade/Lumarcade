@@ -19,8 +19,8 @@ from __future__ import annotations
 
 from typing import Any
 
-from django.db.models import F
-from django.db.models.functions import Coalesce
+from django.db.models import F, FloatField, Value
+from django.db.models.functions import Cast, Coalesce, NullIf
 from drf_spectacular.utils import extend_schema
 from rest_framework import serializers
 from rest_framework.permissions import IsAuthenticated
@@ -28,7 +28,8 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from api.albums.timeline_filter import MEDIA_CHOICES
+from api.albums.timeline_filter import MEDIA_CHOICES, PICK_FILTERS
+from api.models.photo_labels import ColorLabel
 from api.drf.pagination import PAGE_PARAMETERS, PaginatedViewMixin
 from api.drf.params import QueryFlagField, parse_query
 from api.drf.request_user import request_user
@@ -82,6 +83,10 @@ class OrderedLibraryQuery(serializers.Serializer[Any]):
         true_values=_TRUE_WORDS,
         help_text="Leave documents out.",
     )
+    min_video_seconds = serializers.IntegerField(required=False, min_value=1)
+    min_height = serializers.IntegerField(required=False, min_value=1)
+    color_label = serializers.ChoiceField(choices=ColorLabel.choices, required=False)
+    pick = serializers.ChoiceField(choices=tuple(PICK_FILTERS), required=False)
     favorite = QueryFlagField(
         true_values=_TRUE_WORDS,
         help_text="Only favorites (at or above the user's favorite rating).",
@@ -161,6 +166,7 @@ def _timeline_params(params: dict[str, Any]) -> dict[str, Any]:
         "hide_screenshots": params["hide_screenshots"],
         "hide_documents": params["hide_documents"],
         "favorite": params["favorite"],
+        **{key: params[key] for key in ("min_video_seconds", "min_height", "color_label", "pick") if key in params},
     }
 
 
@@ -209,7 +215,8 @@ class LibraryOrderView(PaginatedViewMixin, APIView):
         if order_by == "size":
             key = "size_bytes"
         elif order_by == "video_length":
-            key = "video_length"
+            photos = photos.annotate(duration_seconds=Cast(NullIf("video_length", Value("")), FloatField()))
+            key = "duration_seconds"
         else:
             key = "time_by"
         descending = bool(params["desc"])

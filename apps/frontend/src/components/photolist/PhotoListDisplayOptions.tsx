@@ -2,6 +2,7 @@ import { Box, Divider, SegmentedControl, Slider, Stack, Switch, Text } from "@ma
 import type React from "react";
 import { useTranslation } from "react-i18next";
 import type { ScrubberStyle } from "../scrollscrubber/scrollScrubberTypes";
+import { TimelineShowsSection } from "./TimelineShowsSection";
 import {
   isGridLayoutPreference,
   isHeaderSize,
@@ -11,6 +12,7 @@ import {
 } from "./usePhotoListPreferences";
 
 type Props = Readonly<{
+  timelineShows?: React.ComponentProps<typeof TimelineShowsSection>;
   localImageScale: number;
   localTextAlignment: "left" | "right";
   localHeaderSize: HeaderSize;
@@ -39,6 +41,7 @@ function SectionLabel({ children }: Readonly<{ children: React.ReactNode }>) {
  * owns it, beside the sort it belongs to, so the same thing is not offered from two panels.
  */
 export function PhotoListDisplayOptions({
+  timelineShows,
   localImageScale,
   localTextAlignment,
   localHeaderSize,
@@ -53,6 +56,7 @@ export function PhotoListDisplayOptions({
   const { t } = useTranslation();
   return (
     <div>
+      {timelineShows && <TimelineShowsSection {...timelineShows} />}
       <SectionLabel>{t("photodisplay.photoSize")}</SectionLabel>
       <Box p="xs">
         <Stack gap={6}>

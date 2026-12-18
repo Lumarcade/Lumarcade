@@ -4,9 +4,12 @@
  */
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { readRecentSearches } from "../../util/recentSearches";
 import { STORAGE_KEYS } from "../../util/storage";
 import { MAX_RECENT_SEARCHES, useRecentSearches } from "./useRecentSearches";
+
+vi.mock("../../api_client/auth", () => ({ useAccessToken: () => ({ data: { access: { user_id: 1 } } }) }));
 
 let container: HTMLElement;
 let root: Root;
@@ -23,11 +26,7 @@ async function render() {
   });
 }
 
-const stored = (): string[] => {
-  const raw: unknown = JSON.parse(localStorage.getItem(STORAGE_KEYS.recentSearches) ?? "[]");
-  if (!Array.isArray(raw)) throw new Error("not an array");
-  return raw.filter((item): item is string => typeof item === "string");
-};
+const stored = () => readRecentSearches("1");
 
 beforeAll(() => {
   globalThis.IS_REACT_ACT_ENVIRONMENT = true;

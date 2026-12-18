@@ -1,7 +1,7 @@
 import { Skeleton, Stack } from "@mantine/core";
 import { IconMap2, IconSearch, IconTag } from "@tabler/icons-react";
 import { Link } from "@tanstack/react-router";
-import React, { useMemo } from "react";
+import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import {
   shownPeople,
@@ -9,6 +9,7 @@ import {
   useFetchPlacesAlbumsQuery,
   useFetchThingsAlbumsQuery,
 } from "../../api_client/albums/hooks";
+import { i18nResolvedLanguage } from "../../i18n";
 import { AlbumSectionHeading } from "../album/AlbumSection";
 import { HubPeopleRow } from "../album/HubPeopleRow";
 import { CollectionCard } from "../common/CollectionCard";
@@ -87,8 +88,7 @@ function PlacesTiles() {
 }
 
 function ThingsTiles() {
-  const { t, i18n } = useTranslation();
-  const locale = i18n.resolvedLanguage ?? "en";
+  const { t } = useTranslation();
   const query = useFetchThingsAlbumsQuery();
   const failure = useListFailure(query);
   const things = useMemo(() => exploreThings(query.data ?? []), [query.data]);
@@ -110,7 +110,7 @@ function ThingsTiles() {
             <CollectionCard
               key={thing.id}
               size={TILE_SIZE}
-              title={displayLabel(thing.title, locale)}
+              title={displayLabel(thing.title, i18nResolvedLanguage())}
               meta={t("numberofphotos", { count: thing.photo_count, number: thing.photo_count })}
               covers={thing.cover_photos.slice(0, 1)}
               placeholder={<IconTag />}
@@ -146,25 +146,12 @@ export function SearchExplore() {
   const hasAnything = useHasAnything();
   return (
     <>
-      <PageHeader
-        title={t("search.explore")}
-        subtitle={t("search.scopeHint")}
-        actions={
-          <SearchFilterButton
-            filters={filters}
-            onChange={onChange}
-            onClear={onClear}
-            favoriteRating={favoriteRating}
-            resultCount={0}
-            {...filterPanel}
-          />
-        }
-      />
+      <PageHeader title={t("search.explore")} subtitle={t("search.scopeHint")} />
       {/* 24px from the header block to the first section (its 12px and these), 40px between sections */}
       <PageBody gap={0} pt={12}>
+        <RecentSearches />
         {hasAnything ? (
           <Stack gap={40}>
-            <RecentSearches />
             <PeopleRow />
             <PlacesTiles />
             <ThingsTiles />

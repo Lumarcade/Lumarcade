@@ -13,10 +13,12 @@ from api.views import (
     playback,
     roam,
     scan_triggers,
+    transcode_cache,
     vault,
 )
 
 LOCAL_TOOLS = [
+    path("api/video/transcode-cache/", transcode_cache.TranscodeCacheView.as_view()),
     path("api/photos/<uuid:photo_id>/cover/", photo_cover.PhotoCoverView.as_view()),
     path("api/library-health/", library_health.LibraryHealthView.as_view()),
     path("api/db-backup/export/", db_backup.DatabaseBackupExportView.as_view()),

@@ -48,6 +48,8 @@ const moreFilters = (favoriteRating: number | undefined): SearchPageFilters[] =>
   { make: undefined },
   { file_type: undefined },
   { extension: undefined },
+  { min_video_seconds: undefined },
+  { min_height: undefined },
 ];
 
 export const moreCleared = (favoriteRating: number | undefined): SearchPageFilters =>

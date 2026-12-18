@@ -67,7 +67,7 @@ def _view_filters(user: User | AnonymousUser, params: Mapping[str, Any]) -> Q:
     if params["in_trashcan"]:
         q &= Q(in_trashcan=True, removed=False)
     else:
-        q &= Q(in_trashcan=False)
+        q &= Q(in_trashcan=False, removed=False)
     if not params["show_all_stack_photos"]:
         q &= shown_in_stack_q()
     if params["folder"]:

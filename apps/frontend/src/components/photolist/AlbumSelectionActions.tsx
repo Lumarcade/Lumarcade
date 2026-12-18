@@ -1,6 +1,5 @@
 import { Menu } from "@mantine/core";
 import { IconPhoto, IconShare, IconUserMinus } from "@tabler/icons-react";
-import React from "react";
 import { useTranslation } from "react-i18next";
 import { ICON_SIZE } from "../../uiConstants";
 import { isPrivateDoor } from "../../util/privateDoor";
@@ -22,7 +21,7 @@ type Props = Readonly<{
   selectedCount: number;
   selectAllMode: boolean;
   onSetCover: () => void;
-  onShareAlbum: () => void;
+  onShareAlbum?: () => void;
   onRemoveFromPerson: () => void;
 }>;
 
@@ -54,7 +53,7 @@ export function AlbumSelectionActions(props: Props) {
         </Menu.Item>
       </DisabledReason>
 
-      {kind === "useralbum" && !isPrivateDoor() && (
+      {kind === "useralbum" && !isPrivateDoor() && props.onShareAlbum && (
         <Menu.Item leftSection={<IconShare size={ICON_SIZE.menu} />} onClick={props.onShareAlbum}>
           {t("selectionactions.sharing")}
         </Menu.Item>

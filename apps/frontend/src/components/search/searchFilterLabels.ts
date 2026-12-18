@@ -1,13 +1,12 @@
 import type { TFunction } from "i18next";
 import { formatExposureValue } from "../../util/exifFormat";
-import { intlLocale } from "../../util/formatCount";
-import { RANGE_FIELDS, type RangeField } from "./searchFilterRanges";
+import type { RangeField } from "./searchFilterRanges";
 
 type FormatContext = Readonly<{ t: TFunction; language: string }>;
 
 function numberFormat(language: string) {
   try {
-    return new Intl.NumberFormat(intlLocale(language), { maximumFractionDigits: 2 });
+    return new Intl.NumberFormat(language, { maximumFractionDigits: 2 });
   } catch {
     // An unknown language tag
     return new Intl.NumberFormat("en", { maximumFractionDigits: 2 });

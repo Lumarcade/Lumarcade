@@ -2,7 +2,7 @@ import type { BulkPhotoQuery } from "@librephotos/api-client";
 import { Box } from "@mantine/core";
 import { IconCalendarOff as CalendarOff } from "@tabler/icons-react";
 import { createFileRoute } from "@tanstack/react-router";
-import React, { useMemo } from "react";
+import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { useFetchPhotosWithoutTimestampPages } from "../../api_client/photos/hooks/useFetchPhotosWithoutTimestampPages";
 import { useListFailure } from "../../components/common/useListFailure";
@@ -50,7 +50,6 @@ function NoTimestampPhotosView() {
       photosetQuery={NO_TIMESTAMP_QUERY}
       emptyStateConfig={emptyStateConfig}
       error={listFailure}
-      mediaType={mediaType}
       filterBar={
         <Box px={PAGE_GUTTER_PX}>
           {/* 这些文件为什么没有时间、怎么补（1.6.0.71） */}

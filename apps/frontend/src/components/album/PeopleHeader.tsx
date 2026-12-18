@@ -3,9 +3,8 @@ import { ActionIcon, Button, Group, Indicator, Menu, Tooltip, useMantineTheme } 
 import { useDisclosure, useMediaQuery } from "@mantine/hooks";
 import { IconArrowMerge, IconDots } from "@tabler/icons-react";
 import type { TFunction } from "i18next";
-import React from "react";
 import { useTranslation } from "react-i18next";
-import { ICON_SIZE, TOOLBAR_ACTION_SIZE } from "../../uiConstants";
+import { ICON_SIZE, TOOLBAR_ACTION_SIZE, TOOLBAR_CONTROL_HEIGHT } from "../../uiConstants";
 import { usePersonLabel } from "../../util/personLabel";
 import { toolbarLook } from "../common/toolbarLook";
 import { useCompactToolbar } from "../common/useCompactToolbar";
@@ -115,9 +114,10 @@ function PeopleToolbar({ groups, group, onGroupChange, sort }: ControlsProps) {
  */
 function peopleCount(
   t: TFunction,
-  { shown, total, group, filter }: Pick<Props, "shown" | "total" | "group" | "filter">
+  { shown, total, group, filter }: Pick<Props, "shown" | "total" | "group" | "filter">,
+  label: (name: string) => string
 ) {
-  if (group) return t("personalbum.numberingroup", { count: shown, name: group.name });
+  if (group) return t("personalbum.numberingroup", { count: shown, name: label(group.name) });
   if (filter.hidden) return t("personalbum.numberhidden", { count: total });
   return t("personalbum.numberofpeople", { count: total, peoplelength: total });
 }
@@ -135,10 +135,8 @@ export function PeopleHeader({ loading, shown, filter, onFilterChange, ...contro
       loading={loading}
       subtitle={
         <span className={classes.subtitle}>
-          {group
-            ? t("personalbum.numberingroup", { count: shown, name: label(group.name) })
-            : t("personalbum.numberofpeople", { count: total, peoplelength: total })}
-          {total > 0 && (
+          {peopleCount(t, { shown, total, group, filter }, label)}
+          {total > 0 && !filter.hidden && (
             <>
               <span aria-hidden>·</span>
               <FacesReviewLink group={group?.id} />

@@ -1,4 +1,4 @@
-import React, { act } from "react";
+import { act } from "react";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import i18n from "../../i18n";
 import { defined } from "../../util/defined.test-utils";
@@ -36,6 +36,8 @@ describe("what the timeline shows", () => {
       "Videos",
       "Screenshots",
       "Documents",
+      "Minimum video length (seconds)",
+      "Minimum height (pixels)",
       "Picks only",
       "Rejected",
     ]);
@@ -46,7 +48,14 @@ describe("what the timeline shows", () => {
   it("leaves picks and colour labels out while they are hidden", async () => {
     const { container } = await render({ ...SHOW_EVERYTHING, pick: "picked" }, false);
     const labels = [...container.querySelectorAll("label")].map(label => label.textContent).filter(Boolean);
-    expect(labels).toEqual(["Photos", "Videos", "Screenshots", "Documents"]);
+    expect(labels).toEqual([
+      "Photos",
+      "Videos",
+      "Screenshots",
+      "Documents",
+      "Minimum video length (seconds)",
+      "Minimum height (pixels)",
+    ]);
     expect(container.querySelector('button[aria-label="Red"]')).toBeNull();
   });
 

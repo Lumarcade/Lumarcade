@@ -104,6 +104,7 @@ class PersonListQuery(serializers.Serializer[None]):
         help_text="shown (the default): the people you did not hide; hidden: "
         "only the ones you hid; all: both",
     )
+    include_unnamed = serializers.BooleanField(required=False, help_text="Include unnamed people")
     min_photos = serializers.IntegerField(
         required=False,
         min_value=1,

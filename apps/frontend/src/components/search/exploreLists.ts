@@ -1,5 +1,5 @@
 import { UNKNOWN_PERSON_NAME, type PlaceAlbumInfo, type ThingAlbumInfo } from "@librephotos/api-client";
-import type { Person } from "../../api_client/albums/hooks/useFetchPeopleAlbumsQuery";
+import { shownPeople, type Person } from "../../api_client/albums/hooks/useFetchPeopleAlbumsQuery";
 import { categoryLabel } from "../../util/categoryLabels";
 
 /** How many places and things the Explore page shows before "View all". */

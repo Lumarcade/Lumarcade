@@ -1,4 +1,0 @@
-/* The phone sheet's filters (in a BottomSheet, which scrolls them and keeps the footer in view). */
-.sheetBody {
-  padding: 0 var(--mantine-spacing-md) var(--mantine-spacing-md);
-}

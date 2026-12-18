@@ -8,7 +8,8 @@
  * The leading "-" keeps the TanStack router plugin from treating this file as a route.
  */
 import type { ImportJob, LibraryPreparation } from "@librephotos/api-client";
-import React, { act } from "react";
+import { act } from "react";
+import type React from "react";
 import { createRoot } from "react-dom/client";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import i18n from "../../i18n";
@@ -36,7 +37,7 @@ const stubs = vi.hoisted(() => ({
 vi.mock("@tanstack/react-router", () => ({
   createFileRoute: (path: string) => (options?: { component?: React.ComponentType }) => {
     stubs.components[path] = options?.component;
-    return {};
+    return { useNavigate: () => () => {}, useSearch: () => stubs.search };
   },
   useNavigate: () => () => {},
   // The memories strip above the timeline reaches the face dashboard's route
@@ -57,6 +58,7 @@ vi.mock("../../api_client/search/hooks", () => ({
 // The sorted view's own list (1.6.0.25): never asked for here (the URL has no sort),
 // and it needs a query client the empty-state tests do not mount.
 vi.mock("../../api_client/libraryOrder/hooks", () => ({
+  useOrderedLibraryPages: () => ({ answers: [], failed: [], fetching: [], refetch: [] }),
   useLibraryOrderQuery: () => ({
     data: undefined,
     isPending: true,

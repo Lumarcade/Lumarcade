@@ -1,12 +1,19 @@
 import { MantineProvider } from "@mantine/core";
 import { spotlight } from "@mantine/spotlight";
-import React, { act } from "react";
+import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import i18n from "../../i18n";
 import { defined } from "../../util/defined.test-utils";
+import { readRecentSearches } from "../../util/recentSearches";
 import { setUpMantineDom } from "../modals/confirmModal.test-utils";
 import { SpotlightProvider } from "./Spotlight";
+
+vi.mock("../../api_client/auth", () => ({ useAccessToken: () => ({ data: { access: { user_id: 1 } } }) }));
+vi.mock("@tanstack/react-router", async importOriginal => ({
+  ...(await importOriginal<typeof import("@tanstack/react-router")>()),
+  useNavigate: () => () => Promise.resolve(),
+}));
 
 const stubs = vi.hoisted(() => ({ search: vi.fn<() => void>(), retry: vi.fn<() => void>() }));
 
@@ -18,7 +25,7 @@ vi.mock("./useSpotlightActions", () => ({
       {
         group: "Search",
         actions: [
-          { id: "search", label: `Search for ${query}`, onClick: stubs.search, keywords: query },
+          { id: "search-query", label: `Search for ${query}`, onClick: stubs.search, keywords: query },
           {
             id: "search-failed",
             label: "Try again",
@@ -46,6 +53,7 @@ beforeAll(async () => {
 });
 
 beforeEach(async () => {
+  localStorage.clear();
   const container = document.createElement("div");
   document.body.appendChild(container);
   root = createRoot(container);
@@ -102,6 +110,7 @@ describe("the palette's text", () => {
     await act(async () => action("Search for").click());
     await pause();
     expect(stubs.search).toHaveBeenCalledTimes(1);
+    expect(readRecentSearches("1")).toEqual(["berlin"]);
     await open();
     expect(field().value).toBe("");
   });

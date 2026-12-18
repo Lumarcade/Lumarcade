@@ -1,13 +1,14 @@
 import { ActionIcon, Box, Flex, Group, Tooltip } from "@mantine/core";
 import { IconArrowLeft as ArrowLeft, IconEyeOff } from "@tabler/icons-react";
-import React from "react";
+import type React from "react";
 import { useTranslation } from "react-i18next";
 import { LEFT_MENU_WIDTH, PAGE_GUTTER } from "../../uiConstants";
 import { isPrivateDoor, libraryUrl } from "../../util/privateDoor";
-import { ChunkedUploadButton } from "../ChunkedUploadButton";
 import { DemoBadge } from "../demo/DemoBadge";
+import { BackupEntry } from "../devices/BackupEntry";
 import { useOptionalPrivacyVeil } from "../privacy/PrivacyVeilContext";
-import { SpotlightTrigger } from "../spotlight";
+import { HeaderSearch } from "../search/HeaderSearch";
+import { SearchFilterMenu } from "../search/SearchFilterMenu";
 import { ColorModeSwitch } from "./ColorModeSwitch";
 import { MobileBackButton } from "./MobileBackButton";
 import { ProfileButton } from "./ProfileButton";

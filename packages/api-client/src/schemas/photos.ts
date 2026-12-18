@@ -281,6 +281,8 @@ export const BulkPhotoQuery = z.object({
   hide_documents: z.boolean().optional(),
   color_label: ColorLabel.optional(),
   pick: PickFilter.optional(),
+  min_video_seconds: z.number().int().positive().optional(),
+  min_height: z.number().int().positive().optional(),
   // One person (the person page), or a list: only photos showing every one of them.
   person: z.union([z.number(), z.array(z.number())]).optional(),
   folder: z.string().optional(),

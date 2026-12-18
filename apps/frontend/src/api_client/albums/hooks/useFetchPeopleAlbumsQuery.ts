@@ -36,7 +36,12 @@ function toPerson(item: RawPerson): Person {
 }
 
 async function fetchPeople(visibility: PersonVisibility, minPhotos?: number): Promise<PersonList> {
-  const rows = await endpoints.fetchPeopleAlbums(apiClient, { pageSize: 1000, visibility, minPhotos });
+  const rows = await endpoints.fetchPeopleAlbums(apiClient, {
+    pageSize: 1000,
+    visibility,
+    minPhotos,
+    includeUnnamed: true,
+  });
   return orderBy(rows.map(toPerson), [
     [person => person.name, "asc"],
     [person => person.face_count, "desc"],
@@ -46,26 +51,7 @@ async function fetchPeople(visibility: PersonVisibility, minPhotos?: number): Pr
 export const useFetchPeopleAlbumsQuery = (skip: boolean = false) =>
   useQuery({
     queryKey: albumKeys.peopleAlbums(),
-    queryFn: async () => {
-      // 1000 is the server's largest page: the fewest requests for a big library.
-      const rows = await endpoints.fetchPeopleAlbums(apiClient, { pageSize: 1000, includeUnnamed: true });
-
-      const people: PersonList = rows.map(item => ({
-        id: item.id.toString(),
-        name: item.name,
-        video: !!item.video,
-        face_count: item.face_count,
-        face_photo_url: item.face_photo_url ?? "",
-        face_url: item.face_url ?? "",
-        group_ids: item.group_ids ?? [],
-        birth_date: item.birth_date ?? null,
-      }));
-
-      return orderBy(people, [
-        [person => person.name, "asc"],
-        [person => person.face_count, "desc"],
-      ]);
-    },
+    queryFn: () => fetchPeople("shown"),
     enabled: !skip,
   });
 

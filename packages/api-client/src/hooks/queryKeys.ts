@@ -200,6 +200,10 @@ export const photoGridKeys = {
       query.hideScreenshots,
       query.hideDocuments,
       query.favorite,
+      query.minVideoSeconds,
+      query.minHeight,
+      query.colorLabel,
+      query.pick,
       query.page ?? 1,
     ] as const,
 };

@@ -2,11 +2,9 @@ import type {
   BulkPhotoQuery,
   DatePhotosGroup,
   MediaType,
-  PhotoOrder,
   PigPhoto,
   SearchSort,
   TrashSnapshot,
-  User,
 } from "@librephotos/api-client";
 import { Box, RemoveScroll } from "@mantine/core";
 import { useViewportSize } from "@mantine/hooks";
@@ -16,7 +14,7 @@ import { useAccessToken } from "../../api_client/auth/hooks";
 import { mediaUrl } from "../../api_client/media/mediaUrl";
 import { useCurrentUserSelfDetailsQuery } from "../../api_client/user/hooks";
 import { PAGE_GUTTER_PX, TOP_MENU_HEIGHT } from "../../uiConstants";
-import { formatDateForPhotoGroups, type GroupNote } from "../../util/util";
+import { formatDateForPhotoGroups, isDatedGroup, type GroupNote } from "../../util/util";
 import { FeatureBoundary } from "../common/FeatureBoundary";
 import { whenIdle } from "../common/lazyWithPreload";
 import type { ListFailure } from "../common/useListFailure";
@@ -30,7 +28,7 @@ import { ScrollerType } from "../scrollscrubber/scrollScrubberTypes";
 import { BackToTopButton } from "./BackToTopButton";
 import { BottomLeftOverlay } from "./BottomLeftOverlay";
 import { BottomRightOverlay } from "./BottomRightOverlay";
-import { DefaultHeader, type CollectionHeader, type SizeCap } from "./DefaultHeader";
+import { DefaultHeader, type CollectionHeader } from "./DefaultHeader";
 import { FileSizeMarksContext } from "./fileSizeMarks";
 import { MediaTypeHint } from "./MediaTypeHint";
 import { PhotoListDialogs } from "./PhotoListDialogs";
@@ -39,8 +37,18 @@ import { selectedOf } from "./photoListSelection";
 import { PhotoListSelectionBar } from "./PhotoListSelectionBar";
 import { PhotoListToolbar } from "./PhotoListToolbar";
 import classes from "./PhotoListView.module.css";
+import {
+  canSelectPhotos,
+  isFirstTimeSetupView,
+  isListLoading,
+  listPhotoOrder,
+  pageOrSettingOldestFirst,
+  selectAllScope,
+  sizeSortCap,
+} from "./photoListViewPolicy";
 import { isSizeSort } from "./photoSort";
 import { SizeOverlay } from "./SizeOverlay";
+import type { TimelineShowsSection } from "./TimelineShowsSection";
 import { TopRightOverlay } from "./TopRightOverlay";
 import { usePhotoListAlbumCover } from "./usePhotoListAlbumCover";
 import { usePhotoListClick } from "./usePhotoListClick";
@@ -156,6 +164,7 @@ type Props = Readonly<{
   // Each tile shows its file size in its bottom-right corner (1.6.0.28): the
   // sorted library grid, where the size is what the reader is choosing by.
   sizeBadge?: boolean;
+  timelineShows?: React.ComponentProps<typeof TimelineShowsSection>;
   // Extra controls for the header's right-hand toolbar, before the display
   // options (the main timeline's Filter button). Shown even when the view is
   // empty, so a filter that matches nothing can always be changed back, and on
@@ -182,61 +191,6 @@ type Props = Readonly<{
 
 // An admin's empty timeline before a scan directory is set: DefaultHeader shows the setup
 // welcome, so the empty state stays out (two messages otherwise).
-function isFirstTimeSetupView(
-  isLoading: boolean,
-  pathname: string,
-  auth: ReturnType<typeof useAccessToken>["data"],
-  userSelfDetails: Pick<User, "scan_directory"> | undefined
-): boolean {
-  if (isLoading || pathname !== "/" || !auth?.access?.is_admin) return false;
-  return !userSelfDetails?.scan_directory;
-}
-
-/** Whether the list can be selected: not a read-only view, except a contributor's album (#464). */
-function canSelectPhotos(isPublic: boolean, contributor: boolean | undefined): boolean {
-  return !isPublic || contributor === true;
-}
-
-/** Days follow the user's photo order (#2712), an event's always read oldest first; a flat list has none. */
-function listPhotoOrder(isDateView: boolean, eventOrder: boolean | undefined): "setting" | "events" | undefined {
-  if (!isDateView) return undefined;
-  return eventOrder === true ? "events" : "setting";
-}
-
-/** The count line says "Oldest first" where the user's order puts the days that way. */
-function showsOldestFirst(listOrder: "setting" | "events" | undefined, userOrder: PhotoOrder): boolean {
-  return listOrder === "setting" && userOrder === "oldest";
-}
-
-function pageOrSettingOldestFirst(
-  listOrder: "setting" | "events" | undefined,
-  userOrder: PhotoOrder,
-  sort: SearchSort | undefined,
-  isDateView: boolean
-): boolean {
-  if (sort === undefined) return showsOldestFirst(listOrder, userOrder);
-  return isDateView && sort === "oldest";
-}
-
-function sizeSortCap(sort: SearchSort | undefined, shown: number, total: number | undefined): SizeCap | undefined {
-  if (sort === undefined || !isSizeSort(sort) || total === undefined || total <= shown) return undefined;
-  return { sort, shown, total };
-}
-
-function selectAllScope(
-  listed: number,
-  total: number | undefined,
-  query: BulkPhotoQuery | undefined
-): { total: number; query: BulkPhotoQuery | undefined } {
-  if (total !== undefined && total > listed) return { total, query: undefined };
-  return { total: listed, query };
-}
-
-/** Still loading: the parent's data, or (outside public pages) who is looking. */
-function isListLoading(loading: boolean, isPublic: boolean, userDetailsLoading: boolean): boolean {
-  return loading || (!isPublic && userDetailsLoading);
-}
-
 function PhotoListViewComponent({
   title,
   loading,
@@ -354,18 +308,11 @@ function PhotoListViewComponent({
   });
 
   // Use live prop length so UI reflects data availability immediately on load
-  const getNumPhotos = () => idx2hash.length;
+  const numPhotos = idx2hash.length;
   const isUserAlbum = location.pathname.startsWith("/album/user/");
   // While selecting, the selection bar takes the header's place (Google Photos, Immich): the
   // title and toolbar come back when select mode ends.
-  const showsSelectionBar = !isLoading && canSelect && getNumPhotos() > 0 && selectMode.selecting;
-  useEffect(() => {
-    if (!selectMode.selecting) return undefined;
-    document.body.dataset.selecting = "true";
-    return () => {
-      delete document.body.dataset.selecting;
-    };
-  }, [selectMode.selecting]);
+  const showsSelectionBar = !isLoading && canSelect && numPhotos > 0 && selectMode.selecting;
 
   return (
     <RemoveScroll enabled={lightbox.lightboxOpen}>
@@ -379,14 +326,14 @@ function PhotoListViewComponent({
                 loading={isLoading}
                 numPhotosetItems={photos.length || 0}
                 numDatedDays={numDatedDays}
-                numPhotos={getNumPhotos()}
+                numPhotos={numPhotos}
                 title={title}
                 titleBadge={titleBadge}
                 titleLeading={titleLeading}
                 dayHeaderPrefix={dayHeaderPrefix}
                 date={date}
                 additionalSubHeader={additionalSubHeader}
-                sizeCap={sizeSortCap(sort, getNumPhotos(), sortTotal)}
+                sizeCap={sizeSortCap(sort, numPhotos, sortTotal)}
                 hasEmptyState={!!emptyStateConfig && !isFirstTimeSetup}
                 isPublic={isPublic}
                 countsVideos={countsVideos ?? (mediaType === "videos" || location.pathname.startsWith("/videos"))}
@@ -403,9 +350,10 @@ function PhotoListViewComponent({
                       headerActions={headerActions}
                       headerMenu={headerMenu}
                       listControls={!isLoading && canSelect}
-                      hasPhotos={getNumPhotos() > 0}
+                      hasPhotos={numPhotos > 0}
                       mediaFilter={mediaType !== undefined}
                       preferences={preferences}
+                      timelineShows={timelineShows}
                       selectMode={
                         selectable
                           ? {

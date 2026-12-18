@@ -2,7 +2,7 @@ import { Photoset } from "@librephotos/api-client";
 import type { BulkPhotoQuery } from "@librephotos/api-client";
 import { IconVideo as Video } from "@tabler/icons-react";
 import { createFileRoute } from "@tanstack/react-router";
-import React, { useMemo } from "react";
+import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { useDateAlbumDayPages, useFetchDateAlbumsQuery } from "../../api_client/albums/hooks";
 import { useSearchPhotosQuery } from "../../api_client/search/hooks";
@@ -60,7 +60,9 @@ function OnlyVideos() {
     },
     { skip: sizeSort }
   );
-  const sizeQuery = useSearchPhotosQuery("", "videos", {}, sort, { sizeSortWithoutTerm: true });
+  const sizeQuery = useSearchPhotosQuery("", "videos", { min_video_seconds: minSeconds || undefined }, sort, {
+    sizeSortWithoutTerm: true,
+  });
   const { data: photosGroupedByDate, isLoading } = photosQuery;
   const listFailure = useListFailure(sizeSort ? sizeQuery : photosQuery);
 
@@ -96,7 +98,10 @@ function OnlyVideos() {
       selectable
       emptyStateConfig={emptyStateConfig}
       error={listFailure}
-      photosetQuery={sizeSort ? VIDEOS_BY_SIZE : VIDEOS_BY_DAY}
+      photosetQuery={{
+        ...(sizeSort ? VIDEOS_BY_SIZE : VIDEOS_BY_DAY),
+        ...(minSeconds ? { min_video_seconds: minSeconds } : {}),
+      }}
       sort={sort}
       sortTotal={sizeSort ? sizeQuery.data?.count : undefined}
       headerActions={

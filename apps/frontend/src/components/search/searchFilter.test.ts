@@ -16,6 +16,8 @@ import {
 } from "./searchFilter";
 
 const EVERY_FILTER: SearchFilters = {
+  min_height: 720,
+  min_video_seconds: 60,
   camera: "X-T5",
   make: "FUJIFILM",
   lens: "XF23mmF1.4 R",

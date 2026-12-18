@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { PageFields } from "./common";
+import type { ColorLabel, PickFilter } from "./photos";
 
 /**
  * The library in one flat order (`GET /library/ordered/`, 1.6.0.25): the photos
@@ -40,5 +41,9 @@ export type LibraryOrderQuery = {
   hideScreenshots: boolean;
   hideDocuments: boolean;
   favorite: boolean;
+  minVideoSeconds?: number;
+  minHeight?: number;
+  colorLabel?: ColorLabel;
+  pick?: PickFilter;
   page?: number;
 };

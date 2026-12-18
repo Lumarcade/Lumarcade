@@ -1,4 +1,4 @@
-import { Box, CheckIcon, ColorSwatch, Divider, Group, Stack, Switch, Text } from "@mantine/core";
+import { Box, CheckIcon, ColorSwatch, Divider, Group, NumberInput, Stack, Switch, Text } from "@mantine/core";
 import { useTranslation } from "react-i18next";
 import { COLOR_LABEL_CHOICES, LABEL_COLOR_NAME, LABEL_COLOR_VALUE } from "../../util/photoLabels";
 import { DisabledReason } from "../common/DisabledReason";
@@ -117,6 +117,28 @@ export function TimelineShowsSection({ filter, onChange, showsLabels = false }: 
               onChange={() => onChange(current => ({ ...current, favorites: false }))}
             />
           )}
+          <NumberInput
+            label={t("timelinefilter.minDuration")}
+            min={0}
+            value={filter.min_video_seconds ?? 0}
+            onChange={value =>
+              onChange(current => ({
+                ...current,
+                min_video_seconds: typeof value === "number" && value > 0 ? Math.floor(value) : undefined,
+              }))
+            }
+          />
+          <NumberInput
+            label={t("timelinefilter.minHeight")}
+            min={0}
+            value={filter.min_height ?? 0}
+            onChange={value =>
+              onChange(current => ({
+                ...current,
+                min_height: typeof value === "number" && value > 0 ? Math.floor(value) : undefined,
+              }))
+            }
+          />
           {showsLabels && <LabelFilter filter={filter} onChange={onChange} />}
         </Stack>
       </Box>

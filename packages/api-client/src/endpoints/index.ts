@@ -196,6 +196,10 @@ export type DateAlbumFilter = {
   libraries?: boolean;
   /** Oldest day first instead of newest (#2712); the undated day stays last. */
   order?: S.PhotoOrder;
+  /** Only videos at least this long, in seconds (1.6.0.73). */
+  min_video_seconds?: number;
+  /** Only photos and videos at least this tall, in pixels (1.6.0.73). */
+  min_height?: number;
 };
 
 /** Map a Photoset onto the backend's boolean date-album filter params. */
@@ -240,6 +244,8 @@ function dateAlbumParams(filter: DateAlbumFilter) {
     libraries: filter.libraries ? "true" : undefined,
     // Only when it differs from what every server does, so an older server reads the same request.
     order: filter.order === "oldest" ? "oldest" : undefined,
+    min_video_seconds: filter.min_video_seconds,
+    min_height: filter.min_height,
   };
 }
 
@@ -594,6 +600,8 @@ function albumMediaQuery(filter: AlbumMediaFilter) {
  * A select-all `query` (`BulkPhotoQuery`) takes the same keys, so it acts on what the search listed.
  */
 export type SearchFilters = {
+  min_video_seconds?: number;
+  min_height?: number;
   camera?: string;
   make?: string;
   lens?: string;
@@ -633,6 +641,8 @@ export type SearchFilters = {
 /** The query parameters of `filter`; unset filters are left out. */
 function searchFiltersQuery(filter: SearchFilters) {
   return {
+    min_video_seconds: filter.min_video_seconds,
+    min_height: filter.min_height,
     camera: filter.camera,
     make: filter.make,
     lens: filter.lens,
@@ -717,6 +727,25 @@ export async function fetchAutoAlbum(client: ApiClient, id: number | string): Pr
   return parseResponse(S.AutoAlbum, res, "auto album detail");
 }
 
+/** The first page of the thing albums, with the total count (1.6.0.47): the hub shows six. */
+export async function fetchThingAlbumsPage(
+  client: ApiClient,
+  pageSize = 12
+): Promise<{ items: S.ThingAlbumInfo[]; count: number }> {
+  const res = await client.get<unknown>(`/albums/thing/list/${buildQuery({ page: 1, page_size: pageSize })}`);
+  const page = parseResponse(S.ThingAlbumsPage, res, "thing albums page");
+  return { items: page.results, count: page.count };
+}
+
+/** The first page of the auto (event) albums, with the total count (1.6.0.47). */
+export async function fetchAutoAlbumsPage(
+  client: ApiClient,
+  pageSize = 12
+): Promise<{ items: S.AutoAlbumInfo[]; count: number }> {
+  const res = await client.get<unknown>(`/albums/auto/list/${buildQuery({ page: 1, page_size: pageSize })}`);
+  const page = parseResponse(S.AutoAlbumsPage, res, "auto albums page");
+  return { items: page.results, count: page.count };
+}
 export async function fetchThingAlbumsList(client: ApiClient): Promise<S.FetchThingAlbumsListResponse["results"]> {
   const results = await fetchAllPages(client, "/albums/thing/list/");
   return parseResponse(S.FetchThingAlbumsListResponse, { results }, "thing albums").results;
@@ -812,6 +841,40 @@ export async function createTag(client: ApiClient, name: string): Promise<S.Tag>
   return parseResponse(S.Tag, res, "create tag");
 }
 
+/* ---- a video's stored position (1.6.0.33) ------------------------------- */
+
+/** Where the user is in a video: the position the other device should offer to continue from. */
+export async function fetchPhotoPlayback(client: ApiClient, photoId: string): Promise<S.PhotoPlaybackPosition> {
+  const res = await client.get<unknown>(`/photos/${photoId}/playback/`);
+  return parseResponse(S.PhotoPlaybackPosition, res, "photo playback");
+}
+
+/** Report a position; the newest report wins, so every device reads the same one. */
+export async function savePhotoPlayback(
+  client: ApiClient,
+  photoId: string,
+  report: S.PhotoPlaybackReport
+): Promise<S.PhotoPlaybackPosition> {
+  const res = await client.request<unknown>(`/photos/${photoId}/playback/`, {
+    method: "PUT",
+    body: report,
+  });
+  return parseResponse(S.PhotoPlaybackPosition, res, "save photo playback");
+}
+
+/** Pick the second of a video its cover frame comes from. */
+export async function savePhotoCover(
+  client: ApiClient,
+  photoId: string,
+  report: S.PhotoCoverReport
+): Promise<S.PhotoCoverPosition> {
+  const res = await client.request<unknown>(`/photos/${photoId}/cover/`, {
+    method: "PUT",
+    body: report,
+  });
+  return parseResponse(S.PhotoCoverPosition, res, "save photo cover");
+}
+
 /** Rename a tag. */
 export async function renameTag(client: ApiClient, tagId: number | string, name: string): Promise<S.Tag> {
   const res = await client.patch<unknown>(`/tags/${tagId}/`, { name });
@@ -893,6 +956,7 @@ export type PeopleListOptions = {
   pageSize?: number;
   visibility?: S.PersonVisibility;
   minPhotos?: number;
+  includeUnnamed?: boolean;
 };
 
 export async function fetchPeopleAlbums(client: ApiClient, options: PeopleListOptions = {}): Promise<S.PersonList> {
@@ -900,6 +964,7 @@ export async function fetchPeopleAlbums(client: ApiClient, options: PeopleListOp
     page_size: options.pageSize,
     visibility: options.visibility,
     min_photos: options.minPhotos,
+    include_unnamed: options.includeUnnamed ? 1 : undefined,
   });
   const results = await fetchAllPages(client, `/persons/${query}`);
   return parseResponse(S.FetchPeopleAlbumsResponse, { results }, "people albums").results;
@@ -1248,9 +1313,15 @@ export async function fetchJobs(
   client: ApiClient,
   page = 1,
   pageSize = 20,
-  options: { mine?: boolean } = {}
+  options: { mine?: boolean; status?: "open" | "failed" | "finished"; jobType?: number } = {}
 ): Promise<S.JobsResponse> {
-  const query = buildQuery({ page, page_size: pageSize, mine: options.mine ? "true" : undefined });
+  const query = buildQuery({
+    page,
+    page_size: pageSize,
+    mine: options.mine ? "true" : undefined,
+    status: options.status,
+    job_type: options.jobType,
+  });
   const res = await client.get<unknown>(`/jobs/${query}`);
   return parseResponse(S.JobsResponse, res, "jobs");
 }
@@ -1310,6 +1381,14 @@ async function triggerJob<T>(
 }
 
 /** Trigger an incremental library scan. Returns the queued (or already running) job id. */
+/**
+ * Read every file of the library again, for the metadata an earlier read could not get (1.6.0.58):
+ * a video's QuickTime date and position, say. The same read as rescanning chosen photos.
+ */
+export async function rescanLibraryMetadata(client: ApiClient): Promise<S.RescanPhotosResponse> {
+  const res = await client.post<unknown>("/photos/rescan-metadata/", {});
+  return parseResponse(S.RescanPhotosResponse, res, "rescan library metadata");
+}
 export async function scanPhotos(client: ApiClient): Promise<S.JobTriggerResponse> {
   return triggerJob(client, "/scanphotos/", S.JobTriggerResponse, "scan photos");
 }
@@ -1357,6 +1436,16 @@ export async function trashPhotosOutsideLibrary(
 export async function fetchOwnLibraryFolders(client: ApiClient): Promise<S.LibraryFolders> {
   const res = await client.get<unknown>("/library-folders/");
   return parseResponse(S.LibraryFolders, res, "library folders");
+}
+
+/**
+ * The disks the signed-in user's library lives on, one row per volume, for the sidebar's storage
+ * card: the real capacity of each scan root, and `available: false` with no numbers while a disk
+ * cannot be read now.
+ */
+export async function fetchLibraryDiskUsage(client: ApiClient): Promise<S.LibraryDiskUsage> {
+  const res = await client.get<unknown>("/library/disk-usage/");
+  return parseResponse(S.LibraryDiskUsage, res, "library disk usage");
 }
 
 /** Admin: the folders of a user's library (#123), the scan directory first. */
@@ -1766,6 +1855,100 @@ export async function detectStacks(
   return triggerJob(client, "/stacks/detect/", S.DetectionQueuedResponse, "detect stacks", options);
 }
 
+/** Open the photo's file in the server desktop's file manager (1.6.0.51). */
+export async function revealPhotoFile(client: ApiClient, photoId: string): Promise<S.LocalFileAction> {
+  const res = await client.post<unknown>(`/photos/${photoId}/reveal/`, {});
+  return parseResponse(S.LocalFileAction, res, "reveal photo file");
+}
+
+/** Open the photo's file with the program the desktop associates with it (1.6.0.51). */
+export async function openPhotoFileExternally(client: ApiClient, photoId: string): Promise<S.LocalFileAction> {
+  const res = await client.post<unknown>(`/photos/${photoId}/open/`, {});
+  return parseResponse(S.LocalFileAction, res, "open photo file");
+}
+/* ---- roam (1.6.0.77) ------------------------------------------------------- */
+
+export type RoamOrientation = "all" | "portrait" | "landscape";
+
+/** A few photos at random, skipping the ids the page already showed (1.6.0.77). */
+export async function fetchRoamPhotos(
+  client: ApiClient,
+  options: { count?: number; videosOnly?: boolean; orientation?: RoamOrientation; exclude?: readonly string[] } = {}
+): Promise<S.PigPhoto[]> {
+  const res = await client.get<unknown>(
+    `/photos/roam/${buildQuery({
+      count: options.count,
+      videos_only: options.videosOnly ? "true" : undefined,
+      orientation: options.orientation && options.orientation !== "all" ? options.orientation : undefined,
+      exclude: options.exclude,
+    })}`
+  );
+  return parseResponse(z.array(S.PigPhoto), res, "roam photos");
+}
+
+/* ---- library health (1.6.0.64) -------------------------------------------- */
+
+/** What is still waiting for a decision in this library: undated, unlocated, duplicates. */
+export async function fetchLibraryHealth(client: ApiClient): Promise<S.LibraryHealth> {
+  const res = await client.get<unknown>("/library-health/");
+  return parseResponse(S.LibraryHealth, res, "library health");
+}
+
+/* ---- backup export (1.6.0.75) --------------------------------------------- */
+
+/** Copy a backup into a folder of the user's, such as a USB drive. */
+export async function exportDatabaseBackup(
+  client: ApiClient,
+  targetDir: string,
+  name?: string
+): Promise<S.ExportBackupResponse> {
+  const res = await client.post<unknown>("/db-backup/export/", {
+    body: { target_dir: targetDir, name },
+  });
+  return parseResponse(S.ExportBackupResponse, res, "the backup copy");
+}
+
+/* ---- access (1.6.0.63) ---------------------------------------------------- */
+
+/** Where this install answers: the LAN and tunnel addresses, and the scheme. */
+export async function fetchAccessInfo(client: ApiClient): Promise<S.AccessInfo> {
+  const res = await client.get<unknown>("/access/");
+  return parseResponse(S.AccessInfo, res, "access info");
+}
+
+/* ---- database backups (1.6.0.60) ---------------------------------------- */
+
+/** The SQLite backups this install holds; reading it also schedules the daily one. */
+export async function fetchDatabaseBackups(client: ApiClient): Promise<S.DatabaseBackupResponse> {
+  const res = await client.get<unknown>("/db-backup/");
+  return parseResponse(S.DatabaseBackupResponse, res, "database backups");
+}
+
+/** Back up the database now, and read back what the run said and what exists. */
+export async function runDatabaseBackup(client: ApiClient): Promise<S.DatabaseBackupResponse> {
+  const res = await client.post<unknown>("/db-backup/", {});
+  return parseResponse(S.DatabaseBackupResponse, res, "database backup");
+}
+/* ---- library integrity ------------------------------------------------- */
+
+/** What is missing from the library, as the database knows it (1.6.0.41). */
+export async function fetchIntegrityReport(client: ApiClient): Promise<S.IntegrityReport> {
+  const res = await client.get<unknown>("/integrity/");
+  return parseResponse(S.IntegrityReport, res, "integrity report");
+}
+/* ---- video playback ---------------------------------------------------- */
+
+/** What the disk cache of converted videos holds (1.6.0.39). */
+export async function fetchTranscodeCache(client: ApiClient): Promise<S.TranscodeCacheStats> {
+  const res = await client.get<unknown>("/video/transcode-cache/");
+  return parseResponse(S.TranscodeCacheStats, res, "transcode cache");
+}
+
+/** Empty the cache; the videos themselves stay and are converted again when played. */
+export async function clearTranscodeCache(client: ApiClient): Promise<S.TranscodeCacheCleared> {
+  const res = await client.delete<unknown>("/video/transcode-cache/");
+  return parseResponse(S.TranscodeCacheCleared, res, "cleared transcode cache");
+}
 /* ---- duplicates (exact copies, visual duplicates) ----------------------- */
 
 export type DuplicateListParams = {
@@ -1833,6 +2016,20 @@ export async function deleteDuplicate(client: ApiClient, duplicateId: string): P
   return parseResponse(S.UnlinkGroupResponse, res, "delete duplicate");
 }
 
+/** Resolve many groups at once: each keeps the server''s suggested photo, the rest go to the trash. */
+export async function autoResolveDuplicates(
+  client: ApiClient,
+  ids: string[],
+  trashOthers = true
+): Promise<S.AutoResolveResponse> {
+  const res = await client.post<unknown>("/duplicates/auto-resolve", { ids, trash_others: trashOthers });
+  return parseResponse(S.AutoResolveResponse, res, "auto-resolve duplicates");
+}
+/** What a threshold would find right now, without writing anything (1.6.0.52). */
+export async function previewDuplicateGroups(client: ApiClient, visualThreshold: number): Promise<S.DuplicatePreview> {
+  const res = await client.post<unknown>("/duplicates/preview/", { visual_threshold: visualThreshold });
+  return parseResponse(S.DuplicatePreview, res, "duplicate preview");
+}
 /** Start duplicate detection (unset options take the server's defaults). */
 export async function detectDuplicates(
   client: ApiClient,
@@ -2572,6 +2769,17 @@ export async function fetchServerLogFile(client: ApiClient): Promise<Blob> {
   return client.getBlob("/serverlogs");
 }
 
+/** Admin: local runtime diagnostics boolean flags. */
+export async function fetchDiagnostics(client: ApiClient, quick = false): Promise<Record<string, boolean>> {
+  const result = await client.get<unknown>(quick ? "/diagnostics/?quick=1" : "/diagnostics/");
+  return parseResponse(z.record(z.string(), z.boolean()), result, "runtime diagnostics");
+}
+
+/** Admin: export the redacted runtime diagnostics JSON file. */
+export async function exportDiagnostics(client: ApiClient): Promise<Blob> {
+  return client.getBlob("/diagnostics/?export=1");
+}
+
 /* ---- health ------------------------------------------------------------- */
 
 const READY: S.BackendReadiness = { state: "ready" };
@@ -2831,20 +3039,25 @@ const boundsQuery = ({ south, west, north, east }: MapBounds) =>
   new URLSearchParams({ south: String(south), west: String(west), north: String(north), east: String(east) });
 
 /** Where my photos were taken: one point per spot with the number of photos there. */
-export async function fetchPhotoMapPoints(client: ApiClient): Promise<S.PhotoMapPoints> {
-  const res = await client.get<unknown>("/photos/map-points/");
+export async function fetchPhotoMapPoints(client: ApiClient, year?: number): Promise<S.PhotoMapPoints> {
+  const query = year === undefined ? "" : `?${new URLSearchParams({ year: String(year) }).toString()}`;
+  const res = await client.get<unknown>(`/photos/map-points/${query}`);
   return parseResponse(S.PhotoMapPoints, res, "photo map points");
 }
 
 /** Every one of my photos taken inside `bounds`, newest first (all pages). */
-export async function fetchPhotosInBounds(client: ApiClient, bounds: MapBounds): Promise<S.PigPhoto[]> {
-  const results = await fetchAllPages(client, `/photos/in-bounds/?${boundsQuery(bounds).toString()}`);
+export async function fetchPhotosInBounds(client: ApiClient, bounds: MapBounds, year?: number): Promise<S.PigPhoto[]> {
+  const query = boundsQuery(bounds);
+  if (year !== undefined) query.set("year", String(year));
+  const results = await fetchAllPages(client, `/photos/in-bounds/?${query.toString()}`);
   return parseResponse(S.PigPhoto.array(), results, "photos in bounds");
 }
 
 /** The ids of my place albums with a photo inside `bounds`. */
-export async function fetchPlaceAlbumsInBounds(client: ApiClient, bounds: MapBounds): Promise<number[]> {
-  const res = await client.get<unknown>(`/albums/place/in-bounds/?${boundsQuery(bounds).toString()}`);
+export async function fetchPlaceAlbumsInBounds(client: ApiClient, bounds: MapBounds, year?: number): Promise<number[]> {
+  const query = boundsQuery(bounds);
+  if (year !== undefined) query.set("year", String(year));
+  const res = await client.get<unknown>(`/albums/place/in-bounds/?${query.toString()}`);
   return parseResponse(S.PlaceAlbumsInBounds, res, "place albums in bounds").ids;
 }
 
@@ -3066,6 +3279,38 @@ export async function setPhotosHidden(
 ): Promise<S.BulkPhotoMutationResponse> {
   const res = await client.post<unknown>("/photosedit/hide/", { ...photoSelection(imageHashes, selectAll), hidden });
   return parseResponse(S.BulkPhotoMutationResponse, res, "set hidden");
+}
+
+/** Moves photos out of the library, or back in, keeping the files on disk (2026-12-02). */
+export async function setPhotosOutOfLibrary(
+  client: ApiClient,
+  imageHashes: string[],
+  out: boolean,
+  selectAll?: SelectAllPhotos
+): Promise<S.BulkPhotoMutationResponse> {
+  const res = await client.post<unknown>("/library/out-of-library/", {
+    ...photoSelection(imageHashes, selectAll),
+    out,
+  });
+  return parseResponse(S.BulkPhotoMutationResponse, res, "set out of library");
+}
+
+/** The photos this user moved out of the library, newest first. */
+export async function fetchOutOfLibrary(client: ApiClient): Promise<S.OutOfLibraryPhoto[]> {
+  const rows = await fetchAllPages(client, "/library/out-of-library/list/");
+  return rows.map(row => S.OutOfLibraryPhoto.parse(row));
+}
+
+/** What the database file wastes, and whether it may be compacted now (2026-12-03). */
+export async function fetchMaintenanceReport(client: ApiClient): Promise<S.MaintenanceReport> {
+  const res = await client.get<unknown>("/library/maintenance/");
+  return parseResponse(S.MaintenanceReport, res, "maintenance report");
+}
+
+/** Rewrite the database file without its free pages; refused while tasks are queued. */
+export async function runVacuum(client: ApiClient): Promise<S.MaintenanceVacuum> {
+  const res = await client.post<unknown>("/library/maintenance/", {});
+  return parseResponse(S.MaintenanceVacuum, res, "vacuum");
 }
 
 /**
@@ -3516,4 +3761,470 @@ export async function downloadErrorReport(client: ApiClient, reportId: number): 
 export async function forwardBrowserErrorReport(client: ApiClient, envelope: string): Promise<S.BrowserErrorReport> {
   const res = await client.post<unknown>("/error-reports/browser/", { envelope });
   return parseResponse(S.BrowserErrorReport, res, "forward browser error");
+}
+
+/* ---- private space ------------------------------------------------------ */
+
+/**
+ * The private space's own grant token, from the unlock call. Every vault call
+ * but the status and passphrase ones carries it as `X-Vault-Token`; the server
+ * re-checks it, the owner and its expiry on each request.
+ */
+const vaultHeaders = (token?: string): Record<string, string> => (token ? { "X-Vault-Token": token } : {});
+
+/** Whether a passphrase is set and whether this client currently holds a grant. */
+export async function fetchVaultStatus(client: ApiClient, token?: string): Promise<S.VaultStatus> {
+  const res = await client.request<unknown>("/vault/status/", { method: "GET", headers: vaultHeaders(token) });
+  return parseResponse(S.VaultStatus, res, "vault status");
+}
+
+/** Set or replace the passphrase. Replacing it needs the current one and ends every grant. */
+export async function setVaultPassphrase(
+  client: ApiClient,
+  data: { passphrase: string; current_passphrase?: string }
+): Promise<S.VaultStatus> {
+  const res = await client.post<unknown>("/vault/passphrase/", data);
+  return parseResponse(S.VaultStatus, res, "vault passphrase");
+}
+
+/** Unlock with the passphrase or gesture; the answer's token opens the vault for a while. */
+export async function unlockVault(
+  client: ApiClient,
+  credentials: string | { passphrase?: string; gesture?: number[] }
+): Promise<S.VaultUnlock> {
+  const payload = typeof credentials === "string" ? { passphrase: credentials } : credentials;
+  const res = await client.post<unknown>("/vault/unlock/", payload);
+  return parseResponse(S.VaultUnlock, res, "vault unlock");
+}
+
+/** Configure the vault's 3x3 gesture lock (requires an active unlock grant). */
+export async function updateVaultGesture(
+  client: ApiClient,
+  data: {
+    enabled?: boolean;
+    gesture?: number[];
+    default_unlock_method?: "passphrase" | "gesture";
+    clear?: boolean;
+  },
+  token: string
+): Promise<S.VaultStatus> {
+  const res = await client.request<unknown>("/vault/gesture/", {
+    method: "POST",
+    body: data,
+    headers: vaultHeaders(token),
+  });
+  return parseResponse(S.VaultStatus, res, "vault gesture");
+}
+
+/** Lock now; the grant this client holds stops working. */
+export async function lockVault(client: ApiClient): Promise<void> {
+  await client.post<unknown>("/vault/lock/");
+}
+
+/**
+ * The vault's albums, every page (1.6.0.30: an album list longer than one page
+ * was cut short). The grant goes with each page, not only the first.
+ */
+export async function fetchVaultAlbums(client: ApiClient, token: string): Promise<S.VaultAlbum[]> {
+  const rows = await fetchAllPages(client, "/vault/albums/?page_size=200", {
+    headers: vaultHeaders(token),
+  });
+  return parseResponse(S.VaultAlbum.array(), rows, "vault albums");
+}
+
+export async function createVaultAlbum(client: ApiClient, title: string, token: string): Promise<S.VaultAlbum> {
+  const res = await client.request<unknown>("/vault/albums/", {
+    method: "POST",
+    body: { title },
+    headers: vaultHeaders(token),
+  });
+  return parseResponse(S.VaultAlbum, res, "vault album");
+}
+
+/** One album's items, every page (1.6.0.30). */
+export async function fetchVaultAlbumItems(client: ApiClient, albumId: number, token: string): Promise<S.VaultItem[]> {
+  const rows = await fetchAllPages(client, `/vault/albums/${albumId}/items/?page_size=200`, {
+    headers: vaultHeaders(token),
+  });
+  return parseResponse(S.VaultItem.array(), rows, "vault items");
+}
+
+/**
+ * A random batch of the private space, one album or all of it, skipping the ids the page already
+ * showed so the next batch is new. Trashed items are never drawn.
+ */
+export async function fetchVaultRoam(
+  client: ApiClient,
+  token: string,
+  options: { albumId?: number | null; count?: number; videosOnly?: boolean; exclude?: readonly number[] } = {}
+): Promise<S.VaultItem[]> {
+  const res = await client.request<unknown>(
+    `/vault/roam/${buildQuery({
+      album_id: options.albumId ?? undefined,
+      count: options.count,
+      videos_only: options.videosOnly ? "true" : undefined,
+      exclude: options.exclude,
+    })}`,
+    { method: "GET", headers: vaultHeaders(token) }
+  );
+  return parseResponse(S.VaultItem.array(), res, "vault roam");
+}
+
+/** Copy one file into the vault (optionally into one album and/or library folder). */
+export async function uploadVaultItem(
+  client: ApiClient,
+  albumId: number | null,
+  file: File,
+  token: string,
+  targetFolder?: string
+): Promise<S.VaultUpload> {
+  const form = new FormData();
+  form.append("file", file);
+  if (targetFolder) form.append("target_folder", targetFolder);
+  const url = albumId === null ? "/vault/items/" : `/vault/albums/${albumId}/items/`;
+  const res = await client.request<unknown>(url, {
+    method: "POST",
+    body: form,
+    headers: vaultHeaders(token),
+  });
+  return parseResponse(S.VaultUpload, res, "vault upload");
+}
+
+/**
+ * Move library photos into the private space (optionally into one album). Nothing is copied:
+ * each item names the photo's file, and the photo leaves the library's lists.
+ */
+export async function importVaultPhotos(
+  client: ApiClient,
+  albumId: number | null,
+  imageHashes: string[],
+  token: string,
+  selectAll?: SelectAllPhotos
+): Promise<S.VaultImportResult> {
+  const selectionBody = photoSelection(imageHashes, selectAll);
+  const body = albumId === null ? selectionBody : { album_id: albumId, ...selectionBody };
+  const res = await client.request<unknown>("/vault/import/", {
+    method: "POST",
+    body,
+    headers: vaultHeaders(token),
+  });
+  return parseResponse(S.VaultImportResult, res, "vault import");
+}
+
+/** Every item of the space, across albums: the "All" view, every page (1.6.0.30). */
+export async function fetchVaultItems(client: ApiClient, token: string): Promise<S.VaultItem[]> {
+  const rows = await fetchAllPages(client, "/vault/items/?page_size=200", {
+    headers: vaultHeaders(token),
+  });
+  return parseResponse(S.VaultItem.array(), rows, "vault items");
+}
+
+/** Items in the private space's own trash, every page. */
+export async function fetchVaultTrashedItems(client: ApiClient, token: string): Promise<S.VaultItem[]> {
+  const rows = await fetchAllPages(client, "/vault/items/?trashed=true&page_size=200", {
+    headers: vaultHeaders(token),
+  });
+  return parseResponse(S.VaultItem.array(), rows, "vault trashed items");
+}
+
+/** Move vault items into or out of the private space's trash. */
+export async function trashVaultItems(
+  client: ApiClient,
+  itemIds: number[],
+  trashed: boolean,
+  token: string
+): Promise<{ updated: number }> {
+  return client.request<{ updated: number }>("/vault/items/trash/", {
+    method: "POST",
+    body: { item_ids: itemIds, trashed },
+    headers: vaultHeaders(token),
+  });
+}
+
+/** Move vault items back out to the main library. */
+export async function moveOutVaultItems(
+  client: ApiClient,
+  itemIds: number[],
+  token: string
+): Promise<{ moved: number }> {
+  return client.request<{ moved: number }>("/vault/items/move-out/", {
+    method: "POST",
+    body: { item_ids: itemIds },
+    headers: vaultHeaders(token),
+  });
+}
+
+/** Permanently delete trashed vault items and their underlying files. */
+export async function purgeVaultItems(
+  client: ApiClient,
+  itemIds: number[],
+  token: string
+): Promise<{ purged: number }> {
+  return client.request<{ purged: number }>("/vault/items/purge/", {
+    method: "POST",
+    body: { item_ids: itemIds },
+    headers: vaultHeaders(token),
+  });
+}
+
+/** Pure-text item name list & search without thumbnails or signed URLs. */
+export async function fetchVaultNames(
+  client: ApiClient,
+  token: string,
+  options: { query?: string; albumId?: number | null } = {}
+): Promise<S.VaultNameListResponse> {
+  const params = new URLSearchParams();
+  if (options.query?.trim()) params.set("q", options.query.trim());
+  if (options.albumId !== undefined && options.albumId !== null) {
+    params.set("album_id", String(options.albumId));
+  }
+  const suffix = params.toString();
+  const res = await client.request<unknown>(`/vault/names/${suffix ? `?${suffix}` : ""}`, {
+    headers: vaultHeaders(token),
+  });
+  return parseResponse(S.VaultNameListResponse, res, "vault names");
+}
+
+/** Mint a single short-lived signed file URL on demand for one named vault item. */
+export async function pullVaultItem(client: ApiClient, itemId: number, token: string): Promise<S.VaultItem> {
+  const res = await client.request<unknown>(`/vault/items/${itemId}/pull/`, {
+    headers: vaultHeaders(token),
+  });
+  return parseResponse(S.VaultItem, res, "vault pull item");
+}
+
+/** Delete one item: its file and its still go with it. */
+export async function deleteVaultItem(client: ApiClient, itemId: number, token: string): Promise<void> {
+  await client.request<unknown>(`/vault/items/${itemId}/`, {
+    method: "DELETE",
+    headers: vaultHeaders(token),
+  });
+}
+
+/** Delete an album and everything in it. */
+export async function deleteVaultAlbum(client: ApiClient, albumId: number, token: string): Promise<void> {
+  await client.request<unknown>(`/vault/albums/${albumId}/`, {
+    method: "DELETE",
+    headers: vaultHeaders(token),
+  });
+}
+
+const IdleScheduleStatusSchema = z.object({
+  enabled: z.boolean(),
+  idle_minutes: z.number(),
+  yield_on_active: z.boolean(),
+  tasks: z.object({ scan_photos: z.boolean(), scan_faces: z.boolean(), cluster_faces: z.boolean() }),
+  hourly_hits: z.array(z.number()),
+  learned_quiet_hours: z.array(z.number()),
+  idle_seconds: z.number(),
+  currently_idle: z.boolean(),
+  currently_yielding: z.boolean(),
+  last_auto_run_at: z.string().nullable(),
+  last_auto_run_summary: z.string(),
+});
+export type IdleScheduleStatus = z.infer<typeof IdleScheduleStatusSchema>;
+
+export type IdleSchedulePatch = {
+  enabled?: boolean;
+  idle_minutes?: number;
+  yield_on_active?: boolean;
+  tasks?: Partial<IdleScheduleStatus["tasks"]>;
+  reset_learning?: boolean;
+};
+
+/** Read the smart idle auto-scheduler status and learned 24h activity histogram. */
+export async function fetchIdleSchedule(client: ApiClient): Promise<IdleScheduleStatus> {
+  const result = await client.request<unknown>("/admin/idle-schedule/", { method: "GET" });
+  return parseResponse(IdleScheduleStatusSchema, result, "IdleScheduleStatus");
+}
+
+/** Update smart idle auto-scheduler settings or reset learned activity. */
+export async function updateIdleSchedule(client: ApiClient, patch: IdleSchedulePatch): Promise<IdleScheduleStatus> {
+  const result = await client.request<unknown>("/admin/idle-schedule/", { method: "POST", body: patch });
+  return parseResponse(IdleScheduleStatusSchema, result, "IdleScheduleStatus");
+}
+
+/* ---- optional ComfyUI AI temporal restoration --------------------------- */
+
+const AIRestoreConfigSchema = z.object({
+  enabled: z.boolean(),
+  default_resolution: z.number(),
+  default_frames: z.number(),
+  default_fps: z.number(),
+  default_prompt: z.string(),
+  default_negative_prompt: z.string(),
+  comfyui_url: z.string().optional(),
+  timeout_seconds: z.number().optional(),
+  workflow_json: z.string().optional(),
+  default_workflow_template: z.string().optional(),
+});
+export type AIRestoreConfig = z.infer<typeof AIRestoreConfigSchema>;
+
+export type AIRestoreConfigPatch = {
+  enabled?: boolean;
+  comfyui_url?: string;
+  default_resolution?: number;
+  default_frames?: number;
+  default_fps?: number;
+  default_prompt?: string;
+  default_negative_prompt?: string;
+  timeout_seconds?: number;
+  workflow_json?: string;
+};
+
+const AIRestoreDeviceSchema = z.object({
+  name: z.string(),
+  type: z.string(),
+  vram_total: z.number(),
+  vram_free: z.number(),
+});
+export type AIRestoreDevice = z.infer<typeof AIRestoreDeviceSchema>;
+
+const AIRestoreTestResultSchema = z.object({
+  reachable: z.boolean(),
+  comfyui_version: z.string().optional(),
+  devices: z.array(AIRestoreDeviceSchema),
+  error: z.string().optional(),
+});
+export type AIRestoreTestResult = z.infer<typeof AIRestoreTestResultSchema>;
+
+export type AIRestoreRegion = {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+};
+
+export type AIRestoreStartRequest = {
+  image_hash: string;
+  region: AIRestoreRegion;
+  resolution?: number;
+  frames?: number;
+  fps?: number;
+  start_time?: number;
+  prompt?: string;
+  negative_prompt?: string;
+};
+
+const AIRestoreStartResponseSchema = z.object({
+  status: z.boolean(),
+  job_id: z.string(),
+  job_ids: z.array(z.string()),
+});
+export type AIRestoreStartResponse = z.infer<typeof AIRestoreStartResponseSchema>;
+
+const AIRestoreJobStatusSchema = z.object({
+  job_id: z.string(),
+  finished: z.boolean(),
+  failed: z.boolean(),
+  cancelled: z.boolean(),
+  progress_current: z.number(),
+  progress_target: z.number(),
+  progress_step: z.string().nullable(),
+  result: z.object({
+    source_image_hash: z.string().optional(),
+    restored_image_hash: z.string().nullable().optional(),
+    output_path: z.string().optional(),
+    resolution: z.number().optional(),
+    frames: z.number().optional(),
+    error: z.string().optional(),
+  }),
+  error: z.string().nullable().optional(),
+});
+export type AIRestoreJobStatus = z.infer<typeof AIRestoreJobStatusSchema>;
+
+/** Read AI temporal restoration settings (full config for admins, public defaults for users). */
+export async function fetchAIRestoreConfig(client: ApiClient): Promise<AIRestoreConfig> {
+  const result = await client.request<unknown>("/ai-restore/config/", { method: "GET" });
+  return parseResponse(AIRestoreConfigSchema, result, "AIRestoreConfig");
+}
+
+/** Update AI temporal restoration settings (admin only). */
+export async function updateAIRestoreConfig(client: ApiClient, patch: AIRestoreConfigPatch): Promise<AIRestoreConfig> {
+  const result = await client.request<unknown>("/ai-restore/config/", { method: "POST", body: patch });
+  return parseResponse(AIRestoreConfigSchema, result, "AIRestoreConfig");
+}
+
+/** Test connectivity to a ComfyUI server (admin only). */
+export async function testAIRestoreConnection(client: ApiClient, comfyuiUrl?: string): Promise<AIRestoreTestResult> {
+  const result = await client.request<unknown>("/ai-restore/test/", {
+    method: "POST",
+    body: comfyuiUrl !== undefined ? { comfyui_url: comfyuiUrl } : {},
+  });
+  return parseResponse(AIRestoreTestResultSchema, result, "AIRestoreTestResult");
+}
+
+/** Start a non-destructive AI temporal restoration job for a photo or video. */
+export async function startAIRestore(
+  client: ApiClient,
+  payload: AIRestoreStartRequest
+): Promise<AIRestoreStartResponse> {
+  const result = await client.request<unknown>("/ai-restore/start/", { method: "POST", body: payload });
+  return parseResponse(AIRestoreStartResponseSchema, result, "AIRestoreStartResponse");
+}
+
+/** Poll status of an AI temporal restoration job. */
+export async function fetchAIRestoreJobStatus(client: ApiClient, jobId: string): Promise<AIRestoreJobStatus> {
+  const result = await client.request<unknown>(`/ai-restore/jobs/${encodeURIComponent(jobId)}/`, { method: "GET" });
+  return parseResponse(AIRestoreJobStatusSchema, result, "AIRestoreJobStatus");
+}
+
+/* ---- optional components (on-demand download) ---------------------------- */
+
+export type OptionalComponentStatus =
+  "not_installed" | "downloading" | "verifying" | "installed" | "error" | "cancelled";
+
+export type OptionalComponentInfo = S.OptionalComponentInfo;
+
+export async function fetchOptionalComponents(client: ApiClient): Promise<{ components: OptionalComponentInfo[] }> {
+  return parseResponse(
+    S.OptionalComponentList,
+    await client.get<unknown>("/optional-components/"),
+    "optional components"
+  );
+}
+
+export async function installOptionalComponent(client: ApiClient, componentId: string): Promise<OptionalComponentInfo> {
+  return client.request<OptionalComponentInfo>(`/optional-components/${encodeURIComponent(componentId)}/install/`, {
+    method: "POST",
+    body: {},
+  });
+}
+
+export async function cancelOptionalComponent(client: ApiClient, componentId: string): Promise<OptionalComponentInfo> {
+  return client.request<OptionalComponentInfo>(`/optional-components/${encodeURIComponent(componentId)}/cancel/`, {
+    method: "POST",
+    body: {},
+  });
+}
+
+export async function removeOptionalComponent(client: ApiClient, componentId: string): Promise<OptionalComponentInfo> {
+  return client.request<OptionalComponentInfo>(`/optional-components/${encodeURIComponent(componentId)}/`, {
+    method: "DELETE",
+  });
+}
+
+/* ---- the library in one flat order -------------------------------------- */
+
+/**
+ * The timeline's photos ordered by size, video length or time, one page at a
+ * time: the sorted view of the main library page (1.6.0.25). The filters are
+ * the timeline's, so the sorted list holds what the day list holds.
+ */
+export async function fetchOrderedLibrary(client: ApiClient, query: S.LibraryOrderQuery): Promise<S.OrderedPhotoPage> {
+  const params = buildQuery({
+    order_by: query.orderBy,
+    desc: query.desc ? "true" : "false",
+    media: query.media,
+    hide_screenshots: query.hideScreenshots ? "true" : undefined,
+    hide_documents: query.hideDocuments ? "true" : undefined,
+    favorite: query.favorite ? "true" : undefined,
+    min_video_seconds: query.minVideoSeconds,
+    min_height: query.minHeight,
+    color_label: query.colorLabel,
+    pick: query.pick,
+    page: query.page,
+  });
+  const res = await client.get<unknown>(`/library/ordered/${params}`);
+  return parseResponse(S.OrderedPhotoPage, res, "the ordered library");
 }

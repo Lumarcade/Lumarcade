@@ -1,6 +1,6 @@
 import type { SearchFilters } from "@librephotos/api-client";
-import { Autocomplete, Stack, Switch } from "@mantine/core";
-import React, { useState } from "react";
+import { Autocomplete, NumberInput, Stack, Switch } from "@mantine/core";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
 // Common extensions to pick from; any other known media extension can be typed.
@@ -42,6 +42,22 @@ export function FileFilter({ filters, onChange }: FileProps) {
 
   return (
     <Stack gap="xs">
+      <NumberInput
+        label={t("timelinefilter.minDuration")}
+        min={0}
+        value={filters.min_video_seconds ?? 0}
+        onChange={value =>
+          onChange({ min_video_seconds: typeof value === "number" && value > 0 ? Math.floor(value) : undefined })
+        }
+      />
+      <NumberInput
+        label={t("timelinefilter.minHeight")}
+        min={0}
+        value={filters.min_height ?? 0}
+        onChange={value =>
+          onChange({ min_height: typeof value === "number" && value > 0 ? Math.floor(value) : undefined })
+        }
+      />
       <Switch
         checked={filters.file_type === "raw"}
         onChange={event => onChange({ file_type: event.currentTarget.checked ? "raw" : undefined })}

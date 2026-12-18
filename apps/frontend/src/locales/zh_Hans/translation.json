@@ -2011,7 +2011,7 @@
     "examples": "搜索示例",
     "recent": "最近搜索",
     "suggestions": "搜索建议",
-    "scopeHint": "可按文件名、人物、地点、标签/事物、描述、图中文字（OCR）和拍摄日期检索",
+    "scopeHint": "可按文件名、人物、地点、标签/事物、描述、图中文字（OCR）和拍摄日期检索，双引号内按完整词组搜索",
     "recentclear": "清空",
     "recentforget": "移除 {{query}}"
   },
@@ -4001,6 +4001,8 @@
     "startUpload": "开始上传"
   },
   "timelinefilter": {
+    "minDuration": "最短视频时长（秒）",
+    "minHeight": "最小高度（像素）",
     "activecount_one": "已启用 {{count}} 个筛选条件",
     "activecount_other": "已启用 {{count}} 个筛选条件",
     "empty": {

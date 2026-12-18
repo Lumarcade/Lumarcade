@@ -241,7 +241,9 @@ export function zodToNode(schema: z.ZodType, names: ReadonlyMap<object, string>)
 function isStringId(path: string, zod: Shape, server: Shape): boolean {
   const name = path.split(".").pop()?.replace(/\[\]$/, "");
   const stringOnly = server.types.size === 1 && server.types.has("string");
-  return stringOnly && server.format !== "uuid" && (zod.integerId === true || name === "id");
+  return (
+    stringOnly && server.format !== "uuid" && server.format !== "slug" && (zod.integerId === true || name === "id")
+  );
 }
 
 function describe(shape: Shape): string {

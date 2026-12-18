@@ -128,6 +128,8 @@ class SearchListViewSet(ListViewSet):
             OpenApiParameter("photo", OpenApiTypes.BOOL),
             OpenApiParameter("is_screenshot", OpenApiTypes.BOOL),
             OpenApiParameter("is_document", OpenApiTypes.BOOL),
+            OpenApiParameter("min_video_seconds", OpenApiTypes.INT),
+            OpenApiParameter("min_height", OpenApiTypes.INT),
             SearchListQuery,
             MetadataFilterQuery,
         ],

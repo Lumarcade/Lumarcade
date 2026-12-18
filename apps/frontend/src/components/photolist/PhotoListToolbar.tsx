@@ -1,5 +1,5 @@
 import { Group } from "@mantine/core";
-import React from "react";
+import type React from "react";
 import { useTranslation } from "react-i18next";
 import { HeaderActionsMenu } from "./HeaderActionsMenu";
 import { MediaTypeSelector } from "./MediaTypeSelector";
@@ -22,23 +22,30 @@ type Props = Readonly<{
   /** The page filters by media type (PhotoListView's `mediaType` is set). */
   mediaFilter: boolean;
   preferences: ReturnType<typeof usePhotoListPreferences>;
+  /** On a list of days: they follow the user's photo order, or always read oldest first (events). */
+  photoOrder?: "setting" | "events";
+  timelineShows?: React.ComponentProps<typeof TimelineShowsSection>;
   /** The Select button (#2240), on a list whose photos can be selected. */
   selectMode?: React.ComponentProps<typeof SelectModeButton>;
 }>;
 
-function DisplayOptions({ preferences }: Readonly<Pick<Props, "preferences">>) {
+function DisplayOptions({
+  preferences,
+  timelineShows,
+}: Readonly<Pick<Props, "preferences" | "photoOrder" | "timelineShows">>) {
   return (
     <PhotoListDisplayOptions
+      localGridLayout={preferences.localGridLayout}
+      onGridLayoutChange={preferences.handleGridLayoutChange}
       localImageScale={preferences.localImageScale}
       localTextAlignment={preferences.localTextAlignment}
       localHeaderSize={preferences.localHeaderSize}
-      localGridLayout={preferences.localGridLayout}
       localScrubberStyle={preferences.localScrubberStyle}
       onThumbnailSizeChange={preferences.handleThumbnailSizeChange}
       onTextAlignmentChange={preferences.handleTextAlignmentChange}
       onHeaderSizeChange={preferences.handleHeaderSizeChange}
-      onGridLayoutChange={preferences.handleGridLayoutChange}
       onScrubberStyleChange={preferences.handleScrubberStyleChange}
+      timelineShows={timelineShows}
     />
   );
 }
@@ -50,6 +57,7 @@ export function PhotoListToolbar({
   hasPhotos,
   mediaFilter,
   preferences,
+  timelineShows,
   selectMode,
 }: Props) {
   const { t } = useTranslation();
@@ -66,7 +74,9 @@ export function PhotoListToolbar({
       {listControls && mediaFilter && <MediaTypeSelector />}
       {headerActions}
       {withPhotos && selectMode && <SelectModeButton {...selectMode} />}
-      <ViewOptionsContext value={withPhotos ? <DisplayOptions preferences={preferences} /> : null}>
+      <ViewOptionsContext
+        value={viewOptions ? <DisplayOptions preferences={preferences} timelineShows={timelineShows} /> : null}
+      >
         {headerMenu ?? <HeaderActionsMenu label={t("photodisplay.more")} />}
       </ViewOptionsContext>
     </Group>
