@@ -336,10 +336,10 @@ def platform_options(version):
     if sys.platform != "win32":
         return []
     return [
-        "--company-name=LibrePhotos",
-        "--product-name=LibrePhotos",
+        "--company-name=Lumarcade",
+        "--product-name=Lumarcade",
         f"--product-version={version}",
-        "--file-description=LibrePhotos",
+        "--file-description=Lumarcade",
         "--windows-console-mode=attach",
     ]
 
@@ -427,10 +427,10 @@ WINDOWS_ADMIN_DOCS_URL = (
 # For people who open the zip and look for what to do (#2320). It follows
 # apps/docs/docs/installation/windows-standalone.md.
 START_HERE_TEXT = f"""\
-LibrePhotos for Windows
+Lumarcade for Windows
 
 Starting
-  Double-click librephotos.exe. LibrePhotos runs in the background with an
+  Double-click librephotos.exe. Lumarcade runs in the background with an
   icon in the notification area (bottom right, maybe behind the ^ arrow)
   and opens in a window of its own (an app window of Microsoft Edge, Chrome
   or Brave; a tab of your browser if none of them is installed).
@@ -441,15 +441,14 @@ Starting
 
 Where your library is
   Your photos stay where they are. The database, thumbnails, models and
-  logs are in %LOCALAPPDATA%\\LibrePhotos (tray menu: More, Open data folder;
+  logs are in %LOCALAPPDATA%\\Lumarcade (tray menu: More, Open data folder;
   --data-dir chooses another place), not in this program folder.
 
 Updating, backing up, uninstalling
-  LibrePhotos updates itself: when a new release is out, right-click its
-  tray icon and choose Download LibrePhotos <version>, then Restart to update.
-  By hand, and for the steps below, quit it first: choose Quit LibrePhotos in
+  Download Lumarcade updates from https://lumarcade.asia/ .
+  Quit the app before replacing the program folder: choose Quit Lumarcade in
   the account menu (top right) or in the tray menu.
-  Updating:     {WINDOWS_DOCS_URL}#updating
+  Updating:     https://lumarcade.asia/
   Backing up:   {WINDOWS_DOCS_URL}#backing-up
   Uninstalling: {WINDOWS_DOCS_URL}#uninstalling
 

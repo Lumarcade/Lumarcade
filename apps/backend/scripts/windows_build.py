@@ -129,8 +129,11 @@ def compile_cached(backend, output, args, stats, compile_binary):
             stats["pruned"] = prune(parent,cache,args.prune_cache_days)
         os.environ["NUITKA_CACHE_DIR"]=str(cache/"nuitka")
         try:
-            if args.no_cache or args.no_native_cache:
-                return compile_binary(output,stats["jobs"],args.version,cache=not args.no_cache)
+            if args.no_cache or args.no_native_cache or args.report:
+                return compile_binary(
+                    output, stats["jobs"], args.version, cache=not args.no_cache,
+                    report=args.report.resolve() if args.report else None,
+                )
             key = fingerprint(backend,args.version)
             stats["native_key"]=key
             folder = cache/"native"

@@ -71,7 +71,7 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 APP_DIR_NAME = "Lumarcade"
-LEGACY_APP_DIR_NAME = "Lumarcade"
+LEGACY_APP_DIR_NAME = "LibrePhotos"
 OWN_PROGRAM = "/proc/self/exe"
 PASSWORD_FRAGMENT = "password"
 TRAY_WITHOUT_MAIN_THREAD = ("win32", "linux")
@@ -1660,6 +1660,12 @@ def enable_updater(startup: Startup, url: str) -> None:
     if standalone_executable() is None or startup.launch is None:
         return
     from api.updates import install
+    from librephotos.release_layout import windows_update_source_allowed
+
+    if sys.platform == "win32" and not windows_update_source_allowed(
+        os.environ.get("UPDATE_RELEASE_SOURCE", "")
+    ):
+        return
 
     program = program_folder()
     data = Path(os.environ["BASE_DATA"])

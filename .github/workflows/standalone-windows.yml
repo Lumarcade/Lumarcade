@@ -31,6 +31,8 @@ on:
       - 'apps/backend/requirements.nodeps.txt'
       - 'apps/backend/requirements.standalone.txt'
       - 'apps/backend/scripts/build_standalone.py'
+      - 'apps/backend/scripts/windows_build.py'
+      - 'apps/backend/librephotos/release_layout.py'
       - 'apps/backend/scripts/smoke_standalone.py'
       - 'apps/backend/scripts/smoke_update.py'
       - 'apps/backend/scripts/smoke_home_network.py'
@@ -68,6 +70,8 @@ on:
       - 'apps/backend/requirements.nodeps.txt'
       - 'apps/backend/requirements.standalone.txt'
       - 'apps/backend/scripts/build_standalone.py'
+      - 'apps/backend/scripts/windows_build.py'
+      - 'apps/backend/librephotos/release_layout.py'
       - 'apps/backend/scripts/smoke_standalone.py'
       - 'apps/backend/scripts/smoke_update.py'
       - 'apps/backend/scripts/smoke_home_network.py'
@@ -255,7 +259,7 @@ jobs:
         env:
           CCFLAGS: ${{ github.event_name == 'pull_request' && '-Od' || '' }}
         run: |
-          python scripts/build_standalone.py --zip --no-cache --version "$VERSION" \
+          python scripts/build_standalone.py --zip --no-cache --no-native-cache --version "$VERSION" \
             --report "$RUNNER_TEMP/nuitka-report.xml"
       - name: Upload the compilation report
         if: always()

@@ -873,3 +873,25 @@ class TrayTest(SimpleTestCase):
         with patch("librephotos.tray.Tray", side_effect=ImportError("no pystray")):
             startup.show_tray()
         self.assertIsNone(startup.tray)
+
+class WindowsUpdateSourceTest(SimpleTestCase):
+    def test_only_isolated_loopback_feeds_are_allowed(self):
+        from librephotos.release_layout import windows_update_source_allowed
+
+        for source in ("", "https://github.com/LibrePhotos/librephotos/releases/download",
+                       "https://github.com/YuQueMAX/Lumarcade/releases/download",
+                       "http://localhost@github.com/releases", "http://["):
+            with self.subTest(source=source):
+                self.assertFalse(windows_update_source_allowed(source))
+        self.assertTrue(windows_update_source_allowed("http://127.0.0.1:12345/releases"))
+        self.assertTrue(windows_update_source_allowed("http://[::1]:12345/releases"))
+
+    def test_default_updater_never_registers_an_install_action(self):
+        with (
+            patch.object(standalone.sys, "platform", "win32"),
+            patch.object(standalone, "standalone_executable", return_value="librephotos.exe"),
+            patch.dict(os.environ, {"UPDATE_RELEASE_SOURCE": ""}),
+            patch("api.updates.install.enable") as enable,
+        ):
+            standalone.enable_updater(SimpleNamespace(launch=object()), "http://localhost")
+        enable.assert_not_called()

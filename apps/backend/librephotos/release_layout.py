@@ -5,6 +5,7 @@ import platform
 import sys
 from dataclasses import dataclass
 from pathlib import Path
+from urllib.parse import urlsplit
 
 MARKER_NAME = ".librephotos-update.json"
 BUILD_INFO = "build_info.json"
@@ -165,6 +166,24 @@ def layout_for(system: str, machine: str) -> ReleaseLayout:
     if system == "linux":
         return linux(architecture(machine))
     return WINDOWS
+
+
+def windows_update_source_allowed(source: str) -> bool:
+    """Allow only the explicit loopback release feed used by installer smoke tests.
+
+    Lumarcade's four-part releases do not use the upstream signing and release
+    protocol. Disable automated replacement until a compatible feed exists.
+    """
+    try:
+        parts = urlsplit(source)
+    except ValueError:
+        return False
+    return (
+        parts.scheme in {"http", "https"}
+        and parts.hostname in {"localhost", "127.0.0.1", "::1"}
+        and parts.username is None
+        and parts.password is None
+    )
 
 
 def current() -> ReleaseLayout:

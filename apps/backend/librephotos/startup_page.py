@@ -230,7 +230,7 @@ DOCS_PAGES = {
     "linux": "https://docs.librephotos.com/docs/installation/linux",
 }
 USUAL_LOGS = {
-    "win32": "%LOCALAPPDATA%\\LibrePhotos\\logs",
+    "win32": "%LOCALAPPDATA%\\Lumarcade\\logs",
     "darwin": "~/Library/Application Support/LibrePhotos/logs",
     "linux": "~/.local/share/LibrePhotos/logs",
 }
@@ -483,7 +483,7 @@ _PAGE = """<!doctype html>
 </head>
 <body data-name="{name}" data-state="{state}" data-reason="{reason}" data-patience="{patience}">
 <main id="main" role="{role}" aria-live="polite">
-<div class="brand">{logo}<span>LibrePhotos</span></div>
+<div class="brand">{logo}<span>Lumarcade</span></div>
 <div class="icon" aria-hidden="true"><div class="spin"></div><div class="mark">!</div></div>
 <h1 id="title">{title}</h1>
 <p id="text" class="dim">{text}</p>

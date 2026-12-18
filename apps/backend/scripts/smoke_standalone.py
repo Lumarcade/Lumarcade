@@ -100,11 +100,16 @@ ISOLATED_VARIABLES = (
     "BASE_DATA",
     "BASE_LOGS",
     "DJANGO_SETTINGS_MODULE",
+    "DB_BACKEND",
+    "PRIVATE_DOOR_PORT",
+    "LIBRARY_PORT",
     "GIT_HASH",
     "IMAGE_TAG",
     "LIBREPHOTOS_CONSOLE_LOG",
     "PHOTOS",
     "SECRET_KEY",
+    "UPDATE_RELEASE_SOURCE",
+    "DIRECTORY_PICKER_ROOTS",
 )
 
 
@@ -190,6 +195,7 @@ def app_environment(
     }
     for service, port in ports.items():
         environment[port_variable(service)] = str(port)
+    environment["DB_BACKEND"] = "sqlite"
     environment["WORKER_CONCURRENCY"] = "1"
     environment["PYTHONIOENCODING"] = "utf-8"
     return environment
@@ -835,18 +841,25 @@ def check_slim_runtime(app: App, api: Api, program: Path) -> None:
     if "identity= 2.0" not in app.manage("shell", "-c", probe):
         raise SmokeError("ONNX CPU inference failed")
     step("ONNX CPU inference OK")
+
+
+def check_static_runtime(api: Api, program: Path, slim: bool) -> None:
     frontend = program / "frontend_build"
+    static = frontend if slim else program / "static"
     asset = next((frontend / "assets").glob("*.js"))
     relative = asset.relative_to(frontend).as_posix()
     for path, file in [
         ("/"+relative,asset),
-        ("/static/"+relative,asset),
-        ("/static/admin/css/base.css",frontend/"admin/css/base.css"),
+        ("/static/"+relative,static/relative),
+        ("/static/admin/css/base.css",static/"admin/css/base.css"),
     ]:
         response = api.request("GET",path)
         if response.status_code != 200 or response.content != file.read_bytes():
             raise SmokeError(f"static resource mismatch: {path}")
     step("frontend, static aliases and Django admin CSS OK")
+
+
+def check_private_runtime(app: App, api: Api) -> None:
     private = Api(f"http://127.0.0.1:{app.private_port}")
     private.session.headers["Authorization"] = api.session.headers["Authorization"]
     secret = secrets.token_urlsafe(24)
@@ -874,9 +887,8 @@ def run_checks(
     headless: bool = False,
     slim: bool = False,
 ) -> None:
-    web_port, *sidecar_ports = free_ports(1 + len(SERVICES) + int(slim))
-    if slim:
-        app.private_port = sidecar_ports.pop()
+    web_port, *sidecar_ports = free_ports(2 + len(SERVICES))
+    app.private_port = sidecar_ports.pop()
     ports = dict(zip(SERVICES, sidecar_ports, strict=True))
     api = Api(f"http://127.0.0.1:{web_port}")
     app.environment = app_environment(app.environment, ports)
@@ -902,6 +914,8 @@ def run_checks(
     check_time_zones(app)
     if program is not None:
         check_process_names(program, services, app.running)
+        check_static_runtime(api, program, slim)
+    check_private_runtime(app, api)
     if slim:
         if program is None:
             raise SmokeError("--verify-slim needs a compiled program")
@@ -945,7 +959,7 @@ def parse_args(argv: Sequence[str]) -> argparse.Namespace:
         type=Path,
         help="the build's folder (with librephotos.exe) or its zip",
     )
-    parser.add_argument("--verify-slim", action="store_true", help="test static aliases, private port and ONNX")
+    parser.add_argument("--verify-slim", action="store_true", help="test slim static layout, ONNX and grid thumbnails")
     parser.add_argument("--tag", help="the release /api/imagetag must report")
     parser.add_argument(
         "--work-dir",

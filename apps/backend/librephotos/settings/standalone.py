@@ -2,6 +2,7 @@ import os
 
 from librephotos.env import env_int, env_list, env_str
 from librephotos.release_layout import current as _release_layout
+from librephotos.release_layout import windows_update_source_allowed
 
 from . import production as _production
 from .production_noproxy import *  # noqa
@@ -38,6 +39,11 @@ CONSTANCE_CONFIG = {
 TASK_WORKERS = env_int("WORKER_CONCURRENCY", None)
 
 INSTALL_TYPE = _release_layout().install_type
+if INSTALL_TYPE == "windows" and not windows_update_source_allowed(
+    env_str("UPDATE_RELEASE_SOURCE")
+):
+    UPDATE_CHECK_ALLOWED = False
+    UPDATE_CHECK_COUNT_ALLOWED = False
 
 
 def _drive_roots() -> list[str]:

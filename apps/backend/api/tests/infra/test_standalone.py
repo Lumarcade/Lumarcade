@@ -79,7 +79,7 @@ class StartHereTextTest(SimpleTestCase):
         self.assertIn("create the admin account on the setup screen", self.text)
 
     def test_it_names_the_data_folder_and_the_tray_menu_items_that_exist(self):
-        self.assertIn(r"%LOCALAPPDATA%\LibrePhotos", self.text)
+        self.assertIn(r"%LOCALAPPDATA%\Lumarcade", self.text)
         for item in (tray.MENU_MORE, tray.MENU_DATA_FOLDER, tray.MENU_QUIT):
             with self.subTest(item=item):
                 self.assertIn(str(item), self.text)
@@ -90,7 +90,8 @@ class StartHereTextTest(SimpleTestCase):
                 re.escape(self.build.WINDOWS_DOCS_URL) + r"#([a-z0-9-]+)", self.text
             )
         )
-        self.assertLessEqual({"updating", "backing-up", "uninstalling"}, anchors)
+        self.assertLessEqual({"backing-up", "uninstalling"}, anchors)
+        self.assertIn("Updating:     https://lumarcade.asia/", self.text)
 
     @skipUnless(INSTALLATION_DOCS.is_dir(), "needs the repository checkout (apps/docs)")
     def test_every_linked_section_exists_on_its_page(self):
@@ -847,7 +848,7 @@ class BackgroundModeTest(SimpleTestCase):
 DISK_FULL = (
     "There is not enough free disk space to back up the database before "
     "updating it: 400 MB is needed on drive C: and 12 MB is free. Free some "
-    "disk space on drive C: and start LibrePhotos again."
+    "disk space on drive C: and start Lumarcade again."
 )
 NEWER_DATABASE_OUTPUT = [
     "Operations to perform:",
@@ -893,12 +894,12 @@ class StartupStepTest(SimpleTestCase):
         )
         self.assertTrue(
             message.startswith(
-                "LibrePhotos could not back up your database before updating it, "
+                "Lumarcade could not back up your database before updating it, "
                 "so it did not start."
             )
         )
         self.assertIn(
-            "Free some disk space on drive C: and start LibrePhotos again.", message
+            "Free some disk space on drive C: and start Lumarcade again.", message
         )
         self.assertEqual(self.reason_code, "disk_full")
 
@@ -918,7 +919,7 @@ class StartupStepTest(SimpleTestCase):
     def test_a_failure_without_a_known_reason_still_says_what_failed(self):
         message, _ = self.start((0, []), (1, ["Segmentation fault"]))
         self.assertEqual(
-            message, "LibrePhotos could not update its database, so it did not start."
+            message, "Lumarcade could not update its database, so it did not start."
         )
 
     def test_the_message_box_gets_the_plain_reason(self):
