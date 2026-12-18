@@ -6,16 +6,16 @@ import i18n from "../../i18n";
 import { STORAGE_KEYS } from "../../util/storage";
 import { setUpMantineDom } from "../modals/confirmModal.test-utils";
 import { AccessCard } from "./AccessCard";
-
-vi.mock("../../api_client/admin/hooks/useOptionalComponents", () => ({
-  useOptionalComponentsQuery: () => ({ data: undefined }),
-  useInstallOptionalComponentMutation: () => ({ mutate: vi.fn(), isPending: false }),
-  useCancelOptionalComponentMutation: () => ({ mutate: vi.fn(), isPending: false }),
-}));
 import { AccessLimitSetting } from "./AccessLimitSetting";
 import { AdvancedSettingsGroup } from "./AdvancedSettingsGroup";
 import { SettingsModeSwitch } from "./SettingsModeSwitch";
 import { useSettingsMode } from "./useSettingsMode";
+
+vi.mock("../../api_client/admin/hooks/useOptionalComponents", () => ({
+  useOptionalComponentsQuery: () => ({ data: undefined }),
+  useInstallOptionalComponentMutation: () => ({ mutate: vi.fn<() => void>(), isPending: false }),
+  useCancelOptionalComponentMutation: () => ({ mutate: vi.fn<() => void>(), isPending: false }),
+}));
 
 const stubs = vi.hoisted(() => ({
   saveSettings: vi.fn<(patch: Record<string, unknown>) => void>(),
@@ -46,14 +46,21 @@ vi.mock("../common/GuideLink", () => ({
 }));
 
 function ModeHarness() {
-  const { mode, setMode, isFull } = useSettingsMode();
+  const { mode, setMode } = useSettingsMode();
   return (
     <>
       <SettingsModeSwitch mode={mode} onChange={setMode} />
-      <AdvancedSettingsGroup isFull={isFull}>
-        <div data-testid="adv-child">Advanced content</div>
-      </AdvancedSettingsGroup>
+      <ModeContent />
     </>
+  );
+}
+
+function ModeContent() {
+  const { isFull } = useSettingsMode();
+  return (
+    <AdvancedSettingsGroup isFull={isFull}>
+      <div data-testid="adv-child">Advanced content</div>
+    </AdvancedSettingsGroup>
   );
 }
 
@@ -102,6 +109,24 @@ describe("Beginner-friendly settings, LAN QR, and remote isolation", () => {
 
     expect(JSON.parse(localStorage.getItem(STORAGE_KEYS.settingsMode) ?? "null")).toBe("full");
     expect(container.querySelector("button[aria-expanded]")).toBeNull();
+    expect(container.querySelector('[data-testid="adv-child"]')).not.toBeNull();
+
+    await act(async () => root?.unmount());
+    root = createRoot(container);
+    await act(async () =>
+      root?.render(
+        <MantineProvider env="test">
+          <ModeHarness />
+        </MantineProvider>
+      )
+    );
+    expect(container.querySelector("button[aria-expanded]")).toBeNull();
+
+    const simpleRadio = Array.from(container.querySelectorAll("label")).find(l => l.textContent === "Simple (Default)");
+    expect(simpleRadio).toBeDefined();
+    await act(async () => simpleRadio?.click());
+    expect(JSON.parse(localStorage.getItem(STORAGE_KEYS.settingsMode) ?? "null")).toBe("simple");
+    expect(container.querySelector("button[aria-expanded]")?.getAttribute("aria-expanded")).toBe("false");
   });
 
   it("renders a LAN QR code and allows switching between multiple LAN URLs", async () => {
