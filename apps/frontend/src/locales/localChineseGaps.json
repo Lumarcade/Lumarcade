@@ -282,8 +282,6 @@
     "rescanmetadatastarted": "已在后台开始读取 {{count}} 个文件的元数据。",
     "databasebackup": "数据库备份",
     "access": "访问方式",
-    "accesshttp": "HTTP",
-    "accesshttps": "HTTPS",
     "accesshttpnote": "明文 HTTP：速度最快，适合本机和家庭局域网使用。",
     "accesshttpsnote": "HTTPS：传输加密，适合手机在外出时访问。",
     "accesslan": "家庭局域网地址：",
@@ -341,7 +339,6 @@
     "cachemax": "允许转码视频缓存占用的最大空间。超出后自动清理最早的缓存；设为 0 可关闭缓存。",
     "headercachefree": "磁盘保留可用空间",
     "cachefree": "视频缓存所在磁盘至少保留的空闲空间，防止磁盘写满导致扫描或上传失败。",
-    "cacheunit": "GB",
     "updatecheck_local": "本地定制版（{{current}}）：已关闭官方在线更新，不会自动覆盖本地版本。需要升级时请手动下载本地新版本覆盖目录。"
   },
   "sharing": {

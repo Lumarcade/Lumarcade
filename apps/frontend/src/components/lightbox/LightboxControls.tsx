@@ -264,7 +264,7 @@ export function LightboxControls({
           onTouchStart={event => event.stopPropagation()}
           onClick={event => event.stopPropagation()}
         >
-          {share}
+          {giveAway}
           {edit}
           {info}
           {trash}

@@ -13,11 +13,13 @@ import { getNavigationItems, isNavItemActive, TRASH_LINK } from "./navigation";
 import { activePinnedLink, usePinnedDestinations } from "./pinnedDestinations";
 import { SidebarExtras, useRecentAlbums, useShowRecentAlbums } from "./SidebarExtras";
 import classes from "./SideMenuNarrow.module.css";
+import { useShowsSharing } from "../sharing/useShowsSharing";
 import { StorageCard } from "./StorageCard";
 import { VersionItem } from "./VersionItem";
 
 export function SideMenuNarrow(): React.JSX.Element {
   const { isAuthenticated } = useAuth();
+  const showsSharing = useShowsSharing();
   const navigate = useNavigate();
   const [active, setActive] = useState("/");
   // The card is a nudge, not a live counter: the duplicate pages and their
@@ -47,7 +49,7 @@ export function SideMenuNarrow(): React.JSX.Element {
   // One highlighted row: a pinned page, or a recent album, rather than its section as well.
   const onRecentAlbum = showRecent && recentAlbums.some(album => active === `/album/user/${album.id}`);
   const activePinned = activePinnedLink(pins.pinned, active);
-  const coreItems = getNavigationItems(t, isAuthenticated).filter(
+  const coreItems = getNavigationItems(t, { isAuthenticated, showsSharing }).filter(
     item => item.link === "/" || item.link === TRASH_LINK
   );
   const links = coreItems.map(item => {

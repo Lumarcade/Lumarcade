@@ -20,16 +20,16 @@ const loadI18n = async () => {
 
 describe("i18n lazy locale loading", () => {
   beforeEach(() => {
-    window.localStorage.removeItem("i18nextLng");
+    window.localStorage.removeItem("i18nextLng.v2");
   });
 
   afterEach(() => {
-    window.localStorage.removeItem("i18nextLng");
+    window.localStorage.removeItem("i18nextLng.v2");
     Settings.defaultLocale = originalDefaultLocale;
   });
 
   it("sets luxon's default locale to the UI language on start-up", async () => {
-    window.localStorage.setItem("i18nextLng", "de-DE");
+    window.localStorage.setItem("i18nextLng.v2", "de-DE");
     await loadI18n();
 
     expect(Settings.defaultLocale).toBe("de");
@@ -37,7 +37,7 @@ describe("i18n lazy locale loading", () => {
   });
 
   it("follows the UI language when the user switches, with no per-call locale", async () => {
-    window.localStorage.setItem("i18nextLng", "en");
+    window.localStorage.setItem("i18nextLng.v2", "en");
     const i18n = await loadI18n();
     expect(parseInstant("2024-03-15T10:00:00Z").toLocaleString({ month: "long" })).toBe("March");
 
@@ -48,7 +48,7 @@ describe("i18n lazy locale loading", () => {
   });
 
   it("sets the locale tag luxon expects for a language with a script subtag", async () => {
-    window.localStorage.setItem("i18nextLng", "en");
+    window.localStorage.setItem("i18nextLng.v2", "en");
     const i18n = await loadI18n();
 
     await i18n.changeLanguage("nb_NO");
@@ -57,7 +57,7 @@ describe("i18n lazy locale loading", () => {
   });
 
   it("loads English as the fallback and leaves other locales unloaded until needed", async () => {
-    window.localStorage.setItem("i18nextLng", "en");
+    window.localStorage.setItem("i18nextLng.v2", "en");
     const i18n = await loadI18n();
 
     expect(i18n.hasResourceBundle("en", "translation")).toBe(true);
@@ -66,7 +66,7 @@ describe("i18n lazy locale loading", () => {
   });
 
   it("loads the things' names only when a page asks for them (#2744)", async () => {
-    window.localStorage.setItem("i18nextLng", "de");
+    window.localStorage.setItem("i18nextLng.v2", "de");
     const i18n = await loadI18n();
     expect(i18n.hasResourceBundle("en", "tags")).toBe(false);
     expect(i18n.hasResourceBundle("de", "tags")).toBe(false);
@@ -83,7 +83,7 @@ describe("i18n lazy locale loading", () => {
   });
 
   it("fetches a locale when the user switches language", async () => {
-    window.localStorage.setItem("i18nextLng", "en");
+    window.localStorage.setItem("i18nextLng.v2", "en");
     const i18n = await loadI18n();
 
     await i18n.changeLanguage("de");
@@ -95,7 +95,7 @@ describe("i18n lazy locale loading", () => {
   });
 
   it("keeps <html lang> a valid language tag", async () => {
-    window.localStorage.setItem("i18nextLng", "en");
+    window.localStorage.setItem("i18nextLng.v2", "en");
     const i18n = await loadI18n();
     expect(document.documentElement.lang).toBe("en");
 
@@ -105,7 +105,7 @@ describe("i18n lazy locale loading", () => {
   });
 
   it("loads the Danish translation Weblate maintains", async () => {
-    window.localStorage.setItem("i18nextLng", "da");
+    window.localStorage.setItem("i18nextLng.v2", "da");
     const i18n = await loadI18n();
 
     expect(i18n.resolvedLanguage).toBe("da");
@@ -113,7 +113,7 @@ describe("i18n lazy locale loading", () => {
   });
 
   it("loads a saved non-English language before reporting ready", async () => {
-    window.localStorage.setItem("i18nextLng", "fr");
+    window.localStorage.setItem("i18nextLng.v2", "fr");
     const i18n = await loadI18n();
 
     expect(i18n.language).toBe("fr");
@@ -121,7 +121,7 @@ describe("i18n lazy locale loading", () => {
   });
 
   it("falls back from a region variant to its base locale", async () => {
-    window.localStorage.setItem("i18nextLng", "de-DE");
+    window.localStorage.setItem("i18nextLng.v2", "de-DE");
     const i18n = await loadI18n();
 
     expect(i18n.resolvedLanguage).toBe("de");
@@ -130,7 +130,7 @@ describe("i18n lazy locale loading", () => {
   });
 
   it("falls back to English for keys a locale has not translated", async () => {
-    window.localStorage.setItem("i18nextLng", "en");
+    window.localStorage.setItem("i18nextLng.v2", "en");
     const i18n = await loadI18n();
     await i18n.changeLanguage("fr");
     // A French file that has translated one key of the section and not the other.
@@ -160,7 +160,7 @@ const parseLocale = (locale: string): unknown =>
 
 describe("locale directories", () => {
   afterEach(() => {
-    window.localStorage.removeItem("i18nextLng");
+    window.localStorage.removeItem("i18nextLng.v2");
     Settings.defaultLocale = originalDefaultLocale;
   });
 
@@ -187,7 +187,7 @@ describe("locale directories", () => {
   });
 
   it("loads every locale directory through the lazy backend", async () => {
-    window.localStorage.setItem("i18nextLng", "en");
+    window.localStorage.setItem("i18nextLng.v2", "en");
     const i18n = await loadI18n();
     const { localChinese } = await import("./locales/localChinese");
 

@@ -4,9 +4,11 @@ import { beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { writeOpenKey } from "../../util/storage";
 import { LoggedOutHome } from "./LoggedOutHome";
 
+const state = vi.hoisted(() => ({ pending: false }));
+
 vi.mock("@tanstack/react-router", () => ({ Navigate: ({ to }: { to: string }) => <p>{to}</p> }));
 vi.mock("../../api_client/settings/hooks", () => ({
-  useGetSettingsQuery: () => ({ data: { public_gallery: "everyone" }, isPending: false }),
+  useGetSettingsQuery: () => ({ data: state.pending ? undefined : { public_gallery: "everyone" }, isPending: state.pending }),
 }));
 
 beforeAll(() => {
@@ -15,6 +17,7 @@ beforeAll(() => {
 
 beforeEach(() => {
   sessionStorage.clear();
+  state.pending = false;
 });
 
 function home(): string | null {
@@ -33,5 +36,10 @@ it("shows visitors the public gallery", () => {
 it("shows the owner's window the owner's photos", () => {
   writeOpenKey("a.good.key");
 
+  expect(home()).toBe("/login");
+});
+
+it("redirects to login while site settings are pending", () => {
+  state.pending = true;
   expect(home()).toBe("/login");
 });

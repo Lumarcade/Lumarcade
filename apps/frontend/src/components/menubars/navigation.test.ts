@@ -66,7 +66,7 @@ describe("isNavItemActive", () => {
 
   it("gives the phone its four sections, and leaves sharing, Trash and the private space to the account sheet", () => {
     // 1.6.0.26 kept the bar at three sections; videos joined it in 1.7.0.25.
-    const items = getNavigationItems(t, true);
+    const items = getNavigationItems(t, EVERYTHING);
     expect(phoneNavigationItems(items).map(entry => entry.link)).toEqual(["/", "/videos", "/reels", "/album"]);
     expect(items.find(entry => entry.link === "/sharing")?.phone).toBe(false);
     expect(items.find(entry => entry.link === "/vault")?.phone).toBe(false);

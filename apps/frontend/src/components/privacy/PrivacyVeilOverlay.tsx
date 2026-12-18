@@ -2,10 +2,15 @@ import { Button, SegmentedControl, Text, Textarea, Title } from "@mantine/core";
 import { IconClock, IconEye, IconNotes } from "@tabler/icons-react";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { usePrivacyVeil, type DisguiseMode } from "./PrivacyVeilContext";
+import { useOptionalPrivacyVeil, usePrivacyVeil, type DisguiseMode } from "./PrivacyVeilContext";
 import classes from "./PrivacyVeilOverlay.module.css";
 
 export function PrivacyVeilOverlay() {
+  const veil = useOptionalPrivacyVeil();
+  return veil ? <DesktopPrivacyVeilOverlay /> : null;
+}
+
+function DesktopPrivacyVeilOverlay() {
   const { t, i18n } = useTranslation();
   const { veiled, config, setConfig, deactivateVeil } = usePrivacyVeil();
   const [now, setNow] = useState(() => new Date());

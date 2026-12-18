@@ -79,7 +79,7 @@ export function FooterMenu(): React.JSX.Element {
   // Three sections and the account button (1.6.0.26): Trash and the private
   // space are rare destinations, so they sit in the account sheet, as Google
   // Photos' and Immich's phone tabs do.
-  const navigationItems = phoneNavigationItems(getNavigationItems(t, isAuthenticated));
+  const navigationItems = phoneNavigationItems(getNavigationItems(t, { isAuthenticated, showsSharing }));
 
   const links = navigationItems.map(item => {
     const key = item.label;

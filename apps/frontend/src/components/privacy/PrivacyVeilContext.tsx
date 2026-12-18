@@ -49,6 +49,14 @@ export function pauseAndMuteAllMedia() {
 }
 
 export function PrivacyVeilProvider({ children }: Readonly<{ children: React.ReactNode }>) {
+  // Keep the decision stable across rotation and window resizing.
+  if (typeof navigator !== "undefined" && /Android|iPhone|iPod|Windows Phone/i.test(navigator.userAgent)) {
+    return children;
+  }
+  return <DesktopPrivacyVeilProvider>{children}</DesktopPrivacyVeilProvider>;
+}
+
+function DesktopPrivacyVeilProvider({ children }: Readonly<{ children: React.ReactNode }>) {
   const [veiled, setVeiled] = useState(false);
   const [config, setStoredConfig] = useStoredState(
     STORAGE_KEYS.privacyVeilConfig,

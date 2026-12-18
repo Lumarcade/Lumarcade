@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { PrivacyVeilProvider, usePrivacyVeil } from "./PrivacyVeilContext";
+import { PrivacyVeilProvider, useOptionalPrivacyVeil, usePrivacyVeil } from "./PrivacyVeilContext";
 import { PrivacyVeilOverlay } from "./PrivacyVeilOverlay";
 
 beforeAll(() => {
@@ -48,6 +48,39 @@ function Probe({ onPause }: { onPause: () => void }) {
 }
 
 describe("PrivacyVeil / Boss Key (#13)", () => {
+  it.each(["Android 14; vivo Mobile EdgA", "iPhone"])("disables the veil on %s", async userAgent => {
+    const ua = vi.spyOn(navigator, "userAgent", "get").mockReturnValue(userAgent);
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    function MobileProbe() {
+      const veil = useOptionalPrivacyVeil();
+      return <video data-enabled={String(Boolean(veil))} />;
+    }
+    try {
+      await act(async () => {
+        root.render(
+          <PrivacyVeilProvider>
+            <MobileProbe />
+            <PrivacyVeilOverlay />
+          </PrivacyVeilProvider>
+        );
+      });
+      const video = container.querySelector("video");
+      expect(video?.dataset.enabled).toBe("false");
+      await act(async () => {
+        window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+        window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+        document.dispatchEvent(new Event("visibilitychange"));
+      });
+      expect(video?.muted).toBe(false);
+      expect(document.querySelector('[data-testid="privacy-veil-overlay"]')).toBeNull();
+    } finally {
+      ua.mockRestore();
+      await act(async () => root.unmount());
+    }
+  });
+
   it("activates on double-Esc, pauses & mutes all videos, switches disguise mode, and restores", async () => {
     vi.useFakeTimers();
     try {
