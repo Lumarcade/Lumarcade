@@ -11,7 +11,6 @@ import {
 } from "@tabler/icons-react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import clsx from "clsx";
-import React from "react";
 import { useTranslation } from "react-i18next";
 import {
   shownPeople,
@@ -27,6 +26,7 @@ import classes from "../../../components/album/AlbumSection.module.css";
 import { FolderCoverTile } from "../../../components/album/FolderCoverTile";
 import { HubPeopleRow } from "../../../components/album/HubPeopleRow";
 import { NewAlbumButton } from "../../../components/album/NewAlbumButton";
+import { OcrDrawerEntry } from "../../../components/album/OcrDrawer";
 import { PlacesMapCard } from "../../../components/album/PlacesMapCard";
 import { UserAlbumCard } from "../../../components/album/UserAlbumCard";
 import { DeleteUserAlbumModal, RenameUserAlbumModal } from "../../../components/album/UserAlbumModals";
@@ -109,9 +109,7 @@ function AlbumExplore() {
     { to: "/screenshots", label: t("sidemenu.screenshots"), icon: IconScreenshot, note: undefined },
     { to: "/documents", label: t("sidemenu.documents"), icon: IconFileText, note: undefined },
     { to: "/archived", label: t("sidemenu.archive"), icon: IconArchive, note: undefined },
-    ...(!door
-      ? [{ to: "/hidden", label: t("sidemenu.hidden"), icon: IconEyeOff, note: t("explore.hiddenNote") }]
-      : []),
+    ...(!door ? [{ to: "/hidden", label: t("sidemenu.hidden"), icon: IconEyeOff, note: t("explore.hiddenNote") }] : []),
   ];
 
   return (
@@ -258,9 +256,10 @@ function AlbumExplore() {
           <div className={classes.section}>
             <AlbumSectionHeading
               title={t("explore.categories")}
-              summary={t("explore.categoryCount", { count: categoryItems.length })}
+              summary={t("explore.categoryCount", { count: categoryItems.length + (door ? 0 : 1) })}
             />
             <div className={classes.hubGrid}>
+              {!door && <OcrDrawerEntry />}
               {categoryItems.map(item => (
                 <UnstyledButton
                   key={item.to}

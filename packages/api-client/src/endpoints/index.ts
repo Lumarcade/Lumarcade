@@ -4228,3 +4228,36 @@ export async function fetchOrderedLibrary(client: ApiClient, query: S.LibraryOrd
   const res = await client.get<unknown>(`/library/ordered/${params}`);
   return parseResponse(S.OrderedPhotoPage, res, "the ordered library");
 }
+
+export async function fetchVideoDatePreview(
+  client: ApiClient,
+): Promise<S.VideoDateResult> {
+  return parseResponse(
+    S.VideoDateResult,
+    await client.get<unknown>("/photos/video-date-repair/"),
+    "video date preview",
+  );
+}
+export async function repairVideoDates(
+  client: ApiClient,
+): Promise<S.VideoDateResult> {
+  return parseResponse(
+    S.VideoDateResult,
+    await client.post<unknown>("/photos/video-date-repair/"),
+    "video date repair",
+  );
+}
+export async function fetchOcrDrawer(
+  client: ApiClient,
+  kind: string,
+  q: string,
+  page: number,
+): Promise<S.OcrDrawerPage> {
+  return parseResponse(
+    S.OcrDrawerPage,
+    await client.get<unknown>(
+      `/photos/ocr-drawer/?${new URLSearchParams({ kind, q, page: String(page) })}`,
+    ),
+    "OCR drawer",
+  );
+}

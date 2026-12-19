@@ -21,7 +21,7 @@ class WindowsContracts(SimpleTestCase):
                 self.assertIs(resolve("/" + path).func, item.callback)
                 self.assertNotIn(path, seen)
             seen.add(path)
-        self.assertTrue({"api/photos/roam/", "api/vault/roam/", "api/access/", "api/db-backup/"} <= seen)
+        self.assertTrue({"api/photos/video-date-repair/", "api/photos/ocr-drawer/", "api/photos/roam/", "api/vault/roam/", "api/access/", "api/db-backup/"} <= seen)
 
     def test_extension_routes(self):
         from librephotos import windows_urls

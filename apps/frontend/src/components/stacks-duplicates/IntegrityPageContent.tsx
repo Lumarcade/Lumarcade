@@ -1,7 +1,6 @@
 import { ActionIcon, Badge, Button, Group, SimpleGrid, Stack, Table, Text, Tooltip } from "@mantine/core";
 import { IconAlertTriangle, IconCircleCheck, IconExternalLink, IconRefresh, IconTrash } from "@tabler/icons-react";
 import { useNavigate } from "@tanstack/react-router";
-import React from "react";
 import { useTranslation } from "react-i18next";
 import { useIntegrityReportQuery } from "../../api_client/integrity/hooks";
 import { useScanPhotosMutation } from "../../api_client/jobs/hooks";
@@ -10,6 +9,7 @@ import { ListEmptyState } from "../common/ListEmptyState";
 import { PageLoader } from "../common/PageLoader";
 import { ContentCard } from "../common/surfaces/ContentCard";
 import { useListFailure } from "../common/useListFailure";
+import { VideoDateRepair } from "./VideoDateRepair";
 
 function getDisplayFileName(path: string | null): string | null {
   if (!path) return null;
@@ -66,6 +66,7 @@ export function IntegrityPageContent() {
 
   return (
     <Stack gap="lg">
+      <VideoDateRepair />
       <ContentCard padding="md">
         <Group gap="xs" align="center">
           {data.broken === 0 ? (

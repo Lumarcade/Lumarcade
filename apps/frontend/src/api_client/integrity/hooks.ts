@@ -1,5 +1,5 @@
 import { endpoints, integrityKeys } from "@librephotos/api-client";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiClient } from "../api";
 
 /** The library's integrity report (1.6.0.41): counts of what is missing, and the first photos. */
@@ -8,4 +8,20 @@ export const useIntegrityReportQuery = () =>
     queryKey: integrityKeys.report(),
     queryFn: () => endpoints.fetchIntegrityReport(apiClient),
     staleTime: 60_000,
+  });
+
+export const useVideoDatePreview = (enabled: boolean) =>
+  useQuery({ queryKey: integrityKeys.videoDate(), queryFn: () => endpoints.fetchVideoDatePreview(apiClient), enabled });
+export const useRepairVideoDates = () => {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: () => endpoints.repairVideoDates(apiClient),
+    onSuccess: () => client.invalidateQueries(),
+  });
+};
+export const useOcrDrawer = (kind: string, term: string, page: number, enabled: boolean) =>
+  useQuery({
+    queryKey: integrityKeys.ocrDrawer(kind, term, page),
+    queryFn: () => endpoints.fetchOcrDrawer(apiClient, kind, term, page),
+    enabled,
   });

@@ -6376,5 +6376,25 @@
     "tunnelTitle": "Remote access (Cloudflare Tunnel)",
     "tunnelDesc": "Access your home library from outside via Cloudflare Tunnel without opening router ports.",
     "configureAi": "Check / install ComfyUI"
+  },
+  "windowsLibrary": {
+    "videoRepair": "Fill undated videos using file modification dates",
+    "videoExplanation": "Only videos without capture dates are updated using their current files. Missing files are skipped.",
+    "videoPreview": "{{available}} can be filled, {{skipped}} unavailable.",
+    "videoResult": "Filled {{updated}}, skipped {{skipped}}.",
+    "close": "Close",
+    "confirm": "Fill dates",
+    "error": "Something went wrong. Please try again.",
+    "ocrTitle": "Text and receipts (OCR drawer)",
+    "search": "Search recognized text",
+    "searchHint": "Find receipts, ID numbers, Wi-Fi passwords or chat screenshot text…",
+    "all": "All with text",
+    "screenshots": "Screenshots",
+    "documents": "Documents",
+    "loading": "Loading…",
+    "ocrEmpty": "No recognized text yet. Enable text recognition in Settings or wait for it to finish.",
+    "noMatches": "No matching items.",
+    "previous": "Previous page",
+    "next": "Next page"
   }
 }

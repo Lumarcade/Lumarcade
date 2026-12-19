@@ -10,7 +10,7 @@ from __future__ import annotations
 import json
 import os
 from dataclasses import replace
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any, TypedDict
 
 from django.db.models import QuerySet
@@ -183,7 +183,34 @@ def _set_offset_and_source(photo: Photo, found: CaptureTime | None) -> None:
 
 def _capture_time_from_file(photo: Photo) -> CaptureTime | None:
     """The capture time the owner's datetime rules read from the photo's files."""
-    return datetime_rules.extract_local_date_time(*_rule_inputs(photo))
+    found = datetime_rules.extract_local_date_time(*_rule_inputs(photo))
+    if not photo.video:
+        return found
+    if found is not None:
+        # Preserve a previously captured date if only a filesystem rule now succeeds.
+        rule = datetime_rules.file_time_rule(_owner_rules(photo), found.rule_id)
+        if rule is None or photo.exif_timestamp is None or _file_time_rule(photo) is not None:
+            return found
+    if photo.exif_timestamp is not None:
+        return CaptureTime(
+            photo.exif_timestamp, photo.exif_timestamp_offset, photo.exif_timestamp_source
+        )
+    return video_file_modified_time(photo)
+
+
+def video_file_modified_time(photo: Photo) -> CaptureTime | None:
+    """Read the actual disk modification date in the system's local timezone."""
+    if photo.main_file is None:
+        return None
+    path = photo.main_file.path
+    try:
+        if not os.path.isfile(path) or on_wrong_drive(photo.owner_id, path):
+            return None
+        local = datetime.fromtimestamp(os.path.getmtime(path), UTC).astimezone()
+    except (OSError, ValueError, OverflowError):
+        return None
+    offset = local.utcoffset()
+    return CaptureTime(local.replace(tzinfo=UTC), int(offset.total_seconds() / 60) if offset else 0)
 
 
 def date_rule_outcomes(photo: Photo) -> list[RuleOutcome]:

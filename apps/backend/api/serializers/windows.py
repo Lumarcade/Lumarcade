@@ -79,3 +79,19 @@ class RestoreStatus(s.Serializer):
     progress_step = s.CharField(allow_null=True)
     result = s.DictField()
     error = s.CharField(allow_null=True)
+
+
+class VideoDateResult(s.Serializer):
+    available = s.IntegerField()
+    updated = s.IntegerField()
+    skipped = s.IntegerField()
+
+
+class OcrDrawerItem(s.Serializer):
+    image_hash = s.CharField()
+    snippet = s.CharField()
+
+
+class OcrDrawerPage(s.Serializer):
+    items = OcrDrawerItem(many=True)
+    has_more = s.BooleanField()

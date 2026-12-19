@@ -28,3 +28,16 @@ export const IntegrityReport = z.object({
   listed_limit: z.number(),
 });
 export type IntegrityReport = z.infer<typeof IntegrityReport>;
+
+export const VideoDateResult = z.object({
+  available: z.number(),
+  updated: z.number(),
+  skipped: z.number(),
+});
+export type VideoDateResult = z.infer<typeof VideoDateResult>;
+
+export const OcrDrawerPage = z.object({
+  items: z.array(z.object({ image_hash: z.string(), snippet: z.string() })),
+  has_more: z.boolean(),
+});
+export type OcrDrawerPage = z.infer<typeof OcrDrawerPage>;

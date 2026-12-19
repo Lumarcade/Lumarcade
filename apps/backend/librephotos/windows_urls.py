@@ -15,9 +15,12 @@ from api.views import (
     scan_triggers,
     transcode_cache,
     vault,
+    windows_library,
 )
 
 LOCAL_TOOLS = [
+    path("api/photos/video-date-repair/", windows_library.VideoDateRepairView.as_view()),
+    path("api/photos/ocr-drawer/", windows_library.OcrDrawerView.as_view()),
     path("api/video/transcode-cache/", transcode_cache.TranscodeCacheView.as_view()),
     path("api/photos/<uuid:photo_id>/cover/", photo_cover.PhotoCoverView.as_view()),
     path("api/library-health/", library_health.LibraryHealthView.as_view()),

@@ -3,7 +3,7 @@
  * "everything is complete" when nothing is wrong.
  */
 import { MantineProvider } from "@mantine/core";
-import React, { act } from "react";
+import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import i18n from "../../i18n";
@@ -18,6 +18,8 @@ const stubs = vi.hoisted(() => ({
   deleteMutate: vi.fn<() => void>(),
   navigate: vi.fn<(opts: unknown) => void>(),
 }));
+
+vi.mock("./VideoDateRepair", () => ({ VideoDateRepair: () => null }));
 
 vi.mock("@tanstack/react-router", () => ({
   useNavigate: () => stubs.navigate,

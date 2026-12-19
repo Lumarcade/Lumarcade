@@ -643,6 +643,8 @@ const libraryHealthRoot = ["libraryHealth"] as const;
 export const integrityKeys = {
   all: integrityRoot,
   report: () => [...integrityRoot, "report"] as const,
+  videoDate: () => [...integrityRoot, "videoDate"] as const,
+  ocrDrawer: (kind: string, term: string, page: number) => [...integrityRoot, "ocrDrawer", kind, term, page] as const,
 };
 
 /** The database backups this install holds (1.6.0.60). */
