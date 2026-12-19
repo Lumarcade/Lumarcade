@@ -879,7 +879,7 @@ class WindowsUpdateSourceTest(SimpleTestCase):
         from librephotos.release_layout import windows_update_source_allowed
 
         for source in ("", "https://github.com/LibrePhotos/librephotos/releases/download",
-                       "https://github.com/YuQueMAX/Lumarcade/releases/download",
+                       "https://github.com/Lumarcade/Lumarcade/releases/download",
                        "http://localhost@github.com/releases", "http://["):
             with self.subTest(source=source):
                 self.assertFalse(windows_update_source_allowed(source))

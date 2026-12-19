@@ -6,7 +6,7 @@
 
 ## 1. 三分钟上手
 
-1. **下载与解压**：从 [Releases](https://github.com/YuQueMAX/Lumarcade/releases) 下载最新的 `librephotos-<版本>-windows-x64.zip`，解压到任意目录，例如 `D:\Lumarcade`。程序不需要安装，也不需要 Docker 或 Python。
+1. **下载与解压**：从 [Releases](https://github.com/Lumarcade/Lumarcade/releases) 下载最新的 `librephotos-<版本>-windows-x64.zip`，解压到任意目录，例如 `D:\Lumarcade`。程序不需要安装，也不需要 Docker 或 Python。
 2. **首次启动**：双击解压目录里的 `librephotos.exe`，浏览器会自动打开界面。若 Windows 弹出「已保护你的电脑」，点「更多信息」→「仍要运行」——这是未购买代码签名证书的开源独立包常见提示。
 3. **选择照片文件夹**：进入设置里的「账户与照片文件夹」，选择你现有的照片/视频目录。Lumarcade 只读取原文件，不会移动、改名或删除它们，索引与缩略图另外存放。
 4. **等待首次扫描**：缩略图、人脸与语义索引都在本机完成。图库很大时第一次会慢一些，进度可在「任务」里看；扫描过程中就可以先浏览已入库的照片。
@@ -112,4 +112,4 @@ Lumarcade 默认只监听本机回环地址 `127.0.0.1`，只有你显式加 `--
 
 程序不会把照片上传到任何地方；唯一的对外连接是你自己填的 ComfyUI 地址，以及你主动开启的错误上报。原始照片始终留在你指定的文件夹里，数据目录只存数据库、缩略图和私密空间的副本。
 
-项目基于 LibrePhotos（MIT）修改，非官方发布；源码在 [GitHub](https://github.com/YuQueMAX/Lumarcade)，问题反馈走 [Issues](https://github.com/YuQueMAX/Lumarcade/issues)。
+项目基于 LibrePhotos（MIT）修改，非官方发布；源码在 [GitHub](https://github.com/Lumarcade/Lumarcade)，问题反馈走 [Issues](https://github.com/Lumarcade/Lumarcade/issues)。
