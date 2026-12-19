@@ -41,3 +41,14 @@ export const OcrDrawerPage = z.object({
   has_more: z.boolean(),
 });
 export type OcrDrawerPage = z.infer<typeof OcrDrawerPage>;
+
+export const SimilarPage = z.object({
+  status: z.enum(["no_vector", "empty", "ok"]),
+  items: z.array(z.object({ image_hash: z.string(), date: z.string().nullable(), score: z.number() })),
+});
+export type SimilarPage = z.infer<typeof SimilarPage>;
+
+export const CleanupPage = z.object({
+  items: z.array(z.object({ image_hash: z.string(), video: z.boolean() })),
+});
+export type CleanupPage = z.infer<typeof CleanupPage>;

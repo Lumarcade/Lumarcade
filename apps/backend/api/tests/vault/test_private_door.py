@@ -100,6 +100,15 @@ class PrivateDoorTest(APITestCase):
             self.day_ids(self.private_get(self.day_url)), [str(self.private.pk)]
         )
 
+    def test_windows_cleanup_and_similarity_do_not_cross_the_door(self):
+        self.open_door()
+        response = self.private_get("/api/windows/cleanup/")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["items"], [])
+        for photo in (self.private, self.library):
+            response = self.private_get(f"/api/windows/photos/{photo.image_hash}/similar/")
+            self.assertEqual(response.status_code, 404)
+
     def test_a_document_is_the_lock_page_without_the_grant(self) -> None:
         self.set_passphrase()
         response = self.private_get("/")

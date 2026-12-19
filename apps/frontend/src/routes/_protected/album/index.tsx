@@ -28,6 +28,7 @@ import { HubPeopleRow } from "../../../components/album/HubPeopleRow";
 import { NewAlbumButton } from "../../../components/album/NewAlbumButton";
 import { OcrDrawerEntry } from "../../../components/album/OcrDrawer";
 import { PlacesMapCard } from "../../../components/album/PlacesMapCard";
+import { SwipeCleanupEntry } from "../../../components/album/SwipeCleanup";
 import { UserAlbumCard } from "../../../components/album/UserAlbumCard";
 import { DeleteUserAlbumModal, RenameUserAlbumModal } from "../../../components/album/UserAlbumModals";
 import { useUserAlbumDialogs } from "../../../components/album/useUserAlbumDialogs";
@@ -260,6 +261,7 @@ function AlbumExplore() {
             />
             <div className={classes.hubGrid}>
               {!door && <OcrDrawerEntry />}
+              {!door && <SwipeCleanupEntry />}
               {categoryItems.map(item => (
                 <UnstyledButton
                   key={item.to}

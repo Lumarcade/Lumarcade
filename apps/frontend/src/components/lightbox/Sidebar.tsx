@@ -3,7 +3,8 @@ import { UNKNOWN_PERSON_NAME } from "@librephotos/api-client";
 import { ActionIcon, Group, Loader, Stack, Text, Title, Tooltip } from "@mantine/core";
 import { useDisclosure } from "@mantine/hooks";
 import { IconX as X } from "@tabler/icons-react";
-import React, { useState } from "react";
+import type React from "react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useIsAuthenticatedQuery } from "../../api_client/auth";
 import { useSetFacesPersonLabelMutation } from "../../api_client/faces";
@@ -21,6 +22,7 @@ import { AlbumThreadSection } from "./AlbumThreadSection";
 import { CameraInfoSection } from "./CameraInfoSection";
 import { CategoryBadge } from "./CategoryBadge";
 import { Description } from "./Description";
+import { FindSimilar } from "./FindSimilar";
 import { LibraryPhotoDetails } from "./LibraryPhotoDetails";
 import type { FaceLocationType, LightboxItem } from "./lightbox.types";
 import { LocationSection } from "./LocationSection";
@@ -372,6 +374,7 @@ function OwnerSidebar({
         {!viewOnly && <TagsSection photoDetail={photoDetail} />}
         {viewOnly ? <PublicRightsSection rights={photoDetail.rights} /> : <RightsSection photo={photoDetail} />}
         <AlbumsSection imageHash={photoDetail.image_hash} />
+        {!viewOnly && <FindSimilar hash={photoDetail.image_hash} />}
         <SimilarPhotosSection photoDetail={photoDetail} />
         <AlbumThreadSection photoKey={id} />
       </Stack>

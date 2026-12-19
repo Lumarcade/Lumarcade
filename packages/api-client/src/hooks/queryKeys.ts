@@ -641,6 +641,7 @@ const libraryHealthRoot = ["libraryHealth"] as const;
 
 /** The library's integrity report (1.6.0.41). */
 export const integrityKeys = {
+  similar: (hash: string) => [...integrityRoot, "similar", hash] as const,
   all: integrityRoot,
   report: () => [...integrityRoot, "report"] as const,
   videoDate: () => [...integrityRoot, "videoDate"] as const,

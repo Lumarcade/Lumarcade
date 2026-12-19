@@ -95,3 +95,23 @@ class OcrDrawerItem(s.Serializer):
 class OcrDrawerPage(s.Serializer):
     items = OcrDrawerItem(many=True)
     has_more = s.BooleanField()
+
+
+class SimilarItem(s.Serializer):
+    image_hash = s.CharField()
+    date = s.DateTimeField(allow_null=True)
+    score = s.FloatField()
+
+
+class SimilarPage(s.Serializer):
+    status = s.ChoiceField(choices=["no_vector", "empty", "ok"])
+    items = SimilarItem(many=True)
+
+
+class CleanupItem(s.Serializer):
+    image_hash = s.CharField()
+    video = s.BooleanField()
+
+
+class CleanupPage(s.Serializer):
+    items = CleanupItem(many=True)

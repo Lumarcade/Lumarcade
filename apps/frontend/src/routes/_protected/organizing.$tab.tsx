@@ -8,10 +8,10 @@
 import { countListedStacks } from "@librephotos/api-client";
 import { Tabs } from "@mantine/core";
 import { createFileRoute, Navigate, useNavigate } from "@tanstack/react-router";
-import React from "react";
 import { useTranslation } from "react-i18next";
 import { useDuplicateStatsQuery } from "../../api_client/duplicates";
 import { useStackStatsQuery } from "../../api_client/stacks";
+import { SwipeCleanupEntry } from "../../components/album/SwipeCleanup";
 import { PageTabs } from "../../components/common/PageTabs";
 import { PageBody } from "../../components/PageBody";
 import { PageHeader } from "../../components/PageHeader";
@@ -64,6 +64,7 @@ function StacksDuplicatesPage() {
         }
       />
       <PageBody gap="lg">
+        <SwipeCleanupEntry />
         <PageTabs
           value={tab}
           onChange={value => void navigate({ to: "/organizing/$tab", params: { tab: value } })}

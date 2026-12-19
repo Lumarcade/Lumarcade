@@ -25,3 +25,13 @@ export const useOcrDrawer = (kind: string, term: string, page: number, enabled: 
     queryFn: () => endpoints.fetchOcrDrawer(apiClient, kind, term, page),
     enabled,
   });
+
+export const useSimilarImages = (hash: string, enabled: boolean) =>
+  useQuery({
+    queryKey: integrityKeys.similar(hash),
+    queryFn: () => endpoints.fetchSimilarImages(apiClient, hash),
+    enabled,
+    staleTime: 0,
+  });
+
+export const fetchCleanupPool = (pool: string) => endpoints.fetchCleanupPool(apiClient, pool);

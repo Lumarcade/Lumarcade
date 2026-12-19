@@ -4261,3 +4261,11 @@ export async function fetchOcrDrawer(
     "OCR drawer",
   );
 }
+
+export async function fetchSimilarImages(client: ApiClient, hash: string): Promise<S.SimilarPage> {
+  return parseResponse(S.SimilarPage, await client.get<unknown>(`/windows/photos/${encodeURIComponent(hash)}/similar/`), "similar images");
+}
+
+export async function fetchCleanupPool(client: ApiClient, pool: string): Promise<S.CleanupPage> {
+  return parseResponse(S.CleanupPage, await client.get<unknown>(`/windows/cleanup/?pool=${encodeURIComponent(pool)}`), "cleanup pool");
+}

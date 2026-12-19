@@ -1,4 +1,5 @@
 """Owner-scoped Windows library utilities."""
+from django.shortcuts import get_object_or_404
 from drf_spectacular.utils import extend_schema
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
@@ -7,8 +8,10 @@ from rest_framework.views import APIView
 from api.drf.request_user import request_user
 from api.metadata.photo_datetime import video_file_modified_time
 from api.models import Photo
+from api.models.duplicate import Duplicate
 from api.models.scopes import private_door_open
-from api.serializers.windows import OcrDrawerPage, VideoDateResult
+from api.search.similarity import photo_embedding, search_ranked_embedding
+from api.serializers.windows import CleanupPage, OcrDrawerPage, SimilarPage, VideoDateResult
 
 
 def library_photos(request):
@@ -76,3 +79,45 @@ class OcrDrawerView(APIView):
             start = max(0, match - 40)
             items.append({"image_hash": image_hash, "snippet": text[start:start + 180]})
         return Response({"items": items[:size], "has_more": len(items) > size})
+
+
+class SimilarWindowsView(APIView):
+    permission_classes = (IsAuthenticated,)
+
+    @extend_schema(responses=SimilarPage)
+    def get(self, request, image_hash):
+        photos = library_photos(request)
+        reference = get_object_or_404(photos, image_hash=image_hash)
+        embedding = photo_embedding(reference)
+        if embedding is None:
+            return Response({"status": "no_vector", "items": []})
+        ranked = search_ranked_embedding(request_user(request).id, embedding, 240, 0.2)
+        eligible = dict(
+            photos.exclude(pk=reference.pk)
+            .filter(image_hash__in=[key for key, _ in ranked])
+            .values_list("image_hash", "exif_timestamp")
+        )
+        items = [
+            {"image_hash": key, "date": eligible[key], "score": score}
+            for key, score in ranked
+            if key in eligible
+        ][:36]
+        return Response({"status": "ok" if items else "empty", "items": items})
+
+
+class CleanupWindowsView(APIView):
+    permission_classes = (IsAuthenticated,)
+
+    @extend_schema(responses=CleanupPage)
+    def get(self, request):
+        photos = library_photos(request)
+        pool = request.query_params.get("pool", "recent")
+        if pool == "duplicates":
+            photos = photos.filter(
+            duplicates__owner=request_user(request),
+            duplicates__review_status=Duplicate.ReviewStatus.PENDING,
+        ).distinct()
+        elif pool == "unrated":
+            photos = photos.filter(rating__lt=request_user(request).favorite_min_rating)
+        rows = photos.order_by("-added_on", "pk").values("image_hash", "video")[:100]
+        return Response({"items": list(rows)})

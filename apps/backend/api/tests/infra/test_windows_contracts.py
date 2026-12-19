@@ -21,7 +21,7 @@ class WindowsContracts(SimpleTestCase):
                 self.assertIs(resolve("/" + path).func, item.callback)
                 self.assertNotIn(path, seen)
             seen.add(path)
-        self.assertTrue({"api/photos/video-date-repair/", "api/photos/ocr-drawer/", "api/photos/roam/", "api/vault/roam/", "api/access/", "api/db-backup/"} <= seen)
+        self.assertTrue({"api/windows/cleanup/", "api/photos/video-date-repair/", "api/photos/ocr-drawer/", "api/photos/roam/", "api/vault/roam/", "api/access/", "api/db-backup/"} <= seen)
 
     def test_extension_routes(self):
         from librephotos import windows_urls
@@ -31,6 +31,7 @@ class WindowsContracts(SimpleTestCase):
             for route in group:
                 url = str(route.pattern).replace("<uuid:photo_id>", "00000000-0000-0000-0000-000000000001")
                 url = url.replace("<str:job_id>", "sample").replace("<str:component_id>", "cloudflared")
+                url = url.replace("<str:image_hash>", "sample")
                 url = url.replace("<int:item_id>", "1").replace("<int:album_id>", "1")
                 self.assertIs(resolve("/" + url).func, route.callback)
 

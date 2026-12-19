@@ -6377,6 +6377,24 @@
     "tunnelDesc": "Access your home library from outside via Cloudflare Tunnel without opening router ports.",
     "configureAi": "Check / install ComfyUI"
   },
+  "windowsCleanup": {
+    "privateUndoHint": "To move this item back, open your private space.",
+    "similar": "Find similar images",
+    "noVector": "This image has no searchable vector yet. Build the semantic index and try again.",
+    "noSimilar": "No similar images found. The semantic index may not be ready yet.",
+    "title": "Swipe to clean up",
+    "pool": "Review photos",
+    "recent": "Recently added",
+    "duplicates": "Duplicate candidates",
+    "unrated": "All non-favorites",
+    "setup": "Set up your private space first.",
+    "private": "Private space",
+    "trash": "Move to trash",
+    "keep": "Keep",
+    "undo": "Undo last action",
+    "done": "This batch is complete",
+    "card": "Photo to review"
+  },
   "windowsLibrary": {
     "videoRepair": "Fill undated videos using file modification dates",
     "videoExplanation": "Only videos without capture dates are updated using their current files. Missing files are skipped.",

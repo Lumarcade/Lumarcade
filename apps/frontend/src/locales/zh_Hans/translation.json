@@ -6506,6 +6506,24 @@
     "configureAi": "检查 / 安装组件"
   },
   "defaulttimezone": "默认时区",
+  "windowsCleanup": {
+    "privateUndoHint": "已移入私密空间，如需移回图库，请打开私密空间操作。",
+    "similar": "找相似画面",
+    "noVector": "这张图还没有可搜索的特征，请先建立语义索引再试。",
+    "noSimilar": "暂时没找到相似画面，也可能是语义索引还没建好。",
+    "title": "划一划快速清理",
+    "pool": "选择要清理的照片",
+    "recent": "最近新增",
+    "duplicates": "重复或相似候选项",
+    "unrated": "全部未收藏",
+    "setup": "请先打开私密空间设置密码，再回来清理。",
+    "private": "移入私密空间",
+    "trash": "移入回收站",
+    "keep": "保留",
+    "undo": "撤销上一步",
+    "done": "这一轮已经看完了",
+    "card": "待查看照片"
+  },
   "windowsLibrary": {
     "videoRepair": "用文件修改日期补齐无时间视频",
     "videoExplanation": "只补齐没有拍摄时间的视频，使用磁盘上的文件修改日期。找不到的文件会跳过。",
