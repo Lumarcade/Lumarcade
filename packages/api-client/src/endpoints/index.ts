@@ -4266,6 +4266,10 @@ export async function fetchSimilarImages(client: ApiClient, hash: string): Promi
   return parseResponse(S.SimilarPage, await client.get<unknown>(`/windows/photos/${encodeURIComponent(hash)}/similar/`), "similar images");
 }
 
+export async function createStory(client: ApiClient, source: object): Promise<S.StoryDraft> {
+  return parseResponse(S.StoryDraft, await client.post<unknown>("/windows/story/", source), "story draft");
+}
+
 export async function fetchCleanupPool(client: ApiClient, pool: string): Promise<S.CleanupPage> {
   return parseResponse(S.CleanupPage, await client.get<unknown>(`/windows/cleanup/?pool=${encodeURIComponent(pool)}`), "cleanup pool");
 }

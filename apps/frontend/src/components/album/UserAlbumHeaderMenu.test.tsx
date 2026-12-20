@@ -9,7 +9,8 @@ import { Media } from "@librephotos/api-client";
 import type { PigPhoto, UserAlbum } from "@librephotos/api-client";
 import { MantineProvider } from "@mantine/core";
 import type { UseNavigateResult } from "@tanstack/react-router";
-import React, { act } from "react";
+import type React from "react";
+import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SetUserAlbumCoverParams, ToggleUserAlbumLockedParams } from "../../api_client/albums/types";
@@ -26,6 +27,11 @@ type RenameProps = React.ComponentProps<typeof RenameUserAlbumModal>;
 type DeleteProps = React.ComponentProps<typeof DeleteUserAlbumModal>;
 type CollectionsProps = React.ComponentProps<typeof AlbumCollectionsModal>;
 type CoverProps = React.ComponentProps<typeof AlbumCoverPickerModal>;
+
+const openStory = vi.hoisted(() => vi.fn<(source: object) => void>());
+vi.mock("./StoryDrawer", () => ({
+  useStory: () => ({ open: openStory, label: "Generate travel draft" }),
+}));
 
 const stubs = vi.hoisted(() => ({
   navigate: vi.fn<UseNavigateResult<string>>(),
@@ -150,13 +156,26 @@ async function pick(item: string) {
 }
 
 describe("UserAlbumHeaderMenu", () => {
+  it("opens a draft from the current album", async () => {
+    await render();
+    await pick("Generate travel draft");
+    expect(openStory).toHaveBeenCalledWith({ album_id: 7 });
+  });
+
   // Sharing is the Share button under the album's title, which the owner always has.
   it("offers rename, set as cover, collections, lock and delete", async () => {
     await render();
     await act(async () => button("Album actions").click());
 
     const items = Array.from(document.body.querySelectorAll('[role="menuitem"]')).map(el => el.textContent?.trim());
-    expect(items).toEqual(["Rename", "Set as cover…", "Collections…", "Lock album", "Delete album"]);
+    expect(items).toEqual([
+      "Generate travel draft",
+      "Rename",
+      "Set as cover…",
+      "Collections…",
+      "Lock album",
+      "Delete album",
+    ]);
   });
 
   it("picks the cover from the loaded photos, with nothing selected (#2240)", async () => {
@@ -191,6 +210,7 @@ describe("UserAlbumHeaderMenu", () => {
     const items = Array.from(document.body.querySelectorAll('[role="menuitem"]')).map(el => el.textContent?.trim());
     expect(items).toEqual([
       "Upload to this album…",
+      "Generate travel draft",
       "Rename",
       "Set as cover…",
       "Collections…",

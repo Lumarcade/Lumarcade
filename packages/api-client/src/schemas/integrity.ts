@@ -51,4 +51,21 @@ export type SimilarPage = z.infer<typeof SimilarPage>;
 export const CleanupPage = z.object({
   items: z.array(z.object({ image_hash: z.string(), video: z.boolean() })),
 });
+export const StoryDraft = z.object({
+  title: z.string(),
+  total_days: z.number(),
+  places: z.array(z.string()),
+  days: z.array(z.object({
+    date: z.string().nullable(),
+    items: z.array(z.object({
+      image_hash: z.string(),
+      filename: z.string(),
+      place: z.string(),
+      time: z.string(),
+      caption: z.string(),
+    })),
+  })),
+});
+export type StoryDraft = z.infer<typeof StoryDraft>;
+
 export type CleanupPage = z.infer<typeof CleanupPage>;

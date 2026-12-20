@@ -11,7 +11,7 @@ import {
   IconTrash,
 } from "@tabler/icons-react";
 import { useNavigate } from "@tanstack/react-router";
-import React, { useRef } from "react";
+import { useRef } from "react";
 import { useTranslation } from "react-i18next";
 import {
   useFetchUserAlbumsQuery,
@@ -19,11 +19,13 @@ import {
   useToggleUserAlbumLockedMutation,
 } from "../../api_client/albums/hooks";
 import { ICON_SIZE } from "../../uiConstants";
+import { isPrivateDoor } from "../../util/privateDoor";
 import { DisabledReason } from "../common/DisabledReason";
 import { AlbumCoverPickerModal } from "../modals/AlbumCoverPickerModal";
 import { HeaderActionsMenu } from "../photolist/HeaderActionsMenu";
 import type { AlbumUpload } from "../upload/useAlbumUpload";
 import { AlbumCollectionsModal } from "./AlbumCollectionsModal";
+import { useStory } from "./StoryDrawer";
 import { DeleteUserAlbumModal, RenameUserAlbumModal } from "./UserAlbumModals";
 
 type Props = Readonly<{
@@ -42,6 +44,7 @@ type Props = Readonly<{
  */
 export function UserAlbumHeaderMenu({ album, upload, photos }: Props) {
   const { t } = useTranslation();
+  const story = useStory();
   const navigate = useNavigate();
   const trigger = useRef<HTMLButtonElement>(null);
   const [renameOpened, rename] = useDisclosure(false);
@@ -61,6 +64,7 @@ export function UserAlbumHeaderMenu({ album, upload, photos }: Props) {
 
   return (
     <>
+      {story.panel}
       <HeaderActionsMenu label={t("useralbum.albumActions")} triggerRef={trigger}>
         {upload && (
           <>
@@ -71,6 +75,9 @@ export function UserAlbumHeaderMenu({ album, upload, photos }: Props) {
             </DisabledReason>
             <Menu.Divider />
           </>
+        )}
+        {!isPrivateDoor() && (
+          <Menu.Item onClick={() => story.open({ album_id: Number(album.id) })}>{story.label}</Menu.Item>
         )}
         <Menu.Item leftSection={<IconEdit size={ICON_SIZE.menu} />} onClick={rename.open}>
           {t("rename")}

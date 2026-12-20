@@ -1,4 +1,28 @@
 {
+  "story": {
+    "entry": "Generate travel draft",
+    "minimum": "Select at least two items.",
+    "title": "Story title",
+    "fallback": "My trip",
+    "intro": "Introduction",
+    "caption": "Caption",
+    "unknown": "Undated",
+    "empty": "No available photos. Try another selection.",
+    "limit": "Choose up to 60 items. Select part of a larger album.",
+    "fail": "Could not generate the draft. Try again.",
+    "up": "Move up",
+    "down": "Move down",
+    "remove": "Remove from draft",
+    "copy": "Copy Markdown",
+    "save": "Download Markdown",
+    "png": "Export PNG",
+    "done": "Copied",
+    "missing": "Image unavailable",
+    "tall": "Image too tall. Shorten the text or remove photos.",
+    "error": "Export failed. Check permissions or download Markdown.",
+    "days": "Days with photos: {{n}}",
+    "hint": "Edits are lost on close. Review places and filenames before sharing."
+  },
   "settings": {
     "header": "Settings",
     "profile": "Profile",

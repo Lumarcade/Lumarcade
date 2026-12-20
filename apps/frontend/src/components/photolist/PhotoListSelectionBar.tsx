@@ -2,12 +2,14 @@ import type { BulkPhotoQuery, PigPhoto, TrashSnapshot } from "@librephotos/api-c
 import { ActionIcon, Box, Group, Tooltip } from "@mantine/core";
 import { IconX } from "@tabler/icons-react";
 import { useLocation } from "@tanstack/react-router";
-import React, { useEffect } from "react";
+import type React from "react";
+import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { ICON_SIZE, PAGE_GUTTER_PX, TOOLBAR_ACTION_SIZE } from "../../uiConstants";
+import { StoryButton } from "../album/StoryDrawer";
 import { ContributorSelectionActions } from "./ContributorSelectionActions";
 import { OwnerSelectionRemoveAction } from "./OwnerSelectionRemoveAction";
-import { selectedOf } from "./photoListSelection";
+import { selectedCount, selectedOf, toPhotoSelection } from "./photoListSelection";
 import type { ListSelection, SelectionEvent } from "./photoListSelection";
 import classes from "./PhotoListSelectionBar.module.css";
 import { SelectionActions } from "./SelectionActions";
@@ -104,6 +106,9 @@ export function PhotoListSelectionBar({
           />
         </Group>
         <Group justify="flex-end" gap="xs" wrap="nowrap" className={classes.actions}>
+          {!contributor && !location.pathname.startsWith("/deleted") && (
+            <StoryButton source={toPhotoSelection(selected)} count={selectedCount(selected)} />
+          )}
           {ownerRemoval && (
             <OwnerSelectionRemoveAction
               albumID={albumID}
