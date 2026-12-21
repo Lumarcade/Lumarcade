@@ -65,4 +65,4 @@ Lumarcade 以 LibrePhotos 1.8.0 为基线，保留上游的照片编辑器、RAW
 
 ## 许可
 
-基于 [LibrePhotos](https://github.com/LibrePhotos/librephotos) 修改，遵循 MIT License，保留原始版权声明。
+基于 [LibrePhotos](https://github.com/LibrePhotos/librephotos) 修改。本地定制部分采用 **MITNC-1.0**（`LicenseRef-MITNC-1.0`，`MIT + NO CLAUDE`）源码可用协议；上游 LibrePhotos 原有代码保留 MIT License 及原始版权声明。
