@@ -6,4 +6,5 @@
 
 - 🌐 **官方网站（功能详情、最新下载与更新日志）**：**[https://lumarcade.asia](https://lumarcade.asia)**
 - 📦 **GitHub Releases 历史版本**：[https://github.com/YuQueMAX/Lumarcade/releases](https://github.com/YuQueMAX/Lumarcade/releases)
-- 🙏 **上游项目致谢**：[LibrePhotos/librephotos](https://github.com/LibrePhotos/librephotos)
+- 🙏 **上游项目致谢**：[LibrePhotos/librephotos](https://github.com/LibrePhotos/librephotos)（MIT）
+- 📄 **项目协议**：定制部分采用 **MITNC-1.0**（`LicenseRef-MITNC-1.0`，`MIT + NO CLAUDE`）源码可用协议；上游原有代码保留其 MIT 协议。
