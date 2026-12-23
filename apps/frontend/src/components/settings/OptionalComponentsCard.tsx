@@ -1,5 +1,5 @@
 import { Badge, Button, Group, Stack, Text, Title } from "@mantine/core";
-import { IconDownload, IconPuzzle, IconTrash } from "@tabler/icons-react";
+import { IconDownload, IconPlugConnected, IconPuzzle, IconTrash } from "@tabler/icons-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
@@ -74,10 +74,14 @@ export function OptionalComponentsCard() {
                     <Button
                       size="compact-xs"
                       variant="light"
-                      leftSection={<IconDownload size={14} />}
+                      leftSection={
+                        comp.kind === "service" ? <IconPlugConnected size={14} /> : <IconDownload size={14} />
+                      }
                       onClick={() => setActiveId(comp.id)}
                     >
-                      {t("optionalComponents.startDownload")}
+                      {comp.kind === "service"
+                        ? t("optionalComponents.checkLocal")
+                        : t("optionalComponents.startDownload")}
                     </Button>
                   )}
                 </Group>

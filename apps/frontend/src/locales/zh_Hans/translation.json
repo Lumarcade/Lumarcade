@@ -6527,7 +6527,10 @@
     "enableTunnel": "启用外网内网穿透",
     "tunnelTitle": "外网访问（内网穿透）",
     "tunnelDesc": "无需配置路由器端口转发，通过 Cloudflare 隧道在外出时安全访问家中图库。",
-    "configureAi": "检查 / 安装组件"
+    "configureAi": "检测本机已安装的 ComfyUI",
+    "checkLocal": "检测本机已安装的 ComfyUI",
+    "checkConfirmTitle": "检测本机已安装的 ComfyUI？",
+    "checkConfirmBody": "ComfyUI 及视频修复模型（约 11 GB）不会由软件自动下载。请先按安装说明在本机部署并启动 ComfyUI（默认 127.0.0.1:8188），再点击下方按钮检测连接状态。"
   },
   "defaulttimezone": "默认时区",
   "windowsCleanup": {

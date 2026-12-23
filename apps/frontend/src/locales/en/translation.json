@@ -6399,7 +6399,10 @@
     "enableTunnel": "Enable remote tunnel",
     "tunnelTitle": "Remote access (Cloudflare Tunnel)",
     "tunnelDesc": "Access your home library from outside via Cloudflare Tunnel without opening router ports.",
-    "configureAi": "Check / install ComfyUI"
+    "configureAi": "Check local ComfyUI",
+    "checkLocal": "Check local ComfyUI",
+    "checkConfirmTitle": "Check local ComfyUI?",
+    "checkConfirmBody": "ComfyUI and video restoration models (~11 GB) are not downloaded automatically. Install and start ComfyUI locally (default 127.0.0.1:8188) following the guide, then click below to check its status."
   },
   "windowsCleanup": {
     "privateUndoHint": "To move this item back, open your private space.",

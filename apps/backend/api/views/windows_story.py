@@ -9,10 +9,11 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from api.drf.params import parse_body
 from api.drf.request_user import request_user
 from api.models.album_user import AlbumUser
 from api.photos.selection import build_photo_queryset
-from api.serializers.photos import PhotoSelectionRequest
+from api.serializers.windows import StoryDraft, StoryRequest
 from api.views.windows_library import library_photos
 
 LIMIT = 60
@@ -31,44 +32,29 @@ def describe(row):
 class WindowsStoryView(APIView):
     permission_classes = [IsAuthenticated]
 
-    @extend_schema(exclude=True)
+    @extend_schema(request=StoryRequest, responses={200: StoryDraft})
     def post(self, request):
-        data = request.data
-        if not isinstance(data, dict):
-            return Response(status=400)
+        params = parse_body(request, StoryRequest)
         photos = library_photos(request)
         user = request_user(request)
-        if set(data) == {"image_hashes"}:
-            hashes = data["image_hashes"]
-            if not isinstance(hashes, list) or not hashes:
-                return Response(status=400)
+        mode = params["mode"]
+        if mode == "hashes":
+            hashes = params["image_hashes"]
             if len(hashes) > LIMIT:
                 return Response(status=413)
             photos = photos.filter(
                 image_hash__in=[
-                    h
-                    for h in hashes
-                    if isinstance(h, str) and 0 < len(h) <= 256 and "\0" not in h
+                    h for h in hashes if 0 < len(h) <= 256 and "\0" not in h
                 ]
             )
-        elif set(data) == {"album_id"}:
-            pk = data["album_id"]
-            if type(pk) is not int or not 0 < pk < 2**63:
-                return Response(status=400)
-            album = AlbumUser.objects.filter(owner=user, pk=pk)
+        elif mode == "album":
+            album = AlbumUser.objects.filter(owner=user, pk=params["album_id"])
             photos = photos.filter(pk__in=album.values("photos__pk"))
-        elif set(data) == {"select_all", "query", "excluded_hashes"}:
-            selection = PhotoSelectionRequest(data=data)
-            selection.is_valid(raise_exception=True)
-            params = selection.validated_data
-            if not params["select_all"]:
-                return Response(status=400)
+        else:
             matches = build_photo_queryset(user, params["query"])
             photos = photos.filter(pk__in=matches.values("pk")).exclude(
                 image_hash__in=params["excluded_hashes"]
             )
-        else:
-            return Response(status=400)
 
         rows = list(
             photos.annotate(
@@ -109,7 +95,7 @@ class WindowsStoryView(APIView):
         dates = [day["date"] for day in days if day["date"]]
         span = " – ".join(dict.fromkeys(dates[:1] + dates[-1:]))
         locations = [name for name, _ in places.most_common()]
-        return Response(
+        out = StoryDraft(
             {
                 "days": days,
                 "total_days": len(dates),
@@ -117,3 +103,4 @@ class WindowsStoryView(APIView):
                 "title": " · ".join(filter(None, [span, *locations[:2]])),
             }
         )
+        return Response(out.data)

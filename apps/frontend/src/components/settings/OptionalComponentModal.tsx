@@ -1,5 +1,5 @@
 import { Alert, Badge, Button, Code, Group, Modal, Progress, Stack, Text } from "@mantine/core";
-import { IconAlertCircle, IconCheck, IconDownload, IconRefresh, IconX } from "@tabler/icons-react";
+import { IconAlertCircle, IconCheck, IconDownload, IconPlugConnected, IconRefresh, IconX } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 import {
   useCancelOptionalComponentMutation,
@@ -27,17 +27,22 @@ export function OptionalComponentModal({ opened, onClose, component }: Props) {
   const isDownloading = component.status === "downloading" || component.status === "verifying";
   const isInstalled = component.status === "installed";
   const isError = component.status === "error";
+  const isServiceCheck = component.kind === "service";
 
   return (
     <Modal
       opened={opened}
       onClose={onClose}
-      title={t("optionalComponents.confirmTitle", { name: component.name })}
+      title={
+        isServiceCheck
+          ? t("optionalComponents.checkConfirmTitle")
+          : t("optionalComponents.confirmTitle", { name: component.name })
+      }
       centered
     >
       <Stack gap="md">
         <Text size="sm" c="dimmed">
-          {t("optionalComponents.confirmBody")}
+          {isServiceCheck ? t("optionalComponents.checkConfirmBody") : t("optionalComponents.confirmBody")}
         </Text>
 
         <Stack gap={6}>
@@ -109,12 +114,24 @@ export function OptionalComponentModal({ opened, onClose, component }: Props) {
                 {t("cancel")}
               </Button>
               <Button
-                leftSection={isError ? <IconRefresh size={16} /> : <IconDownload size={16} />}
+                leftSection={
+                  isError ? (
+                    <IconRefresh size={16} />
+                  ) : isServiceCheck ? (
+                    <IconPlugConnected size={16} />
+                  ) : (
+                    <IconDownload size={16} />
+                  )
+                }
                 loading={install.isPending}
                 onClick={() => install.mutate(component.id)}
                 data-testid="optional-component-start-btn"
               >
-                {isError ? t("optionalComponents.retry") : t("optionalComponents.startDownload")}
+                {isError
+                  ? t("optionalComponents.retry")
+                  : isServiceCheck
+                    ? t("optionalComponents.checkLocal")
+                    : t("optionalComponents.startDownload")}
               </Button>
             </>
           )}

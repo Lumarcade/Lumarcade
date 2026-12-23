@@ -123,6 +123,8 @@ describe("i18n zh_Hans completeness & anti-regression gate", () => {
       "components/privacy",
       "components/photolist",
       "components/settings",
+      "components/album",
+      "components/lightbox",
     ];
     const multiWordEnglishJsx = />\s*([A-Z][a-z]+(?:\s+[A-Za-z]+)+)\s*</g;
     const violations: string[] = [];

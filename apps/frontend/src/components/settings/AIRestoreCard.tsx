@@ -13,8 +13,8 @@ import {
   Title,
 } from "@mantine/core";
 import { useDisclosure } from "@mantine/hooks";
-import { IconCode, IconDownload, IconPlugConnected, IconSparkles } from "@tabler/icons-react";
-import React, { useEffect, useState } from "react";
+import { IconCode, IconPlugConnected, IconSparkles } from "@tabler/icons-react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useOptionalComponentsQuery } from "../../api_client/admin/hooks/useOptionalComponents";
 import {
@@ -38,7 +38,7 @@ export function AIRestoreCard() {
   const testConn = useTestAIRestoreMutation();
   const { data: components } = useOptionalComponentsQuery();
   const [workflowOpened, { toggle: toggleWorkflow }] = useDisclosure(false);
-  const [componentModalOpen, setComponentModalOpen] = useState(false);
+  const [componentModalOpen, { open: openComponentModal, close: closeComponentModal }] = useDisclosure(false);
   const comfyComp = components?.find(c => c.id === "comfyui") ?? null;
 
   const [comfyUrl, setComfyUrl] = useState("");
@@ -130,20 +130,12 @@ export function AIRestoreCard() {
             {t("airestore.testConnection")}
           </Button>
           {comfyComp && comfyComp.status !== "installed" && (
-            <Button
-              variant="subtle"
-              leftSection={<IconDownload size={16} />}
-              onClick={() => setComponentModalOpen(true)}
-            >
+            <Button variant="subtle" leftSection={<IconPlugConnected size={16} />} onClick={openComponentModal}>
               {t("optionalComponents.configureAi")}
             </Button>
           )}
         </Group>
-        <OptionalComponentModal
-          opened={componentModalOpen}
-          onClose={() => setComponentModalOpen(false)}
-          component={comfyComp}
-        />
+        <OptionalComponentModal opened={componentModalOpen} onClose={closeComponentModal} component={comfyComp} />
 
         {testConn.data && (
           <Text size="xs" c={testConn.data.reachable ? "green" : "red"}>

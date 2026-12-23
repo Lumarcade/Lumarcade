@@ -1,6 +1,8 @@
 """OpenAPI contracts for local scheduling and restoration endpoints."""
 from rest_framework import serializers as s
 
+from api.drf.params import JsonBooleanField, JsonIntegerField, JsonStringField
+
 
 class SchedulePatch(s.Serializer):
     enabled = s.BooleanField(required=False)
@@ -115,3 +117,54 @@ class CleanupItem(s.Serializer):
 
 class CleanupPage(s.Serializer):
     items = CleanupItem(many=True)
+
+
+class StoryRequest(s.Serializer):
+    image_hashes = s.ListField(
+        child=JsonStringField(), allow_empty=False, required=False
+    )
+    album_id = JsonIntegerField(min_value=1, max_value=2**63 - 1, required=False)
+    select_all = JsonBooleanField(required=False)
+    query = s.DictField(required=False)
+    excluded_hashes = s.ListField(child=JsonStringField(), required=False)
+
+    def validate(self, attrs):
+        raw = self.initial_data
+        if not isinstance(raw, dict):
+            raise s.ValidationError("Expected a JSON object.")
+        keys = set(raw.keys())
+        if keys == {"image_hashes"}:
+            return {"mode": "hashes", "image_hashes": attrs["image_hashes"]}
+        if keys == {"album_id"}:
+            return {"mode": "album", "album_id": attrs["album_id"]}
+        if keys == {"select_all", "query", "excluded_hashes"}:
+            if not attrs.get("select_all"):
+                raise s.ValidationError({"select_all": "Must be true."})
+            return {
+                "mode": "select_all",
+                "query": attrs["query"],
+                "excluded_hashes": attrs["excluded_hashes"],
+            }
+        raise s.ValidationError(
+            "Provide exactly one of image_hashes, album_id, or select_all+query+excluded_hashes."
+        )
+
+
+class StoryItem(s.Serializer):
+    image_hash = s.CharField()
+    filename = s.CharField(allow_blank=True)
+    time = s.CharField(allow_blank=True)
+    place = s.CharField(allow_blank=True)
+    caption = s.CharField(allow_blank=True)
+
+
+class StoryDay(s.Serializer):
+    date = s.CharField(allow_null=True)
+    items = StoryItem(many=True)
+
+
+class StoryDraft(s.Serializer):
+    title = s.CharField(allow_blank=True)
+    total_days = s.IntegerField()
+    places = s.ListField(child=s.CharField())
+    days = StoryDay(many=True)
