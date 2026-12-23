@@ -1,68 +1,70 @@
 # Lumarcade
 
-**基于 LibrePhotos 深度定制的 Windows 本地智能相册，新增私密空间漫游/联播与 ComfyUI 局部 AI 修复。**
+[English](README.md) | [简体中文](README.zh-CN.md)
 
-自托管、开箱即用：照片、视频、人脸、搜索索引与 AI 模型全部留在本机，不依赖云服务。
+**A deeply customized Windows local smart photo library based on LibrePhotos, featuring a Private Vault with roaming/continuous playback and ComfyUI local AI temporal inpainting.**
+
+Self-hosted and ready out of the box: your photos, videos, faces, search index, and AI models all stay on your local machine—no cloud required.
 
 [![Release](https://img.shields.io/github/v/release/YuQueMAX/Lumarcade?label=release&color=6c5ce7)](https://github.com/YuQueMAX/Lumarcade/releases)
 [![Downloads](https://img.shields.io/github/downloads/YuQueMAX/Lumarcade/total?color=00b894)](https://github.com/YuQueMAX/Lumarcade/releases)
 [![License](https://img.shields.io/github/license/YuQueMAX/Lumarcade?color=0984e3)](LICENSE)
 
-[官网](https://lumarcade.asia) · [下载最新版](https://github.com/YuQueMAX/Lumarcade/releases/latest) · [全部版本](https://github.com/YuQueMAX/Lumarcade/releases) · [上游 LibrePhotos](https://github.com/LibrePhotos/librephotos)
+[Website](https://lumarcade.asia) · [Latest Release](https://github.com/YuQueMAX/Lumarcade/releases/latest) · [All Releases](https://github.com/YuQueMAX/Lumarcade/releases) · [Upstream LibrePhotos](https://github.com/LibrePhotos/librephotos)
 
-![Lumarcade 时间线](assets/readme/timeline.webp)
+![Lumarcade Timeline](assets/readme/timeline.webp)
 
-## 对比上游新增功能
+## What's New vs. Upstream
 
-Lumarcade 以 LibrePhotos 1.8.0 为基线，保留上游的照片编辑器、RAW、语义搜索、ThumbHash、内存优化等全部能力，并在此之上补齐了本地视频库与 Windows 单机使用最缺的部分：
+Built on LibrePhotos 1.8.0, Lumarcade retains all upstream features (photo editor, RAW support, semantic search, ThumbHash, memory optimizations) and fills the biggest gaps for local video libraries and single-machine Windows use:
 
-| 能力 | 上游 LibrePhotos 1.8.0 | Lumarcade |
+| Feature | Upstream LibrePhotos 1.8.0 | Lumarcade |
 | --- | --- | --- |
-| Windows 交付 | Docker、源码、官方安装器 | 免安装 zip，解压即用；托盘、开机自启、实例锁容错、旧数据目录自动迁移 |
-| 私密空间 | 无 | 主站之外独立端口的私密站，口令解锁、三分钟自动锁定；时间线、相册、搜索、漫游、联播完整可用 |
-| 漫游 | 无 | 每次随机 5 张，最近看过的 50 张不重复；可只看视频，也能在私密站里漫游 |
-| 联播与续播 | 普通播放器 | 视频连续播放；跨设备记录进度，下次打开提示「从这继续」 |
-| 视频转码 | 浏览器原生播放 | 不能播才转码，边转边播，磁盘 LRU 缓存默认 10 GB，可设置上限与清空 |
-| AI 局部时序修复 | 无 | 在画面上框选区域，交本机 ComfyUI 做时序修复（需自备 ComfyUI 与模型） |
-| 中文 | 完整 zh_Hans | 统一术语，71 条服务端报错汉化，中文字体栈与中英混排，合集名中文化 |
-| 库体检 | 部分检查 | 缺文件、缺缩略图、未读视频、缺详情分开统计，给出可操作清单 |
-| 局域网 / HTTPS | Docker 场景 | 访问地址卡片、证书生成命令、CSRF 来源自动配置，手机可直接访问 |
-| PWA / 分享上传 | 无 | 装到主屏、系统分享直接上传、离线提示，手机端底部三栏与 44px 点按目标 |
-| 备份 | SQLite 自动备份 | 托盘一键备份、每日备份、异地复制保留 3 份，`check` 输出安装健康报告 |
+| Windows Delivery | Docker, source, official installer | Portable zip, extract and run; tray icon, autostart, resilient instance lock, auto-migration of legacy data directories |
+| Private Vault | None | Separate vault site on its own port outside the main app; passcode unlock with 3-minute auto-lock; full timeline, albums, search, roaming, and continuous playback |
+| Roam | None | 5 random items per batch, no repeats among the last 50 viewed; supports video-only mode and works inside the Private Vault |
+| Continuous Playback & Resume | Standard player | Auto-advances through videos; syncs progress across devices and prompts "Resume from here" next time |
+| Video Transcoding | Browser-native playback | Transcodes only when needed with streaming playback; disk LRU cache (10 GB default) with configurable limit and one-click clear |
+| AI Local Temporal Inpainting | None | Draw a mask region on a frame and send it to local ComfyUI for temporal repair (requires your own ComfyUI & models) |
+| Chinese Localization | Full `zh_Hans` | Unified terminology, 71 localized server error messages, CJK font stack & mixed typesetting, localized collection names |
+| Library Health Check | Partial checks | Separates missing files, missing thumbnails, unread videos, and missing metadata into actionable lists |
+| LAN / HTTPS | Docker-oriented | Access URL card, certificate command generator, automatic CSRF origin setup for easy phone access |
+| PWA / Share Upload | None | Install to home screen, upload via system share sheet, offline notice, mobile 3-tab bottom bar & 44px touch targets |
+| Backups | SQLite auto-backup | One-click tray backup, daily backups, off-site copies (keeps 3), `check` health report |
 
-## 实机截图
+## Screenshots
 
-**漫游**：每批随机 5 张，最近看过的 50 张不重复，也可以只看视频。
+**Roam**: 5 random items per batch without repeating the last 50 viewed, with optional video-only mode.
 
-![漫游](assets/readme/roam.webp)
+![Roam](assets/readme/roam.webp)
 
-**私密空间**：主站之外的独立端口，口令解锁，三分钟无操作自动锁定。
+**Private Vault**: Dedicated port separate from the main library, passcode-protected with 3-minute idle auto-lock.
 
-![私密空间](assets/readme/vault-lock.webp)
+![Private Vault](assets/readme/vault-lock.webp)
 
-> 截图使用程序生成的演示库，不含任何真实照片或个人数据。
+> Screenshots use a procedurally generated demo library and contain no real photos or personal data.
 
-## 上游贡献
+## Upstream Contributions
 
-定制过程中顺手修的问题已提回上游并合并：
+Bug fixes and improvements discovered during customization were contributed back and merged upstream:
 
 - [#3305 fix(thumbnails): seek before opening a video](https://github.com/LibrePhotos/librephotos/pull/3305)
 - [#3400 feat: add setting to hide memories strip above the timeline](https://github.com/LibrePhotos/librephotos/pull/3400)
 
-## 快速开始
+## Quick Start
 
-1. 到 [Releases](https://github.com/YuQueMAX/Lumarcade/releases/latest) 下载最新的 `librephotos-<版本>-windows-x64.zip`。
-2. 解压后运行 `librephotos\librephotos.exe`，首次启动会自动建库。
-3. 在「设置 → 账户与照片文件夹」里选择照片目录，等待扫描与缩略图生成。
+1. Download the latest `librephotos-<version>-windows-x64.zip` from [Releases](https://github.com/YuQueMAX/Lumarcade/releases/latest).
+2. Extract it and run `librephotos\librephotos.exe`; the database is initialized automatically on first launch.
+3. Choose your photo folder under **Settings → Account & Photo Folders**, then wait for scanning and thumbnail generation.
 
-数据默认放在 `%LOCALAPPDATA%\Lumarcade`，可用 `--data-dir` 指定到其他磁盘；旧版 `LibrePhotos` 目录会自动迁移。
+Data is stored in `%LOCALAPPDATA%\Lumarcade` by default (override with `--data-dir`). Legacy `LibrePhotos` data directories are migrated automatically.
 
-## 说明
+## Notes
 
-- 私密空间把内容挡在主站与图库之外，但**不是加密**：拿到这台电脑或数据目录的人仍能读到文件。
-- AI 局部时序修复依赖本机 ComfyUI（默认 `http://127.0.0.1:8188`），只装程序不装 ComfyUI 时该功能不可用。
-- 更完整的功能说明、安装步骤与更新日志见[官网](https://lumarcade.asia)。
+- The Private Vault isolates content from the main app and gallery, **not encryption**: anyone with access to this PC or its data directory can still read the files.
+- AI local temporal inpainting requires a local ComfyUI instance (default `http://127.0.0.1:8188`); without ComfyUI installed, this feature is unavailable.
+- For full documentation, installation steps, and changelogs, visit the [official website](https://lumarcade.asia).
 
-## 许可
+## License
 
-基于 [LibrePhotos](https://github.com/LibrePhotos/librephotos) 修改。本地定制部分采用 **MITNC-1.0**（LicenseRef-MITNC-1.0，MIT + NO CLAUDE）源码可用协议；上游 LibrePhotos 原有代码保留 MIT License 及原始版权声明。
+Modified from [LibrePhotos](https://github.com/LibrePhotos/librephotos). Local customizations are released under **MITNC-1.0** (`LicenseRef-MITNC-1.0`, MIT + NO CLAUDE) source-available license; upstream LibrePhotos code retains its original MIT License and copyright notices.
