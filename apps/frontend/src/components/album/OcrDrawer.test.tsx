@@ -64,3 +64,44 @@ it("queries the selected document category and shows an empty state", async () =
     container.remove();
   }
 });
+
+it("debounces search input before querying the backend", async () => {
+  setUpMantineDom();
+  await i18n.changeLanguage("en");
+  get.mockClear();
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  try {
+    await act(async () => {
+      root.render(
+        <MantineProvider env="test">
+          <QueryClientProvider client={client}>
+            <OcrDrawer opened onClose={vi.fn<() => void>()} />
+          </QueryClientProvider>
+        </MantineProvider>
+      );
+    });
+    await vi.waitFor(() => expect(get).toHaveBeenCalledWith("/photos/ocr-drawer/?kind=all&q=&page=1"));
+    get.mockClear();
+
+    const input = document.querySelector("input");
+    expect(input).not.toBeNull();
+    const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
+    await act(async () => {
+      setValue?.call(input, "i");
+      input?.dispatchEvent(new Event("input", { bubbles: true }));
+      setValue?.call(input, "inv");
+      input?.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    expect(get).not.toHaveBeenCalled();
+
+    await vi.waitFor(() => expect(get).toHaveBeenCalledWith("/photos/ocr-drawer/?kind=all&q=inv&page=1"));
+    expect(get).toHaveBeenCalledTimes(1);
+  } finally {
+    await act(async () => root.unmount());
+    client.clear();
+    container.remove();
+  }
+});

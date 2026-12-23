@@ -2,13 +2,15 @@ import type { VaultItem } from "@librephotos/api-client";
 import { Alert, Badge, Button, Group, Stack, Text, TextInput } from "@mantine/core";
 import { useDebouncedValue } from "@mantine/hooks";
 import { IconEye, IconLogout, IconSearch } from "@tabler/icons-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { usePullVaultItemMutation, useVaultNamesQuery } from "../../api_client/vault/hooks";
 import { useFormatLocale } from "../../hooks/useFormatLocale";
 import { formatPhotoDateTime } from "../../util/dateUtils";
 import { formatFileSize } from "../../util/fileSize";
 import { Panel } from "../common/surfaces/Panel";
+
+const PAGE_SIZE = 100;
 
 type Props = Readonly<{
   grant: string;
@@ -28,10 +30,34 @@ export function VaultNameLookupPanel({ grant, albumId, movingOut, onMoveOut, onP
   const [search, setSearch] = useState("");
   const [debounced] = useDebouncedValue(search, 200);
   const [pullingId, setPullingId] = useState<number | null>(null);
+  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
+  const sentinelRef = useRef<HTMLDivElement | null>(null);
 
   const names = useVaultNamesQuery(grant, debounced, albumId);
   const pull = usePullVaultItemMutation(grant, { reportsErrors: true });
   const rows = names.data?.results ?? [];
+  const visibleRows = rows.slice(0, visibleCount);
+  const hasMore = visibleCount < rows.length;
+
+  useEffect(() => {
+    setVisibleCount(PAGE_SIZE);
+  }, [debounced, albumId]);
+
+  useEffect(() => {
+    if (!hasMore || typeof IntersectionObserver === "undefined") return;
+    const node = sentinelRef.current;
+    if (!node) return;
+    const observer = new IntersectionObserver(
+      entries => {
+        if (entries.some(entry => entry.isIntersecting)) {
+          setVisibleCount(count => Math.min(rows.length, count + PAGE_SIZE));
+        }
+      },
+      { rootMargin: "200px" }
+    );
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [hasMore, rows.length]);
 
   const handlePull = (itemId: number) => {
     setPullingId(itemId);
@@ -69,7 +95,7 @@ export function VaultNameLookupPanel({ grant, albumId, movingOut, onMoveOut, onP
         </Text>
       ) : (
         <Stack gap="xs">
-          {rows.map(entry => (
+          {visibleRows.map(entry => (
             <Panel key={entry.id}>
               <Group justify="space-between" align="center" gap="sm" wrap="wrap">
                 <Stack gap={2} flex="1 1 240px">
@@ -109,6 +135,7 @@ export function VaultNameLookupPanel({ grant, albumId, movingOut, onMoveOut, onP
               </Group>
             </Panel>
           ))}
+          {hasMore && <div ref={sentinelRef} aria-hidden="true" style={{ height: 1 }} />}
         </Stack>
       )}
     </Stack>

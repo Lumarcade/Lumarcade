@@ -93,4 +93,38 @@ describe("VaultNameLookupPanel", () => {
     expect(stubs.pullMutate).toHaveBeenCalledWith(101, expect.any(Object));
     expect(stubs.onPulled).toHaveBeenCalledWith(pulled);
   });
+
+  it("renders at most 100 rows initially for large vaults", async () => {
+    const original = stubs.names;
+    stubs.names = Array.from({ length: 150 }, (_, index) => ({
+      id: index + 1,
+      album_id: null,
+      name: `vault_item_${index + 1}.jpg`,
+      media_type: "image",
+      size: 1024,
+      created_at: "2026-12-17T00:00:00Z",
+      has_library_photo: false,
+    }));
+    try {
+      await act(async () => {
+        root?.render(
+          <MantineProvider env="test">
+            <VaultNameLookupPanel
+              grant="tok-1"
+              albumId={null}
+              movingOut={false}
+              onMoveOut={stubs.moveOut}
+              onPulledItem={stubs.onPulled}
+            />
+          </MantineProvider>
+        );
+      });
+
+      expect(container.textContent).toContain("vault_item_1.jpg");
+      expect(container.textContent).toContain("vault_item_100.jpg");
+      expect(container.textContent).not.toContain("vault_item_101.jpg");
+    } finally {
+      stubs.names = original;
+    }
+  });
 });

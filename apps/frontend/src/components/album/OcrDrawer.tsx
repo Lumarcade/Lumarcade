@@ -1,5 +1,5 @@
 import { Alert, Button, Group, Image, Modal, SimpleGrid, Stack, Text, TextInput, UnstyledButton } from "@mantine/core";
-import { useDisclosure } from "@mantine/hooks";
+import { useDebouncedValue, useDisclosure } from "@mantine/hooks";
 import { IconTextRecognition } from "@tabler/icons-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -14,9 +14,10 @@ export function OcrDrawer({ opened, onClose }: { opened: boolean; onClose: () =>
   const { t } = useTranslation();
   const [kind, setKind] = useState<Kind>("all");
   const [term, setTerm] = useState("");
+  const [debouncedTerm] = useDebouncedValue(term, 250);
   const [page, setPage] = useState(1);
   const [selected, setSelected] = useState<string | null>(null);
-  const query = useOcrDrawer(kind, term, page, opened);
+  const query = useOcrDrawer(kind, debouncedTerm, page, opened);
   return (
     <>
       {selected && (

@@ -6,6 +6,8 @@ skipping what the page just showed, so "next batch" keeps moving instead of repe
 
 from __future__ import annotations
 
+import random
+
 from drf_spectacular.utils import OpenApiParameter, OpenApiTypes, extend_schema
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.request import Request
@@ -60,7 +62,16 @@ class PhotoRoamView(APIView):
             photos = photos.filter(thumbnail__aspect_ratio__gte=1)
         if query["exclude"]:
             photos = photos.exclude(pk__in=query["exclude"])
-        drawn = with_photo_summary_relations(
-            photos.order_by("?")[: query["count"] or ROAM_DEFAULT]
-        )
+        count = query["count"] or ROAM_DEFAULT
+        pks = list(photos.values_list("pk", flat=True))
+        if not pks:
+            return Response([])
+        chosen = random.sample(pks, min(len(pks), count))
+        by_pk = {
+            photo.pk: photo
+            for photo in with_photo_summary_relations(
+                Photo.visible.visible_to(user).filter(pk__in=chosen)
+            )
+        }
+        drawn = [by_pk[pk] for pk in chosen if pk in by_pk]
         return Response(PhotoSummarySerializer(drawn, many=True).data)

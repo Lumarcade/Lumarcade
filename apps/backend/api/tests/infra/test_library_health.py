@@ -1,6 +1,8 @@
 """``GET /api/library-health/`` (1.6.0.64): the numbers the Library page acts on."""
 
+from django.db import connection
 from django.test import TestCase
+from django.test.utils import CaptureQueriesContext
 from rest_framework.test import APIClient
 
 from api.models import Photo
@@ -69,3 +71,22 @@ class LibraryHealthTest(TestCase):
 
     def test_anonymous_is_refused(self):
         self.assertEqual(401, APIClient().get("/api/library-health/").status_code)
+
+    def test_duplicate_bytes_and_constant_query_count(self):
+        create_test_duplicate(
+            owner=self.user, duplicate_type=Duplicate.DuplicateType.VISUAL_DUPLICATE
+        )
+        with CaptureQueriesContext(connection) as one_group_queries:
+            one_group = self.health()
+
+        for _ in range(3):
+            create_test_duplicate(
+                owner=self.user, duplicate_type=Duplicate.DuplicateType.VISUAL_DUPLICATE
+            )
+        with CaptureQueriesContext(connection) as four_groups_queries:
+            four_groups = self.health()
+
+        self.assertEqual(1, one_group["duplicates"])
+        self.assertEqual(4, four_groups["duplicates"])
+        self.assertEqual(one_group["duplicate_bytes"] * 4, four_groups["duplicate_bytes"])
+        self.assertEqual(len(one_group_queries), len(four_groups_queries))

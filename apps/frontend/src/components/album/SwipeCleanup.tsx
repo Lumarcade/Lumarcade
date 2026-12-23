@@ -68,6 +68,13 @@ export function SwipeCleanup({ onClose }: { onClose: () => void }) {
     };
   }, [pool]);
 
+  useEffect(() => {
+    for (const next of cards.slice(index + 1, index + 3)) {
+      const img = new window.Image();
+      img.src = mediaUrl.bigThumbnail(next.image_hash);
+    }
+  }, [cards, index]);
+
   const advance = (action: Action) => {
     setLast(action);
     setIndex(value => value + 1);

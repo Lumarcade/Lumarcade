@@ -8,7 +8,7 @@ page that fixes it. The counts are the acceptance test for every version in the
 
 from __future__ import annotations
 
-from django.db.models import Count, Q, QuerySet, Sum
+from django.db.models import Count, Prefetch, Q, QuerySet, Sum
 from drf_spectacular.utils import extend_schema
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.request import Request
@@ -27,16 +27,23 @@ def freed_by_duplicates(groups: QuerySet[Duplicate]) -> int:
     what deleting the duplicates would free. Groups whose photos have no file count as
     zero rather than failing the whole answer.
     """
+    prefetched = groups.prefetch_related(
+        Prefetch(
+            "photos",
+            queryset=Photo.objects.select_related("main_file").only(
+                "pk", "main_file__size"
+            ),
+        )
+    )
     total = 0
-    for group in groups.prefetch_related("photos"):
+    for group in prefetched:
         photos = list(group.photos.all())
         if len(photos) < 2:
             continue
-        total += (
-            Photo.objects.filter(pk__in=[photo.pk for photo in photos[1:]]).aggregate(
-                size=Sum("main_file__size")
-            )["size"]
-            or 0
+        total += sum(
+            photo.main_file.size
+            for photo in photos[1:]
+            if photo.main_file is not None and photo.main_file.size is not None
         )
     return int(total)
 
@@ -69,6 +76,10 @@ class LibraryHealthView(APIView):
             .exclude(name="Unknown person")
             .count()
         )
+        trash_stats = owned.filter(in_trashcan=True).aggregate(
+            trash=Count("pk"),
+            trash_bytes=Sum("main_file__size"),
+        )
         payload = {
             "photos": counts["photos"] or 0,
             "videos": counts["videos"] or 0,
@@ -76,14 +87,9 @@ class LibraryHealthView(APIView):
             "unlocated": counts["unlocated"] or 0,
             "without_thumbnail": counts["without_thumbnail"] or 0,
             "duplicates": pending.count(),
-            "trash": owned.filter(in_trashcan=True).count(),
+            "trash": trash_stats["trash"] or 0,
             "unnamed_people": unnamed,
             "duplicate_bytes": freed_by_duplicates(pending),
-            "trash_bytes": int(
-                owned.filter(in_trashcan=True).aggregate(size=Sum("main_file__size"))[
-                    "size"
-                ]
-                or 0
-            ),
+            "trash_bytes": int(trash_stats["trash_bytes"] or 0),
         }
         return Response(payload)

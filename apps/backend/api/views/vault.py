@@ -10,6 +10,7 @@ library, or a client-supplied path. The error for a locked space is the same
 from __future__ import annotations
 
 import os
+import random
 from pathlib import Path
 from typing import Any
 
@@ -32,7 +33,7 @@ from api.accounts.throttling import VaultUnlockThrottle
 from api.drf.pagination import PAGE_PARAMETERS, PaginatedViewMixin
 from api.drf.params import parse_body, parse_query
 from api.drf.request_user import request_user
-from api.mime import VIDEO_EXTENSIONS, extension
+from api.mime import JPEG_EXTENSION, VIDEO_EXTENSIONS, extension
 from api.models.photo import Photo
 from api.models.user import User
 from api.photos.paths import library_roots
@@ -138,10 +139,15 @@ def album_payload(album: VaultAlbum, item_count: int) -> dict[str, Any]:
     }
 
 
-def item_payload(item: VaultItem) -> dict[str, Any]:
+def item_payload(
+    item: VaultItem, thumb_names: set[str] | None = None
+) -> dict[str, Any]:
     # The addresses the grid and the viewer use: signed, so an <img>/<video> can
     # load them without a header, and short-lived, so a copied URL is not a key.
-    has_thumb = storage.thumb_path(item.owner_id, item.stored_name).exists()
+    if thumb_names is None:
+        has_thumb = storage.thumb_path(item.owner_id, item.stored_name).exists()
+    else:
+        has_thumb = f"{item.stored_name}{JPEG_EXTENSION}" in thumb_names
     return {
         "id": item.pk,
         "album_id": item.album_id,
@@ -336,9 +342,22 @@ class VaultRoamView(APIView):
             items = items.filter(media_type=VaultItem.VIDEO)
         if query["exclude"]:
             items = items.exclude(pk__in=query["exclude"])
-        drawn = items.order_by("?")[: query["count"]]
+        pks = list(items.values_list("pk", flat=True))
+        if not pks:
+            return Response([])
+        chosen = random.sample(pks, min(len(pks), query["count"]))
+        by_pk = {
+            item.pk: item
+            for item in VaultItem.objects.owned_by(user).filter(
+                pk__in=chosen, trashed_at__isnull=True
+            )
+        }
+        drawn = [by_pk[pk] for pk in chosen if pk in by_pk]
+        thumb_names = storage.existing_thumb_names(user.pk)
         return Response(
-            VaultItemResponse([item_payload(item) for item in drawn], many=True).data
+            VaultItemResponse(
+                [item_payload(item, thumb_names) for item in drawn], many=True
+            ).data
         )
 
 
@@ -467,8 +486,9 @@ class VaultAlbumItemsView(PaginatedViewMixin, APIView):
             .order_by("-created_at", "-id")
         )
         page = self.paginate_queryset(items)
+        thumb_names = storage.existing_thumb_names(user.pk)
         serialized = VaultItemResponse(
-            [item_payload(item) for item in page], many=True
+            [item_payload(item, thumb_names) for item in page], many=True
         ).data
         return self.get_paginated_response(serialized)
 
@@ -614,8 +634,9 @@ class VaultItemsView(PaginatedViewMixin, APIView):
         else:
             items = VaultItem.objects.owned_by(user).filter(trashed_at__isnull=True)
         page = self.paginate_queryset(items)
+        thumb_names = storage.existing_thumb_names(user.pk)
         serialized = VaultItemResponse(
-            [item_payload(item) for item in page], many=True
+            [item_payload(item, thumb_names) for item in page], many=True
         ).data
         return self.get_paginated_response(serialized)
 
@@ -805,15 +826,26 @@ class VaultItemNamesView(APIView):
             items = items.filter(name__icontains=query)
         rows = [
             {
-                "id": item.pk,
-                "album_id": item.album_id,
-                "name": item.name,
-                "media_type": item.media_type,
-                "size": item.size,
-                "created_at": item.created_at,
-                "has_library_photo": bool(item.photo_id or item.source_path),
+                "id": pk,
+                "album_id": album_id,
+                "name": name,
+                "media_type": media_type,
+                "size": size,
+                "created_at": created_at,
+                "has_library_photo": bool(photo_id or source_path),
             }
-            for item in items.order_by("-created_at", "-id")
+            for pk, album_id, name, media_type, size, created_at, photo_id, source_path in items.order_by(
+                "-created_at", "-id"
+            ).values_list(
+                "pk",
+                "album_id",
+                "name",
+                "media_type",
+                "size",
+                "created_at",
+                "photo_id",
+                "source_path",
+            )
         ]
         serialized = VaultItemNameResponse(rows, many=True).data
         response = Response({"count": len(serialized), "results": serialized})

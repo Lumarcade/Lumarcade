@@ -1,4 +1,5 @@
 import json
+import os
 import shutil
 import socket
 import sqlite3
@@ -54,11 +55,22 @@ def _dir_writable(path: Path) -> bool:
 def _grid_thumbnails_complete(root: Path) -> bool:
     if Thumbnail.objects.exclude(thumbnail_big="").filter(square_thumbnail_250="").exists():
         return False
+    grid_dir = root / GRID_SQUARE_DIR
+    try:
+        with os.scandir(grid_dir) as entries:
+            existing = {entry.name for entry in entries if entry.is_file()}
+    except OSError:
+        return False
+    prefix = f"{GRID_SQUARE_DIR}/"
     paths = Thumbnail.objects.exclude(square_thumbnail_250="").values_list(
         "square_thumbnail_250", flat=True
     )
     for rel_path in paths.iterator(chunk_size=1000):
-        if not (root / str(rel_path)).is_file():
+        rel = str(rel_path).replace("\\", "/")
+        if rel.startswith(prefix) and "/" not in rel[len(prefix):]:
+            if rel[len(prefix):] not in existing:
+                return False
+        elif not (root / rel).is_file():
             return False
     return True
 

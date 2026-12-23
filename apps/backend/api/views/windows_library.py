@@ -1,4 +1,5 @@
 """Owner-scoped Windows library utilities."""
+from django.db import transaction
 from django.shortcuts import get_object_or_404
 from drf_spectacular.utils import extend_schema
 from rest_framework.permissions import IsAuthenticated
@@ -27,6 +28,22 @@ class VideoDateRepairView(APIView):
     def repair(self, request, write):
         candidates = library_photos(request).filter(video=True, exif_timestamp__isnull=True)
         result = {"available": 0, "updated": 0, "skipped": 0}
+        pending = []
+
+        def flush():
+            if not pending:
+                return
+            with transaction.atomic():
+                for pk, date in pending:
+                    updated = candidates.filter(pk=pk).update(
+                        exif_timestamp=date.local_time,
+                        exif_timestamp_offset=date.utc_offset,
+                        exif_timestamp_source=None,
+                    )
+                    result["updated"] += updated
+                    result["skipped"] += 1 - updated
+            pending.clear()
+
         for photo in candidates.select_related("main_file").iterator():
             date = video_file_modified_time(photo)
             if date is None:
@@ -34,13 +51,10 @@ class VideoDateRepairView(APIView):
                 continue
             result["available"] += 1
             if write:
-                updated = candidates.filter(pk=photo.pk).update(
-                    exif_timestamp=date.local_time,
-                    exif_timestamp_offset=date.utc_offset,
-                    exif_timestamp_source=None,
-                )
-                result["updated"] += updated
-                result["skipped"] += 1 - updated
+                pending.append((photo.pk, date))
+                if len(pending) >= 500:
+                    flush()
+        flush()
         return Response(result)
 
     @extend_schema(responses=VideoDateResult)
@@ -57,7 +71,7 @@ class OcrDrawerView(APIView):
 
     @extend_schema(responses=OcrDrawerPage)
     def get(self, request):
-        photos = library_photos(request).filter(ocr__text__regex=r"\S")
+        photos = library_photos(request)
         kind = request.query_params.get("kind")
         if kind == "screenshots":
             photos = photos.filter(is_screenshot=True)
@@ -66,6 +80,12 @@ class OcrDrawerView(APIView):
         term = request.query_params.get("q", "").strip()[:200]
         if term:
             photos = photos.filter(ocr__text__icontains=term)
+        else:
+            photos = (
+                photos.exclude(ocr__text__isnull=True)
+                .exclude(ocr__text="")
+                .filter(ocr__text__regex=r"\S")
+            )
         try:
             page = max(1, int(request.query_params.get("page", "1")))
         except ValueError:

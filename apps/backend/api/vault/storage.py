@@ -8,6 +8,7 @@ static root: no ordinary media route can resolve a file below it.
 
 from __future__ import annotations
 
+import os
 import shutil
 from collections.abc import Iterable
 from pathlib import Path
@@ -44,6 +45,16 @@ def thumb_path(owner_id: int, stored_name: object) -> Path:
     if root not in path.parents:
         raise ValueError("vault path escapes its owner's directory")
     return path
+
+
+def existing_thumb_names(owner_id: int) -> set[str]:
+    """Return the filenames present in the owner's thumbs directory in one scandir call."""
+    thumbs_dir = owner_root(owner_id) / "thumbs"
+    try:
+        with os.scandir(thumbs_dir) as entries:
+            return {entry.name for entry in entries if entry.is_file()}
+    except FileNotFoundError:
+        return set()
 
 
 def write_item(owner_id: int, stored_name: object, chunks: Iterable[bytes]) -> int:
