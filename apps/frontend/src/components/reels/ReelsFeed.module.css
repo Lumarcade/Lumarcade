@@ -27,6 +27,7 @@
 }
 
 .topBarHidden .backButton,
+.topBarHidden .fullscreenButton,
 .topBarHidden .filterGroup {
   pointer-events: none;
 }
@@ -41,8 +42,19 @@
   border: 1px solid rgba(255, 255, 255, 0.16);
 }
 
-.backButton:hover {
+.backButton:hover,
+.fullscreenButton:hover {
   background: rgba(0, 0, 0, 0.78);
+}
+
+.fullscreenButton {
+  position: absolute;
+  right: max(16px, env(safe-area-inset-right));
+  pointer-events: auto;
+  background: rgba(0, 0, 0, 0.55);
+  backdrop-filter: blur(12px);
+  color: #fff;
+  border: 1px solid rgba(255, 255, 255, 0.16);
 }
 
 .filterGroup {

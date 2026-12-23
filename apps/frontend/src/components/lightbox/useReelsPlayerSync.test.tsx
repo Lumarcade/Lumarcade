@@ -1,4 +1,4 @@
-import React, { act, useRef } from "react";
+import { act, useRef } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { useReelsPlayerSync } from "./useReelsPlayerSync";
@@ -63,7 +63,9 @@ describe("useReelsPlayerSync", () => {
       root?.render(<Harness src="/v1.mp4" initialTime={18.5} playbackRate={1.5} onTimeChange={onTimeChange} />);
     });
 
-    const video = latestVideo!;
+    const video = latestVideo;
+    expect(video).not.toBeNull();
+    if (!video) return;
     const pauseSpy = vi.spyOn(video, "pause").mockImplementation(() => {});
     Object.defineProperty(video, "paused", { value: false, configurable: true });
     Object.defineProperty(video, "readyState", { value: 0, configurable: true });
@@ -95,7 +97,9 @@ describe("useReelsPlayerSync", () => {
       root?.render(<Harness src="/v1.mp4" initialTime={18.5} playbackRate={1.5} onTimeChange={onTimeChange} />);
     });
 
-    const video = latestVideo!;
+    const video = latestVideo;
+    expect(video).not.toBeNull();
+    if (!video) return;
     Object.defineProperty(video, "readyState", { value: 1, configurable: true });
     Object.defineProperty(video, "currentTime", { value: 0, writable: true, configurable: true });
     Object.defineProperty(video, "duration", { value: 60, configurable: true });
@@ -110,5 +114,44 @@ describe("useReelsPlayerSync", () => {
       latestSync?.onTimeUpdate();
     });
     expect(onTimeChange).toHaveBeenCalledWith(24.0, 60, false);
+  });
+
+  it("does not snap back to a later initialTime update when user seeks via progress bar", async () => {
+    const onTimeChange = vi.fn<(t: number, d: number, e: boolean) => void>();
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    root = createRoot(container);
+
+    await act(async () => {
+      root?.render(<Harness src="/v1.mp4" initialTime={0} playbackRate={1} onTimeChange={onTimeChange} />);
+    });
+
+    const video = latestVideo;
+    expect(video).not.toBeNull();
+    if (!video) return;
+    Object.defineProperty(video, "readyState", { value: 1, configurable: true });
+    Object.defineProperty(video, "currentTime", { value: 0, writable: true, configurable: true });
+    Object.defineProperty(video, "duration", { value: 120, configurable: true });
+
+    await act(async () => {
+      latestSync?.restoreInitialTime();
+    });
+
+    // Simulate ReelsFeed re-render passing updated progressByKeyRef value
+    await act(async () => {
+      root?.render(<Harness src="/v1.mp4" initialTime={12} playbackRate={1} onTimeChange={onTimeChange} />);
+    });
+
+    // User clicks progress bar to seek to 45s, triggering canplay -> restoreInitialTime()
+    video.currentTime = 45;
+    await act(async () => {
+      latestSync?.restoreInitialTime();
+    });
+    expect(video.currentTime).toBe(45);
+
+    await act(async () => {
+      latestSync?.onTimeUpdate();
+    });
+    expect(onTimeChange).toHaveBeenLastCalledWith(45, 120, false);
   });
 });

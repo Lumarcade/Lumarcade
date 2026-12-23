@@ -25,9 +25,17 @@ export function useReelsPlayerSync({
   onPlaybackRateChange,
   onTimeChange,
 }: Options) {
+  const lastSrcRef = useRef(src);
+  const initialTargetRef = useRef(initialTime ?? 0);
   const restoredInitialTimeRef = useRef(false);
+  if (lastSrcRef.current !== src) {
+    lastSrcRef.current = src;
+    initialTargetRef.current = initialTime ?? 0;
+    restoredInitialTimeRef.current = false;
+  }
+  const targetTime = initialTargetRef.current;
   const needsInitialRestoreRef = useRef(false);
-  needsInitialRestoreRef.current = !hasFaceStart && Boolean(initialTime && initialTime > 0) && !restoredInitialTimeRef.current;
+  needsInitialRestoreRef.current = !hasFaceStart && targetTime > 0 && !restoredInitialTimeRef.current;
   const onTimeChangeRef = useRef(onTimeChange);
   onTimeChangeRef.current = onTimeChange;
   const onMutedChangeRef = useRef(onMutedChange);
@@ -45,10 +53,6 @@ export function useReelsPlayerSync({
       video.playbackRate = playbackRate;
     }
   }, [videoRef, playbackRate]);
-
-  useEffect(() => {
-    restoredInitialTimeRef.current = false;
-  }, [src]);
 
   useEffect(() => {
     applyPlaybackRate();
@@ -77,24 +81,30 @@ export function useReelsPlayerSync({
   }, [videoRef, src]);
 
   const restoreInitialTime = useCallback(() => {
-    if (restoredInitialTimeRef.current || hasFaceStart || !initialTime || initialTime <= 0) {
+    if (restoredInitialTimeRef.current || hasFaceStart) {
+      return;
+    }
+    const target = initialTargetRef.current;
+    if (target <= 0) {
+      restoredInitialTimeRef.current = true;
+      needsInitialRestoreRef.current = false;
       return;
     }
     const video = videoRef.current;
     if (!video || video.readyState < 1) return;
-    if (Number.isFinite(video.duration) && video.duration > 0 && initialTime >= video.duration - 0.5) {
+    if (Number.isFinite(video.duration) && video.duration > 0 && target >= video.duration - 0.5) {
       restoredInitialTimeRef.current = true;
       needsInitialRestoreRef.current = false;
       return;
     }
     try {
-      video.currentTime = initialTime;
+      video.currentTime = target;
     } catch {
       // Ignore seek errors on unseekable streams
     }
     restoredInitialTimeRef.current = true;
     needsInitialRestoreRef.current = false;
-  }, [videoRef, initialTime, hasFaceStart]);
+  }, [videoRef, hasFaceStart]);
 
   const onRateChange = useCallback(() => {
     const video = videoRef.current;

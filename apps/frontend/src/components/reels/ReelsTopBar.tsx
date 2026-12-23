@@ -1,6 +1,5 @@
 import { ActionIcon } from "@mantine/core";
-import { IconArrowLeft } from "@tabler/icons-react";
-import React from "react";
+import { IconArrowLeft, IconMaximize, IconMinimize } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 import classes from "./ReelsFeed.module.css";
 import type { ReelsOrientation } from "./useReelsQueue";
@@ -10,12 +9,22 @@ const ORIENTATIONS: readonly ReelsOrientation[] = ["all", "portrait", "landscape
 type ReelsTopBarProps = {
   visible: boolean;
   orientation: ReelsOrientation;
+  isFullscreen: boolean;
   onBack: () => void;
   onOrientationChange: (next: ReelsOrientation) => void;
+  onToggleFullscreen: () => void;
   onHoverChange: (hovered: boolean) => void;
 };
 
-export function ReelsTopBar({ visible, orientation, onBack, onOrientationChange, onHoverChange }: ReelsTopBarProps) {
+export function ReelsTopBar({
+  visible,
+  orientation,
+  isFullscreen,
+  onBack,
+  onOrientationChange,
+  onToggleFullscreen,
+  onHoverChange,
+}: ReelsTopBarProps) {
   const { t } = useTranslation();
 
   return (
@@ -55,6 +64,18 @@ export function ReelsTopBar({ visible, orientation, onBack, onOrientationChange,
           );
         })}
       </div>
+
+      <ActionIcon
+        data-testid="reels-fullscreen-btn"
+        variant="subtle"
+        size="lg"
+        radius="xl"
+        aria-label={t(isFullscreen ? "lightbox.controls.exitfullscreen" : "lightbox.controls.fullscreen")}
+        className={classes.fullscreenButton}
+        onClick={onToggleFullscreen}
+      >
+        {isFullscreen ? <IconMinimize size={20} /> : <IconMaximize size={20} />}
+      </ActionIcon>
     </div>
   );
 }

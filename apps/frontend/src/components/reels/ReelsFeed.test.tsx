@@ -1,5 +1,5 @@
 import { MantineProvider } from "@mantine/core";
-import React, { act } from "react";
+import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import i18n from "../../i18n";
@@ -25,13 +25,11 @@ vi.mock("../lightbox/Sidebar", () => ({
 }));
 
 vi.mock("../modals/AlbumEdit/AlbumEditModal", () => ({
-  AlbumEditModal: ({ isOpen }: { isOpen: boolean }) =>
-    isOpen ? <div data-testid="reels-album-modal" /> : null,
+  AlbumEditModal: ({ isOpen }: { isOpen: boolean }) => (isOpen ? <div data-testid="reels-album-modal" /> : null),
 }));
 
 vi.mock("../movephotos/MovePhotosModal", () => ({
-  MovePhotosModal: ({ opened }: { opened: boolean }) =>
-    opened ? <div data-testid="reels-move-modal" /> : null,
+  MovePhotosModal: ({ opened }: { opened: boolean }) => (opened ? <div data-testid="reels-move-modal" /> : null),
 }));
 
 vi.mock("../../api_client/user/hooks/useCurrentUserSelfDetailsQuery", () => ({
@@ -159,7 +157,9 @@ describe("ReelsFeed", () => {
         window.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown" }));
       });
       expect(container.querySelectorAll("[data-reel-index]").length).toBeLessThanOrEqual(100);
-      expect(container.querySelector('[data-testid="reels-video-player"]')?.getAttribute("data-photo-id")).toBe(String(step));
+      expect(container.querySelector('[data-testid="reels-video-player"]')?.getAttribute("data-photo-id")).toBe(
+        String(step)
+      );
     }
   }, 60000);
 
@@ -479,5 +479,55 @@ describe("ReelsFeed", () => {
     });
     expect(playerStubs.markDeleted).toHaveBeenCalledWith({ image_hashes: ["hash-v1"], deleted: true });
     expect(container.querySelector('[data-testid="reels-video-player"]')?.getAttribute("data-photo-id")).toBe("v2");
+  });
+
+  it("supports vertical touch swipe when viewport is zoomed or child video is fullscreened", async () => {
+    const videos = ["v1", "v2", "v3"].map(makeVideo);
+    const fetcher = vi.fn<ReelsBatchFetcher>().mockResolvedValue(videos);
+    await renderFeed(fetcher);
+
+    const rootEl = container.querySelector<HTMLDivElement>('[data-testid="reels-root"]');
+    expect(rootEl).not.toBeNull();
+    if (!rootEl) return;
+    const requestFs = vi.fn<() => Promise<void>>().mockResolvedValue();
+    rootEl.requestFullscreen = requestFs;
+
+    const fsBtn = container.querySelector<HTMLButtonElement>('[data-testid="reels-fullscreen-btn"]');
+    expect(fsBtn).not.toBeNull();
+    if (!fsBtn) return;
+    await act(async () => {
+      fsBtn.click();
+    });
+    expect(requestFs).toHaveBeenCalledTimes(1);
+
+    vi.stubGlobal("visualViewport", { scale: 1.5 });
+    const dispatchTouch = (type: string, x: number, y: number) => {
+      const event = new Event(type, { bubbles: true });
+      Object.defineProperty(event, "touches", { value: type === "touchstart" ? [{ clientX: x, clientY: y }] : [] });
+      Object.defineProperty(event, "changedTouches", { value: [{ clientX: x, clientY: y }] });
+      rootEl.dispatchEvent(event);
+    };
+
+    await act(async () => {
+      dispatchTouch("touchstart", 200, 400);
+      dispatchTouch("touchend", 200, 260);
+    });
+    expect(container.querySelector('[data-testid="reels-video-player"]')?.getAttribute("data-photo-id")).toBe("v2");
+
+    vi.stubGlobal("visualViewport", { scale: 1 });
+    const activeVideo = container.querySelector('[data-testid="reels-video-player"]');
+    expect(activeVideo).not.toBeNull();
+    if (!activeVideo) return;
+    Object.defineProperty(document, "fullscreenElement", { value: activeVideo, configurable: true });
+    try {
+      await act(async () => {
+        dispatchTouch("touchstart", 200, 220);
+        dispatchTouch("touchend", 200, 380);
+      });
+      expect(container.querySelector('[data-testid="reels-video-player"]')?.getAttribute("data-photo-id")).toBe("v1");
+      expect(requestFs).toHaveBeenCalledTimes(2);
+    } finally {
+      Object.defineProperty(document, "fullscreenElement", { value: null, configurable: true });
+    }
   });
 });
