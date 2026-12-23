@@ -4,6 +4,16 @@ import { useCallback, useEffect, useRef, useState } from "react";
 const WHEEL_THRESHOLD_PX = 24;
 const WHEEL_COOLDOWN_MS = 380;
 
+export function supportsContainerFullscreen(el?: HTMLElement | null): boolean {
+  if (typeof document === "undefined") return false;
+  if (typeof navigator !== "undefined" && /iPhone|iPod/i.test(navigator.userAgent)) {
+    return false;
+  }
+  if (document.fullscreenEnabled === false) return false;
+  const target = el ?? document.documentElement;
+  return typeof target?.requestFullscreen === "function";
+}
+
 type UseReelsInteractionsOptions = Readonly<{
   rootRef: React.RefObject<HTMLDivElement | null>;
   scrollerRef: React.RefObject<HTMLDivElement | null>;
@@ -32,8 +42,10 @@ export function useReelsInteractions({
   const lastWheelAtRef = useRef(0);
   const touchStartRef = useRef<{ x: number; y: number } | null>(null);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [canFullscreen, setCanFullscreen] = useState(() => supportsContainerFullscreen());
 
   useEffect(() => {
+    setCanFullscreen(supportsContainerFullscreen(rootRef.current));
     const onFullscreenChange = () => {
       const fsEl = document.fullscreenElement;
       setIsFullscreen(Boolean(fsEl && rootRef.current?.contains(fsEl)));
@@ -171,6 +183,7 @@ export function useReelsInteractions({
   );
 
   return {
+    canFullscreen,
     isFullscreen,
     toggleFullscreen,
     scrollToIndex,

@@ -10,6 +10,7 @@ type ReelsTopBarProps = {
   visible: boolean;
   orientation: ReelsOrientation;
   isFullscreen: boolean;
+  canFullscreen?: boolean;
   onBack: () => void;
   onOrientationChange: (next: ReelsOrientation) => void;
   onToggleFullscreen: () => void;
@@ -20,6 +21,7 @@ export function ReelsTopBar({
   visible,
   orientation,
   isFullscreen,
+  canFullscreen = true,
   onBack,
   onOrientationChange,
   onToggleFullscreen,
@@ -65,17 +67,19 @@ export function ReelsTopBar({
         })}
       </div>
 
-      <ActionIcon
-        data-testid="reels-fullscreen-btn"
-        variant="subtle"
-        size="lg"
-        radius="xl"
-        aria-label={t(isFullscreen ? "lightbox.controls.exitfullscreen" : "lightbox.controls.fullscreen")}
-        className={classes.fullscreenButton}
-        onClick={onToggleFullscreen}
-      >
-        {isFullscreen ? <IconMinimize size={20} /> : <IconMaximize size={20} />}
-      </ActionIcon>
+      {canFullscreen && (
+        <ActionIcon
+          data-testid="reels-fullscreen-btn"
+          variant="subtle"
+          size="lg"
+          radius="xl"
+          aria-label={t(isFullscreen ? "lightbox.controls.exitfullscreen" : "lightbox.controls.fullscreen")}
+          className={classes.fullscreenButton}
+          onClick={onToggleFullscreen}
+        >
+          {isFullscreen ? <IconMinimize size={20} /> : <IconMaximize size={20} />}
+        </ActionIcon>
+      )}
     </div>
   );
 }

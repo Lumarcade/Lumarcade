@@ -203,6 +203,7 @@ export function ReelsFeed({ onBack, fetcher }: ReelsFeedProps) {
         visible={topBar.visible}
         orientation={orientation}
         isFullscreen={interactions.isFullscreen}
+        canFullscreen={interactions.canFullscreen}
         onBack={handleBack}
         onOrientationChange={handleOrientationChange}
         onToggleFullscreen={interactions.toggleFullscreen}
@@ -248,6 +249,7 @@ export function ReelsFeed({ onBack, fetcher }: ReelsFeedProps) {
                     initialTime={progressByKeyRef.current.get(entry.key) ?? 0}
                     isFavorite={isFavorite}
                     preloadNext={index === activeIndex + 1}
+                    countdownActive={countdown.remaining !== null}
                     onMutedChange={setMuted}
                     onPlaybackRateChange={nextRate => setPlaybackRate(() => nextRate)}
                     onTimeChange={(time, duration, ended) => handleTimeChange(entry.key, time, duration, ended)}

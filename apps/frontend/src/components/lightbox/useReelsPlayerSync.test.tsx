@@ -67,6 +67,7 @@ describe("useReelsPlayerSync", () => {
     expect(video).not.toBeNull();
     if (!video) return;
     const pauseSpy = vi.spyOn(video, "pause").mockImplementation(() => {});
+    const loadSpy = vi.spyOn(video, "load").mockImplementation(() => {});
     Object.defineProperty(video, "paused", { value: false, configurable: true });
     Object.defineProperty(video, "readyState", { value: 0, configurable: true });
     Object.defineProperty(video, "currentTime", { value: 0, writable: true, configurable: true });
@@ -84,7 +85,43 @@ describe("useReelsPlayerSync", () => {
       root = undefined;
     });
     expect(pauseSpy).toHaveBeenCalledTimes(1);
+    expect(video.hasAttribute("src")).toBe(false);
+    expect(loadSpy).toHaveBeenCalledTimes(1);
     expect(onTimeChange).not.toHaveBeenCalled();
+  });
+
+  it("reports final progress and clears src/decoder buffers on unmount after playback", async () => {
+    const onTimeChange = vi.fn<(t: number, d: number, e: boolean) => void>();
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    root = createRoot(container);
+
+    await act(async () => {
+      root?.render(<Harness src="/v1.mp4" initialTime={10} playbackRate={1} onTimeChange={onTimeChange} />);
+    });
+
+    const video = latestVideo;
+    expect(video).not.toBeNull();
+    if (!video) return;
+    const pauseSpy = vi.spyOn(video, "pause").mockImplementation(() => {});
+    const loadSpy = vi.spyOn(video, "load").mockImplementation(() => {});
+    Object.defineProperty(video, "readyState", { value: 1, configurable: true });
+    Object.defineProperty(video, "currentTime", { value: 0, writable: true, configurable: true });
+    Object.defineProperty(video, "duration", { value: 90, configurable: true });
+
+    await act(async () => {
+      latestSync?.restoreInitialTime();
+    });
+    video.currentTime = 33;
+
+    await act(async () => {
+      root?.unmount();
+      root = undefined;
+    });
+    expect(onTimeChange).toHaveBeenLastCalledWith(33, 90, false);
+    expect(pauseSpy).toHaveBeenCalledTimes(1);
+    expect(video.hasAttribute("src")).toBe(false);
+    expect(loadSpy).toHaveBeenCalledTimes(1);
   });
 
   it("restores initialTime once metadata is ready and reports subsequent progress", async () => {

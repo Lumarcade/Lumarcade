@@ -68,13 +68,26 @@ export function useReelsPlayerSync({
 
   useEffect(() => {
     const video = videoRef.current;
+    const activeSrc = src;
     return () => {
-      if (video) {
-        if (!needsInitialRestoreRef.current && onTimeChangeRef.current) {
-          onTimeChangeRef.current(video.currentTime, video.duration, video.ended);
-        }
-        if (!video.paused) {
-          video.pause();
+      if (!video) return;
+      if (!needsInitialRestoreRef.current && onTimeChangeRef.current) {
+        onTimeChangeRef.current(video.currentTime, video.duration, video.ended);
+      }
+      const nextAttr = video.isConnected ? video.getAttribute("src") : null;
+      video.pause();
+      video.removeAttribute("src");
+      try {
+        video.load();
+      } catch {
+        // Ignore partial test DOM environments that do not implement load()
+      }
+      if (nextAttr && nextAttr !== activeSrc) {
+        video.setAttribute("src", nextAttr);
+        try {
+          video.load();
+        } catch {
+          // Ignore partial test DOM environments
         }
       }
     };

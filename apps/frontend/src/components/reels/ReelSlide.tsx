@@ -1,6 +1,13 @@
 import { ActionIcon, Menu } from "@mantine/core";
-import { IconFolderPlus, IconHeart, IconHeartFilled, IconInfoCircle, IconLibraryPhoto, IconTrash } from "@tabler/icons-react";
-import React, { memo } from "react";
+import {
+  IconFolderPlus,
+  IconHeart,
+  IconHeartFilled,
+  IconInfoCircle,
+  IconLibraryPhoto,
+  IconTrash,
+} from "@tabler/icons-react";
+import { memo } from "react";
 import { useTranslation } from "react-i18next";
 import { mediaUrl } from "../../api_client/media/mediaUrl";
 import { convertedUrl } from "../../util/videoPlayback";
@@ -12,6 +19,17 @@ export type ReelSlot = "active" | "adjacent" | "far";
 
 const PLAYBACK_RATES = [0.5, 0.75, 1, 1.25, 1.5, 2] as const;
 
+export function shouldPreloadNextVideo(): boolean {
+  if (typeof navigator !== "undefined") {
+    if (/iPad|iPhone|iPod|Android|Mobile/i.test(navigator.userAgent)) return false;
+    if (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1) return false;
+  }
+  if (typeof window !== "undefined" && window.matchMedia?.("(pointer: coarse), (max-width: 768px)")?.matches) {
+    return false;
+  }
+  return true;
+}
+
 type ReelSlideProps = {
   photo: ReelsPhoto;
   slot: ReelSlot;
@@ -20,6 +38,7 @@ type ReelSlideProps = {
   initialTime?: number;
   isFavorite: boolean;
   preloadNext?: boolean;
+  countdownActive?: boolean;
   onMutedChange: (muted: boolean) => void;
   onPlaybackRateChange: (rate: number) => void;
   onTimeChange: (currentTime: number, duration: number, ended: boolean) => void;
@@ -46,6 +65,7 @@ export const ReelSlide = memo(function ReelSlide({
   initialTime = 0,
   isFavorite,
   preloadNext = false,
+  countdownActive = false,
   onMutedChange,
   onPlaybackRateChange,
   onTimeChange,
@@ -70,7 +90,7 @@ export const ReelSlide = memo(function ReelSlide({
     return (
       <>
         <img data-testid="reels-poster" src={posterUrl} alt="" className={classes.poster} />
-        {preloadNext && (
+        {preloadNext && shouldPreloadNextVideo() && (
           <video
             data-testid="reels-preload"
             src={videoUrl}
@@ -93,7 +113,7 @@ export const ReelSlide = memo(function ReelSlide({
         posterUrl={posterUrl}
         mediaHash={hash}
         height="100%"
-        controls
+        controls={!countdownActive}
         playing
         muted={muted}
         playbackRate={playbackRate}

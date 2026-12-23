@@ -41,6 +41,7 @@ vi.mock("../lightbox/VideoPlayer", () => ({
     mediaHash,
     url,
     fallbackUrl,
+    controls,
     muted,
     playbackRate,
     initialTime,
@@ -51,6 +52,7 @@ vi.mock("../lightbox/VideoPlayer", () => ({
     mediaHash?: string;
     url: string;
     fallbackUrl?: string;
+    controls?: boolean;
     muted?: boolean;
     playbackRate?: number;
     initialTime?: number;
@@ -70,6 +72,7 @@ vi.mock("../lightbox/VideoPlayer", () => ({
         data-photo-id={photoId}
         data-url={url}
         data-fallback-url={fallbackUrl ?? ""}
+        data-controls={String(controls ?? true)}
         data-muted={String(muted ?? false)}
         data-playback-rate={String(playbackRate ?? 1)}
         data-initial-time={String(initialTime ?? 0)}
@@ -484,50 +487,91 @@ describe("ReelsFeed", () => {
   it("supports vertical touch swipe when viewport is zoomed or child video is fullscreened", async () => {
     const videos = ["v1", "v2", "v3"].map(makeVideo);
     const fetcher = vi.fn<ReelsBatchFetcher>().mockResolvedValue(videos);
+    const originalProtoReq = HTMLElement.prototype.requestFullscreen;
+    const requestFs = vi.fn<() => Promise<void>>().mockResolvedValue();
+    HTMLElement.prototype.requestFullscreen = requestFs;
+    try {
+      await renderFeed(fetcher);
+
+      const rootEl = container.querySelector<HTMLDivElement>('[data-testid="reels-root"]');
+      expect(rootEl).not.toBeNull();
+      if (!rootEl) return;
+
+      const fsBtn = container.querySelector<HTMLButtonElement>('[data-testid="reels-fullscreen-btn"]');
+      expect(fsBtn).not.toBeNull();
+      if (!fsBtn) return;
+      await act(async () => {
+        fsBtn.click();
+      });
+      expect(requestFs).toHaveBeenCalledTimes(1);
+
+      vi.stubGlobal("visualViewport", { scale: 1.5 });
+      const dispatchTouch = (type: string, x: number, y: number) => {
+        const event = new Event(type, { bubbles: true });
+        Object.defineProperty(event, "touches", { value: type === "touchstart" ? [{ clientX: x, clientY: y }] : [] });
+        Object.defineProperty(event, "changedTouches", { value: [{ clientX: x, clientY: y }] });
+        rootEl.dispatchEvent(event);
+      };
+
+      await act(async () => {
+        dispatchTouch("touchstart", 200, 400);
+        dispatchTouch("touchend", 200, 260);
+      });
+      expect(container.querySelector('[data-testid="reels-video-player"]')?.getAttribute("data-photo-id")).toBe("v2");
+
+      vi.stubGlobal("visualViewport", { scale: 1 });
+      const activeVideo = container.querySelector('[data-testid="reels-video-player"]');
+      expect(activeVideo).not.toBeNull();
+      if (!activeVideo) return;
+      Object.defineProperty(document, "fullscreenElement", { value: activeVideo, configurable: true });
+      try {
+        await act(async () => {
+          dispatchTouch("touchstart", 200, 220);
+          dispatchTouch("touchend", 200, 380);
+        });
+        expect(container.querySelector('[data-testid="reels-video-player"]')?.getAttribute("data-photo-id")).toBe("v1");
+        expect(requestFs).toHaveBeenCalledTimes(2);
+      } finally {
+        Object.defineProperty(document, "fullscreenElement", { value: null, configurable: true });
+      }
+    } finally {
+      HTMLElement.prototype.requestFullscreen = originalProtoReq;
+    }
+  });
+
+  it("disables next-video metadata preload and hides container fullscreen button on iPhone Safari", async () => {
+    const videos = ["v1", "v2", "v3"].map(makeVideo);
+    const fetcher = vi.fn<ReelsBatchFetcher>().mockResolvedValue(videos);
+    const uaSpy = vi
+      .spyOn(window.navigator, "userAgent", "get")
+      .mockReturnValue("Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148");
+    try {
+      await renderFeed(fetcher);
+      expect(container.querySelectorAll('[data-testid="reels-video-player"]')).toHaveLength(1);
+      expect(container.querySelectorAll('[data-testid="reels-poster"]')).toHaveLength(1);
+      expect(container.querySelectorAll('[data-testid="reels-preload"]')).toHaveLength(0);
+      expect(container.querySelector('[data-testid="reels-fullscreen-btn"]')).toBeNull();
+    } finally {
+      uaSpy.mockRestore();
+    }
+  });
+
+  it("hides native video controls during the ended countdown and restores them on Cancel", async () => {
+    const videos = ["v1", "v2"].map(makeVideo);
+    const fetcher = vi.fn<ReelsBatchFetcher>().mockResolvedValue(videos);
     await renderFeed(fetcher);
 
-    const rootEl = container.querySelector<HTMLDivElement>('[data-testid="reels-root"]');
-    expect(rootEl).not.toBeNull();
-    if (!rootEl) return;
-    const requestFs = vi.fn<() => Promise<void>>().mockResolvedValue();
-    rootEl.requestFullscreen = requestFs;
-
-    const fsBtn = container.querySelector<HTMLButtonElement>('[data-testid="reels-fullscreen-btn"]');
-    expect(fsBtn).not.toBeNull();
-    if (!fsBtn) return;
+    expect(container.querySelector('[data-testid="reels-video-player"]')?.getAttribute("data-controls")).toBe("true");
     await act(async () => {
-      fsBtn.click();
+      playerStubs.onEndedById.get("v1")?.();
     });
-    expect(requestFs).toHaveBeenCalledTimes(1);
+    expect(container.querySelector('[data-testid="reels-video-player"]')?.getAttribute("data-controls")).toBe("false");
 
-    vi.stubGlobal("visualViewport", { scale: 1.5 });
-    const dispatchTouch = (type: string, x: number, y: number) => {
-      const event = new Event(type, { bubbles: true });
-      Object.defineProperty(event, "touches", { value: type === "touchstart" ? [{ clientX: x, clientY: y }] : [] });
-      Object.defineProperty(event, "changedTouches", { value: [{ clientX: x, clientY: y }] });
-      rootEl.dispatchEvent(event);
-    };
-
+    const cancelBtn = Array.from(container.querySelectorAll("button")).find(btn => btn.textContent === "Cancel");
+    expect(cancelBtn).not.toBeUndefined();
     await act(async () => {
-      dispatchTouch("touchstart", 200, 400);
-      dispatchTouch("touchend", 200, 260);
+      cancelBtn?.click();
     });
-    expect(container.querySelector('[data-testid="reels-video-player"]')?.getAttribute("data-photo-id")).toBe("v2");
-
-    vi.stubGlobal("visualViewport", { scale: 1 });
-    const activeVideo = container.querySelector('[data-testid="reels-video-player"]');
-    expect(activeVideo).not.toBeNull();
-    if (!activeVideo) return;
-    Object.defineProperty(document, "fullscreenElement", { value: activeVideo, configurable: true });
-    try {
-      await act(async () => {
-        dispatchTouch("touchstart", 200, 220);
-        dispatchTouch("touchend", 200, 380);
-      });
-      expect(container.querySelector('[data-testid="reels-video-player"]')?.getAttribute("data-photo-id")).toBe("v1");
-      expect(requestFs).toHaveBeenCalledTimes(2);
-    } finally {
-      Object.defineProperty(document, "fullscreenElement", { value: null, configurable: true });
-    }
+    expect(container.querySelector('[data-testid="reels-video-player"]')?.getAttribute("data-controls")).toBe("true");
   });
 });
