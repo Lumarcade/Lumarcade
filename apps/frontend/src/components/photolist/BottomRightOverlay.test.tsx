@@ -1,7 +1,7 @@
 /** A tile's bottom-right corner: whose photo it is (#2731), and where a person appears in a video (#2762). */
 import { PigPhoto, type User } from "@librephotos/api-client";
 import { MantineProvider } from "@mantine/core";
-import React, { act } from "react";
+import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { defined } from "../../util/defined.test-utils";
@@ -122,5 +122,27 @@ describe("BottomRightOverlay file size", () => {
 
   it("shows no size outside a size sorted list", async () => {
     expect(await renderSized(2000, false)).toBe("");
+  });
+});
+
+describe("BottomRightOverlay match reasons", () => {
+  async function renderReasons(matchReasons?: string[]) {
+    const item = PigPhoto.parse({
+      id: "00000000-0000-4000-8000-000000000005",
+      image_hash: "hash-5",
+      aspectRatio: 1,
+      match_reasons: matchReasons,
+    });
+    const container = document.createElement("div");
+    const root = createRoot(container);
+    await act(async () => root.render(<BottomRightOverlay item={item} />));
+    const group = container.querySelector('[data-testid="match-reason-badges"]');
+    await act(async () => root.unmount());
+    return group !== null;
+  }
+
+  it("renders match reason badges when present and omits when absent", async () => {
+    expect(await renderReasons(["filename", "ocr"])).toBe(true);
+    expect(await renderReasons(undefined)).toBe(false);
   });
 });

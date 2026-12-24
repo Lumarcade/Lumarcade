@@ -1839,7 +1839,16 @@
     "spherebadge": "360° photo: open it and turn on 360° view to look around",
     "rating": "Rated {{rating}} of 5 stars",
     "withlength": "{{label}}, {{length}}",
-    "filesize": "File size {{size}}"
+    "filesize": "File size {{size}}",
+    "matchReasonLabel": "Matched by: {{reasons}}",
+    "matchReason": {
+      "filename": "Filename",
+      "ocr": "Text",
+      "caption": "Caption",
+      "person": "Person",
+      "location": "Location",
+      "tag": "Tag"
+    }
   },
   "trash": {
     "restorePhoto": "Restore photo",

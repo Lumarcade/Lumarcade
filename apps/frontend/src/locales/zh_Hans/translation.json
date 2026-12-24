@@ -1873,7 +1873,16 @@
     "spherebadge": "360° 照片：打开后开启 360° 视图即可环视",
     "rating": "评分为 5 星中的 {{rating}} 星",
     "withlength": "{{label}}，{{length}}",
-    "filesize": "文件大小 {{size}}"
+    "filesize": "文件大小 {{size}}",
+    "matchReasonLabel": "命中依据：{{reasons}}",
+    "matchReason": {
+      "filename": "文件名",
+      "ocr": "图中文字",
+      "caption": "画面描述",
+      "person": "人物",
+      "location": "地点",
+      "tag": "标签"
+    }
   },
   "trash": {
     "restorePhoto": "恢复照片",

@@ -149,6 +149,8 @@ export const PigPhoto = z.object({
   size: z.number().optional(),
   // A 360° photo sphere gets a badge on its tile (#483).
   projection_type: ProjectionType,
+  // Optional search match dimensions ("filename", "ocr", "person", "location", "caption", "tag").
+  match_reasons: z.string().array().optional(),
 });
 export type PigPhoto = z.infer<typeof PigPhoto>;
 

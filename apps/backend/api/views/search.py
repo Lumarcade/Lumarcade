@@ -14,6 +14,7 @@ from api.drf.request_user import request_user, scope_user
 from api.models import Photo
 from api.models.scopes import private_door_open
 from api.search.filters import SemanticSearchFilter
+from api.search.match_reasons import attach_match_reasons, compute_match_reasons
 from api.search.metadata_filter import MetadataFilterQuery, metadata_values
 from api.search.ranked import MAX_RESULTS, RankedSearch, ranked_photo_ids
 from api.search.similarity import photo_embedding
@@ -88,13 +89,23 @@ def _taken(photo: Photo) -> float:
 
 
 def _size_answer(
-    matches: QuerySet[Photo], sort: str, context: dict[str, object]
+    matches: QuerySet[Photo],
+    sort: str,
+    context: dict[str, object],
+    *,
+    text: str = "",
+    user: Any = None,
 ) -> Response:
     queryset = _size_sorted(matches, sort)
-    serializer = PhotoSummarySerializer(
-        queryset[:SIZE_SORT_LIMIT], many=True, context=context
-    )
-    return Response({"results": serializer.data, "count": queryset.count()})
+    items = list(queryset[:SIZE_SORT_LIMIT])
+    serializer = PhotoSummarySerializer(items, many=True, context=context)
+    data = list(serializer.data)
+    if text and user is not None:
+        reasons = compute_match_reasons(
+            items, text, user, grants=context.get(LIBRARY_GRANTS)  # type: ignore[arg-type]
+        )
+        attach_match_reasons(data, reasons, grouped=False)
+    return Response({"results": data, "count": queryset.count()})
 
 
 def _size_sorted(queryset: QuerySet[Photo], sort: str) -> QuerySet[Photo]:
@@ -165,10 +176,12 @@ class SearchListViewSet(ListViewSet):
             LIBRARY_GRANTS: libraries.lookup(user),
         }
         similar: Photo | None = query["similar_to"]
-        if user.semantic_search_topk == 0 and similar is None:
-            return self._grouped(photos, sort, context, libraries)
-        own = search_filter.structured_queryset(request, photos)
         text = query["search"].strip()
+        if user.semantic_search_topk == 0 and similar is None:
+            return self._grouped(
+                photos, sort, context, libraries, text=text, user=user
+            )
+        own = search_filter.structured_queryset(request, photos)
         search = RankedSearch(
             user,
             libraries,
@@ -176,7 +189,7 @@ class SearchListViewSet(ListViewSet):
         )
         ranked, matches = _ranked_search(search, own, text, query["language"], similar)
         if sort in SIZE_SORT_ORDERINGS:
-            return _size_answer(matches, sort, context)
+            return _size_answer(matches, sort, context, text=text, user=user)
         if sort in ("newest", "oldest") or not (text or similar):
             taken = F("exif_timestamp")
             by_date = (
@@ -188,7 +201,13 @@ class SearchListViewSet(ListViewSet):
         else:
             ordered = _in_rank_order(matches, ranked)
         serializer = PhotoSummarySerializer(ordered, many=True, context=context)
-        answer: dict[str, object] = {"results": serializer.data}
+        data = list(serializer.data)
+        if text:
+            reasons = compute_match_reasons(
+                ordered, text, user, grants=context.get(LIBRARY_GRANTS)  # type: ignore[arg-type]
+            )
+            attach_match_reasons(data, reasons, grouped=False)
+        answer: dict[str, object] = {"results": data}
         if not (text or similar):
             capped = len(ordered) == MAX_RESULTS
             answer["count"] = matches.count() if capped else len(ordered)
@@ -200,10 +219,13 @@ class SearchListViewSet(ListViewSet):
         sort: str,
         context: dict[str, object],
         libraries: LibrarySearch,
+        *,
+        text: str = "",
+        user: Any = None,
     ) -> Response:
         if sort in SIZE_SORT_ORDERINGS:
             matches = self._with_libraries(libraries, self.filter_queryset(photos))
-            return _size_answer(matches, sort, context)
+            return _size_answer(matches, sort, context, text=text, user=user)
         ordering = "exif_timestamp" if sort == "oldest" else "-exif_timestamp"
         queryset = self._with_libraries(
             libraries, self.filter_queryset(photos.order_by(ordering))
@@ -212,7 +234,16 @@ class SearchListViewSet(ListViewSet):
             queryset, undated_date=LEGACY_UNDATED_DATE
         )
         serializer = GroupedPhotosSerializer(grouped_photos, many=True, context=context)
-        return Response({"results": serializer.data})
+        data = list(serializer.data)
+        if text and user is not None:
+            all_photos = [
+                photo for group in grouped_photos for photo in group.photos
+            ]
+            reasons = compute_match_reasons(
+                all_photos, text, user, grants=context.get(LIBRARY_GRANTS)  # type: ignore[arg-type]
+            )
+            attach_match_reasons(data, reasons, grouped=True)
+        return Response({"results": data})
 
     def _with_libraries(
         self, libraries: LibrarySearch, own: QuerySet[Photo]

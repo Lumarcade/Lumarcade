@@ -1,7 +1,7 @@
 import type { PigPhoto } from "@librephotos/api-client";
 import { Avatar } from "@mantine/core";
 import { IconUser } from "@tabler/icons-react";
-import React, { useContext } from "react";
+import { useContext } from "react";
 import { useTranslation } from "react-i18next";
 import { useCurrentUserSelfDetailsQuery } from "../../api_client/user/hooks/useCurrentUserSelfDetailsQuery";
 import { useFormatLocale } from "../../hooks/useFormatLocale";
@@ -10,10 +10,11 @@ import { formatFileSize } from "../../util/fileSize";
 import { sharerName } from "../sharing/sharerGroups";
 import classes from "./BottomRightOverlay.module.css";
 import { FileSizeMarksContext } from "./fileSizeMarks";
+import { MatchReasonBadges } from "./MatchReasonBadges";
 import { OwnerMarksContext } from "./ownerMarks";
 import { TILE_GLYPH_SIZE, TileBadge, TileCorner } from "./TileBadge";
 
-type Item = Pick<PigPhoto, "owner" | "person_video_time" | "size">;
+type Item = Pick<PigPhoto, "owner" | "person_video_time" | "size" | "match_reasons">;
 
 /** In a person's photos: the moment of the video the person is at, where it opens (#2762). */
 function PersonMomentBadge({ seconds }: Readonly<{ seconds: number }>) {
@@ -61,6 +62,7 @@ export function BottomRightOverlay({ item }: Readonly<{ item: Item }>) {
   const fileSizeMarks = useContext(FileSizeMarksContext);
   return (
     <TileCorner position="bottomRight">
+      <MatchReasonBadges reasons={item.match_reasons} />
       {fileSizeMarks && item.size !== undefined && item.size > 0 && <FileSizeBadge bytes={item.size} />}
       {typeof item.person_video_time === "number" && <PersonMomentBadge seconds={item.person_video_time} />}
       <OwnerMark item={item} />
