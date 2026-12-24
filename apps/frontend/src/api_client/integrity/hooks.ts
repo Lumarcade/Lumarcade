@@ -37,3 +37,5 @@ export const useSimilarImages = (hash: string, enabled: boolean) =>
 export const createStory = (source: object) => endpoints.createStory(apiClient, source);
 
 export const fetchCleanupPool = (pool: string) => endpoints.fetchCleanupPool(apiClient, pool);
+
+export const fetchBlindBox = (exclude: string[] = []) => endpoints.fetchBlindBox(apiClient, exclude);

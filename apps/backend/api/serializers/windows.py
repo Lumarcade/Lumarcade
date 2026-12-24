@@ -168,3 +168,17 @@ class StoryDraft(s.Serializer):
     total_days = s.IntegerField()
     places = s.ListField(child=s.CharField())
     days = StoryDay(many=True)
+
+
+class BlindBoxItem(s.Serializer):
+    id = s.CharField()
+    image_hash = s.CharField()
+    video = s.BooleanField()
+    taken = s.DateTimeField(allow_null=True)
+    place = s.CharField(allow_blank=True)
+    favorite = s.BooleanField()
+
+
+class BlindBoxResponse(s.Serializer):
+    item = BlindBoxItem(allow_null=True)
+    remaining = s.IntegerField()

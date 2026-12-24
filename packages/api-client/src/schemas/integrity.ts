@@ -69,3 +69,19 @@ export const StoryDraft = z.object({
 export type StoryDraft = z.infer<typeof StoryDraft>;
 
 export type CleanupPage = z.infer<typeof CleanupPage>;
+
+export const BlindBoxItem = z.object({
+  id: z.string(),
+  image_hash: z.string(),
+  video: z.boolean(),
+  taken: z.string().nullable(),
+  place: z.string(),
+  favorite: z.boolean(),
+});
+export type BlindBoxItem = z.infer<typeof BlindBoxItem>;
+
+export const BlindBoxResponse = z.object({
+  item: BlindBoxItem.nullable(),
+  remaining: z.number(),
+});
+export type BlindBoxResponse = z.infer<typeof BlindBoxResponse>;

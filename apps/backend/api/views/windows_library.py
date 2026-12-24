@@ -1,5 +1,9 @@
 """Owner-scoped Windows library utilities."""
+import random
+
 from django.db import transaction
+from django.db.models import F, Q
+from django.db.models.functions import Coalesce
 from django.shortcuts import get_object_or_404
 from drf_spectacular.utils import extend_schema
 from rest_framework.permissions import IsAuthenticated
@@ -9,10 +13,11 @@ from rest_framework.views import APIView
 from api.drf.request_user import request_user
 from api.metadata.photo_datetime import video_file_modified_time
 from api.models import Photo
+from api.models.album_user import AlbumUser
 from api.models.duplicate import Duplicate
 from api.models.scopes import private_door_open
 from api.search.similarity import photo_embedding, search_ranked_embedding
-from api.serializers.windows import CleanupPage, OcrDrawerPage, SimilarPage, VideoDateResult
+from api.serializers.windows import BlindBoxResponse, CleanupPage, OcrDrawerPage, SimilarPage, VideoDateResult
 
 
 def library_photos(request):
@@ -141,3 +146,67 @@ class CleanupWindowsView(APIView):
             photos = photos.filter(rating__lt=request_user(request).favorite_min_rating)
         rows = photos.order_by("-added_on", "pk").values("image_hash", "video")[:100]
         return Response({"items": list(rows)})
+
+
+def _parse_excluded_hashes(request) -> list[str]:
+    raw_values = request.query_params.getlist("exclude")
+    excluded: list[str] = []
+    for raw in raw_values:
+        for part in raw.split(","):
+            token = part.strip()
+            if token and len(excluded) < 500:
+                excluded.append(token)
+    return excluded
+
+
+class BlindBoxWindowsView(APIView):
+    permission_classes = (IsAuthenticated,)
+
+    @extend_schema(responses=BlindBoxResponse)
+    def get(self, request):
+        photos = library_photos(request)
+        excluded = _parse_excluded_hashes(request)
+        if excluded:
+            photos = photos.exclude(image_hash__in=excluded)
+        remaining = photos.count()
+        if remaining == 0:
+            return Response({"item": None, "remaining": 0})
+
+        user = request_user(request)
+        fav_min = user.favorite_min_rating
+        in_album = AlbumUser.objects.filter(owner=user).values("photos__pk")
+        tiers = (
+            photos.filter(rating__lt=fav_min).exclude(pk__in=in_album),
+            photos.filter(Q(rating__lt=fav_min) | ~Q(pk__in=in_album)),
+            photos,
+        )
+        candidates: list[dict] = []
+        for tier in tiers:
+            rows = list(
+                tier.annotate(
+                    taken=Coalesce("exif_timestamp", "timestamp", "file_modified")
+                )
+                .order_by(F("taken").asc(nulls_last=True), "pk")
+                .values("pk", "image_hash", "video", "taken", "town", "rating")[:40]
+            )
+            if rows:
+                candidates = rows
+                break
+
+        if not candidates:
+            return Response({"item": None, "remaining": 0})
+
+        chosen = random.choice(candidates)
+        return Response(
+            {
+                "item": {
+                    "id": str(chosen["pk"]),
+                    "image_hash": chosen["image_hash"],
+                    "video": bool(chosen["video"]),
+                    "taken": chosen["taken"],
+                    "place": chosen["town"] or "",
+                    "favorite": (chosen["rating"] or 0) >= fav_min,
+                },
+                "remaining": remaining,
+            }
+        )

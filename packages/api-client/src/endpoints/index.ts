@@ -4273,3 +4273,8 @@ export async function createStory(client: ApiClient, source: object): Promise<S.
 export async function fetchCleanupPool(client: ApiClient, pool: string): Promise<S.CleanupPage> {
   return parseResponse(S.CleanupPage, await client.get<unknown>(`/windows/cleanup/?pool=${encodeURIComponent(pool)}`), "cleanup pool");
 }
+
+export async function fetchBlindBox(client: ApiClient, exclude: string[] = []): Promise<S.BlindBoxResponse> {
+  const query = exclude.length > 0 ? `?exclude=${encodeURIComponent(exclude.join(","))}` : "";
+  return parseResponse(S.BlindBoxResponse, await client.get<unknown>(`/windows/blind-box/${query}`), "blind box");
+}

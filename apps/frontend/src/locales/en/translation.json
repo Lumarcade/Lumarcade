@@ -484,7 +484,7 @@
     "changescandirectories": "Change scan directories in the Admin area",
     "galleryNever": "Never shown: file names and folders, the exact spot on the gallery's lists, people you did not name, hidden, archived and private photos, albums, tags, favorites and ratings. The switches above decide the rest.",
     "accessqrlabel": "QR code for home network access",
-    "accessqrhint": "Connect your phone to the same Wi-Fi and scan this QR code to open your library.",
+    "accessqrhint": "Connect your phone to the same Wi-Fi and scan this QR code to open your main library (port 8000); private space (port 8001) stays on your home LAN only.",
     "accessqrselect": "Show QR",
     "videoCacheTitle": "Temporary playback space"
   },
@@ -6450,5 +6450,21 @@
     "noMatches": "No matching items.",
     "previous": "Previous page",
     "next": "Next page"
+  },
+  "windowsBlindBox": {
+    "title": "Random blind box",
+    "subtitle": "Dust off forgotten memories",
+    "remaining": "{{count}} more in this pool",
+    "unknownDate": "Unknown date",
+    "videoBadge": "Video",
+    "favorite": "Favorite",
+    "unfavorite": "Unfavorite",
+    "addToAlbum": "Add to album",
+    "moveToTrash": "Move to trash",
+    "next": "Another one",
+    "openOriginal": "Click photo to view full size",
+    "empty": "No eligible photos in your library right now.",
+    "exhausted": "You have gone through all available memories in this round.",
+    "drawAgain": "Start a new round"
   }
 }

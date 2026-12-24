@@ -23,6 +23,7 @@ import {
 import { useFetchTagsQuery } from "../../../api_client/tags/hooks";
 import { AlbumSection, AlbumSectionHeading, HUB_CARD_WIDTH } from "../../../components/album/AlbumSection";
 import classes from "../../../components/album/AlbumSection.module.css";
+import { BlindBoxEntry } from "../../../components/album/BlindBoxCard";
 import { FolderCoverTile } from "../../../components/album/FolderCoverTile";
 import { HubPeopleRow } from "../../../components/album/HubPeopleRow";
 import { NewAlbumButton } from "../../../components/album/NewAlbumButton";
@@ -257,9 +258,10 @@ function AlbumExplore() {
           <div className={classes.section}>
             <AlbumSectionHeading
               title={t("explore.categories")}
-              summary={t("explore.categoryCount", { count: categoryItems.length + (door ? 0 : 1) })}
+              summary={t("explore.categoryCount", { count: categoryItems.length + (door ? 0 : 3) })}
             />
             <div className={classes.hubGrid}>
+              {!door && <BlindBoxEntry />}
               {!door && <OcrDrawerEntry />}
               {!door && <SwipeCleanupEntry />}
               {categoryItems.map(item => (

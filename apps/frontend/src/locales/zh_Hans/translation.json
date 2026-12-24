@@ -438,7 +438,7 @@
     "accesscopy": "复制",
     "accesscopied": "已复制",
     "accessqrlabel": "局域网扫码直连二维码",
-    "accessqrhint": "手机连上家里同一个 Wi-Fi，用相机或微信扫一扫就能打开，不用手输地址。",
+    "accessqrhint": "手机连上家里同一个 Wi-Fi，用相机或微信扫一扫即可打开主图库（8000 端口）；私密空间（8001 端口）仅限家庭局域网访问。",
     "accessqrselect": "生成二维码",
     "databasebackup": "数据防丢备份",
     "databasebackupdescription": "相册整理、人脸姓名、收藏评分都保存在数据库里。系统每天会自动备份一次，你也可以随时手动备份。",
@@ -6579,5 +6579,21 @@
     "noMatches": "没有找到符合条件的项目。",
     "previous": "上一页",
     "next": "下一页"
+  },
+  "windowsBlindBox": {
+    "title": "随机盲盒 · 尘封记忆",
+    "subtitle": "随机翻出一张很少翻到的老照片",
+    "remaining": "本轮还有 {{count}} 张",
+    "unknownDate": "拍摄时间未知",
+    "videoBadge": "视频",
+    "favorite": "收藏",
+    "unfavorite": "取消收藏",
+    "addToAlbum": "加入相册",
+    "moveToTrash": "移入回收站",
+    "next": "换一张",
+    "openOriginal": "点击画面查看原图",
+    "empty": "图库里暂时没有可抽取的照片或视频。",
+    "exhausted": "这一轮可抽的记忆已经看完啦。",
+    "drawAgain": "再来一轮"
   }
 }
