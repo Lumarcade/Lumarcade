@@ -24,6 +24,7 @@ LOCAL_TOOLS = [
     path('api/windows/story/', windows_story.WindowsStoryView.as_view()),
     path('api/windows/cleanup/', windows_library.CleanupWindowsView.as_view()),
     path('api/windows/blind-box/', windows_library.BlindBoxWindowsView.as_view()),
+    path('api/windows/year-compare/', windows_library.YearCompareWindowsView.as_view()),
     path("api/photos/video-date-repair/", windows_library.VideoDateRepairView.as_view()),
     path("api/photos/ocr-drawer/", windows_library.OcrDrawerView.as_view()),
     path("api/video/transcode-cache/", transcode_cache.TranscodeCacheView.as_view()),

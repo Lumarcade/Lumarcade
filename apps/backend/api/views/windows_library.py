@@ -1,4 +1,5 @@
 """Owner-scoped Windows library utilities."""
+import datetime
 import random
 
 from django.db import transaction
@@ -15,9 +16,18 @@ from api.metadata.photo_datetime import video_file_modified_time
 from api.models import Photo
 from api.models.album_user import AlbumUser
 from api.models.duplicate import Duplicate
+from api.models.face import Face
+from api.models.person import Person
 from api.models.scopes import private_door_open
 from api.search.similarity import photo_embedding, search_ranked_embedding
-from api.serializers.windows import BlindBoxResponse, CleanupPage, OcrDrawerPage, SimilarPage, VideoDateResult
+from api.serializers.windows import (
+    BlindBoxResponse,
+    CleanupPage,
+    OcrDrawerPage,
+    SimilarPage,
+    VideoDateResult,
+    YearCompareResponse,
+)
 
 
 def library_photos(request):
@@ -210,3 +220,212 @@ class BlindBoxWindowsView(APIView):
                 "remaining": remaining,
             }
         )
+
+
+def _season_for_month(month: int) -> str:
+    if 3 <= month <= 5:
+        return "spring"
+    if 6 <= month <= 8:
+        return "summer"
+    if 9 <= month <= 11:
+        return "autumn"
+    return "winter"
+
+
+def _calendar_distance(month: int, day: int, today: datetime.date) -> int:
+    best = 366
+    for year in (today.year - 1, today.year, today.year + 1):
+        try:
+            candidate = datetime.date(year, month, day)
+        except ValueError:
+            candidate = datetime.date(year, month, 28)
+        best = min(best, abs((candidate - today).days))
+    return best
+
+
+def _serialize_compare_photo(row: dict) -> dict:
+    return {
+        "id": str(row["pk"]),
+        "image_hash": row["image_hash"],
+        "video": bool(row["video"]),
+        "taken": row["taken"],
+        "year": row["taken"].year,
+        "place": (row.get("town") or "").strip(),
+    }
+
+
+def _pairs_from_group(rows: list[dict], reason: str, label: str) -> list[dict]:
+    by_year: dict[int, dict] = {}
+    for row in rows:
+        taken = row["taken"]
+        year = taken.year
+        rank = (-(int(row.get("rating") or 0)), 1 if row["video"] else 0, taken, row["pk"])
+        existing = by_year.get(year)
+        if existing is None or rank < existing[0]:
+            by_year[year] = (rank, row)
+
+    if len(by_year) < 2:
+        return []
+
+    years = sorted(by_year.keys(), reverse=True)
+    pairs: list[dict] = []
+    for idx, after_year in enumerate(years):
+        after_row = by_year[after_year][1]
+        for before_year in years[idx + 1 :]:
+            before_row = by_year[before_year][1]
+            pairs.append(
+                {
+                    "pair_key": f"{before_row['image_hash']}:{after_row['image_hash']}",
+                    "reason": reason,
+                    "label": label,
+                    "year_gap": after_year - before_year,
+                    "before": _serialize_compare_photo(before_row),
+                    "after": _serialize_compare_photo(after_row),
+                }
+            )
+    pairs.sort(key=lambda item: (item["after"]["year"], item["year_gap"]), reverse=True)
+    return pairs[:6]
+
+
+def _date_pairs(dated, *, include_day: bool = True, include_season: bool = True) -> list[dict]:
+    rows = list(
+        dated.order_by("-rating", "-taken", "pk")
+        .values("pk", "image_hash", "video", "taken", "town", "rating")[:1500]
+    )
+    if not rows:
+        return []
+
+    today = datetime.date.today()
+    out: list[dict] = []
+
+    if include_day:
+        by_day: dict[tuple[int, int], list[dict]] = {}
+        for row in rows:
+            taken = row["taken"]
+            by_day.setdefault((taken.month, taken.day), []).append(row)
+        for month, day in sorted(by_day.keys(), key=lambda md: (_calendar_distance(md[0], md[1], today), md)):
+            out.extend(_pairs_from_group(by_day[(month, day)], "same_day", f"{month:02d}-{day:02d}"))
+
+    if include_season:
+        current_season = _season_for_month(today.month)
+        by_season: dict[str, list[dict]] = {}
+        for row in rows:
+            season = _season_for_month(row["taken"].month)
+            by_season.setdefault(season, []).append(row)
+        for season in sorted(by_season.keys(), key=lambda s_name: (0 if s_name == current_season else 1, s_name)):
+            out.extend(_pairs_from_group(by_season[season], "same_season", season))
+
+    return out
+
+
+def _person_pairs(dated) -> list[dict]:
+    face_rows = list(
+        Face.objects.filter(
+            photo__in=dated,
+            deleted=False,
+            person__isnull=False,
+            person__kind=Person.KIND_USER,
+            person__hidden=False,
+        )
+        .annotate(taken=Coalesce("photo__exif_timestamp", "photo__timestamp", "photo__file_modified"))
+        .filter(taken__isnull=False)
+        .order_by("-photo__rating", "-taken", "photo_id")
+        .values(
+            "person_id",
+            "person__name",
+            "photo_id",
+            "photo__image_hash",
+            "photo__video",
+            "taken",
+            "photo__town",
+            "photo__rating",
+        )[:1500]
+    )
+    grouped: dict[int, tuple[str, list[dict]]] = {}
+    seen_person_photo: set[tuple[int, int]] = set()
+    for row in face_rows:
+        key = (row["person_id"], row["photo_id"])
+        if key in seen_person_photo:
+            continue
+        seen_person_photo.add(key)
+        person_name = (row["person__name"] or "").strip()
+        normalized = {
+            "pk": row["photo_id"],
+            "image_hash": row["photo__image_hash"],
+            "video": row["photo__video"],
+            "taken": row["taken"],
+            "town": row["photo__town"],
+            "rating": row["photo__rating"],
+        }
+        grouped.setdefault(row["person_id"], (person_name, []))[1].append(normalized)
+
+    out: list[dict] = []
+    for _, (person_name, group_rows) in sorted(grouped.items(), key=lambda item: (-len(item[1][1]), item[1][0])):
+        out.extend(_pairs_from_group(group_rows, "same_person", person_name))
+    return out
+
+
+def _place_pairs(dated) -> list[dict]:
+    rows = list(
+        dated.exclude(town__isnull=True)
+        .exclude(town="")
+        .order_by("-rating", "-taken", "pk")
+        .values("pk", "image_hash", "video", "taken", "town", "rating")[:1500]
+    )
+    grouped: dict[str, list[dict]] = {}
+    for row in rows:
+        place = (row["town"] or "").strip()
+        if place:
+            grouped.setdefault(place, []).append(row)
+
+    out: list[dict] = []
+    for place, group_rows in sorted(grouped.items(), key=lambda item: (-len(item[1]), item[0])):
+        out.extend(_pairs_from_group(group_rows, "same_place", place))
+    return out
+
+
+class YearCompareWindowsView(APIView):
+    permission_classes = (IsAuthenticated,)
+
+    @extend_schema(responses=YearCompareResponse)
+    def get(self, request):
+        mode = request.query_params.get("mode", "auto")
+        if mode not in {"auto", "date", "person", "place"}:
+            mode = "auto"
+
+        dated = (
+            library_photos(request)
+            .annotate(taken=Coalesce("exif_timestamp", "timestamp", "file_modified"))
+            .filter(taken__isnull=False)
+        )
+        if not dated.exists():
+            return Response({"pair": None, "remaining": 0})
+
+        if mode == "date":
+            candidates = _date_pairs(dated, include_day=True, include_season=True)
+        elif mode == "person":
+            candidates = _person_pairs(dated)
+        elif mode == "place":
+            candidates = _place_pairs(dated)
+        else:
+            candidates = (
+                _date_pairs(dated, include_day=True, include_season=False)
+                + _person_pairs(dated)
+                + _place_pairs(dated)
+                + _date_pairs(dated, include_day=False, include_season=True)
+            )
+
+        excluded = set(_parse_excluded_hashes(request))
+        seen_keys: set[str] = set()
+        available: list[dict] = []
+        for pair in candidates:
+            key = pair["pair_key"]
+            if key in seen_keys or key in excluded:
+                continue
+            seen_keys.add(key)
+            available.append(pair)
+
+        if not available:
+            return Response({"pair": None, "remaining": 0})
+
+        return Response({"pair": available[0], "remaining": len(available)})

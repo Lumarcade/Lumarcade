@@ -6,6 +6,8 @@ from rest_framework.test import APIClient
 
 from api.models.album_user import AlbumUser
 from api.models.duplicate import Duplicate
+from api.models.face import Face
+from api.models.person import Person
 from api.search.semantic import OPENCLIP
 from api.tests.utils import create_test_photo, create_test_user
 
@@ -135,3 +137,137 @@ class BlindBoxWindowsTest(TestCase):
             response = self.client.get("/api/windows/blind-box/")
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json(), {"item": None, "remaining": 0})
+
+
+class YearCompareWindowsTest(TestCase):
+    def setUp(self):
+        self.user = create_test_user()
+        self.other = create_test_user()
+        self.client = APIClient()
+        self.client.force_authenticate(self.user)
+
+        self.day_2020 = create_test_photo(
+            owner=self.user,
+            exif_timestamp=datetime.datetime(2020, 5, 10, 9, 0, tzinfo=datetime.UTC),
+        )
+        self.day_2024 = create_test_photo(
+            owner=self.user,
+            exif_timestamp=datetime.datetime(2024, 5, 10, 18, 0, tzinfo=datetime.UTC),
+        )
+        self.season_2021 = create_test_photo(
+            owner=self.user,
+            exif_timestamp=datetime.datetime(2021, 10, 2, 12, 0, tzinfo=datetime.UTC),
+        )
+        self.season_2023 = create_test_photo(
+            owner=self.user,
+            exif_timestamp=datetime.datetime(2023, 11, 15, 12, 0, tzinfo=datetime.UTC),
+        )
+        type(self.season_2021).objects.filter(pk=self.season_2021.pk).update(town="Kyoto")
+        type(self.season_2023).objects.filter(pk=self.season_2023.pk).update(town="Kyoto")
+
+        self.person = Person.objects.create(name="Alice", kind=Person.KIND_USER, cluster_owner=self.user)
+        Face.objects.create(
+            photo=self.day_2020,
+            person=self.person,
+            location_top=0,
+            location_bottom=10,
+            location_left=0,
+            location_right=10,
+            encoding="[]",
+        )
+        Face.objects.create(
+            photo=self.season_2023,
+            person=self.person,
+            location_top=0,
+            location_bottom=10,
+            location_left=0,
+            location_right=10,
+            encoding="[]",
+        )
+
+        # Hidden person & deleted face should be ignored
+        self.hidden_person = Person.objects.create(
+            name="Hidden", kind=Person.KIND_USER, cluster_owner=self.user, hidden=True
+        )
+        Face.objects.create(
+            photo=self.day_2024,
+            person=self.hidden_person,
+            location_top=0,
+            location_bottom=10,
+            location_left=0,
+            location_right=10,
+            encoding="[]",
+        )
+
+        # Out of scope photos
+        self.private = create_test_photo(
+            owner=self.user,
+            out_of_library=True,
+            exif_timestamp=datetime.datetime(2019, 5, 10, 9, 0, tzinfo=datetime.UTC),
+        )
+        self.trash = create_test_photo(
+            owner=self.user,
+            in_trashcan=True,
+            exif_timestamp=datetime.datetime(2018, 5, 10, 9, 0, tzinfo=datetime.UTC),
+        )
+        self.other_photo = create_test_photo(
+            owner=self.other,
+            exif_timestamp=datetime.datetime(2019, 5, 10, 9, 0, tzinfo=datetime.UTC),
+        )
+
+    def test_requires_authentication(self):
+        anon = APIClient()
+        response = anon.get("/api/windows/year-compare/")
+        self.assertIn(response.status_code, (401, 403))
+
+    def test_date_mode_prefers_same_day_and_excludes_out_of_scope(self):
+        response = self.client.get("/api/windows/year-compare/", {"mode": "date"})
+        self.assertEqual(response.status_code, 200)
+        data = response.json()
+        self.assertIsNotNone(data["pair"])
+        self.assertEqual(data["pair"]["reason"], "same_day")
+        self.assertEqual(data["pair"]["label"], "05-10")
+        self.assertEqual(data["pair"]["year_gap"], 4)
+        self.assertEqual(data["pair"]["before"]["image_hash"], self.day_2020.image_hash)
+        self.assertEqual(data["pair"]["after"]["image_hash"], self.day_2024.image_hash)
+
+    def test_person_mode_matches_user_person(self):
+        response = self.client.get("/api/windows/year-compare/", {"mode": "person"})
+        self.assertEqual(response.status_code, 200)
+        data = response.json()
+        self.assertIsNotNone(data["pair"])
+        self.assertEqual(data["pair"]["reason"], "same_person")
+        self.assertEqual(data["pair"]["label"], "Alice")
+        self.assertEqual(data["pair"]["year_gap"], 3)
+        self.assertEqual(data["pair"]["before"]["image_hash"], self.day_2020.image_hash)
+        self.assertEqual(data["pair"]["after"]["image_hash"], self.season_2023.image_hash)
+
+    def test_place_mode_matches_town(self):
+        response = self.client.get("/api/windows/year-compare/", {"mode": "place"})
+        self.assertEqual(response.status_code, 200)
+        data = response.json()
+        self.assertIsNotNone(data["pair"])
+        self.assertEqual(data["pair"]["reason"], "same_place")
+        self.assertEqual(data["pair"]["label"], "Kyoto")
+        self.assertEqual(data["pair"]["year_gap"], 2)
+
+    def test_auto_mode_exclusion_and_exhaustion(self):
+        seen: list[str] = []
+        for _ in range(10):
+            res = self.client.get("/api/windows/year-compare/", {"mode": "auto", "exclude": ",".join(seen)})
+            self.assertEqual(res.status_code, 200)
+            payload = res.json()
+            if payload["pair"] is None:
+                self.assertEqual(payload["remaining"], 0)
+                break
+            self.assertNotIn(payload["pair"]["pair_key"], seen)
+            seen.append(payload["pair"]["pair_key"])
+        else:
+            self.fail("Expected auto mode to exhaust within 10 steps")
+        self.assertGreaterEqual(len(seen), 3)
+
+    def test_private_door_blocks_year_compare(self):
+        with patch("api.views.windows_library.private_door_open", return_value=True):
+            response = self.client.get("/api/windows/year-compare/")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), {"pair": None, "remaining": 0})

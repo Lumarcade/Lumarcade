@@ -4304,3 +4304,15 @@ export async function fetchBlindBox(client: ApiClient, exclude: string[] = []): 
   const query = exclude.length > 0 ? `?exclude=${encodeURIComponent(exclude.join(","))}` : "";
   return parseResponse(S.BlindBoxResponse, await client.get<unknown>(`/windows/blind-box/${query}`), "blind box");
 }
+
+export async function fetchYearCompare(
+  client: ApiClient,
+  mode: S.YearCompareMode = "auto",
+  exclude: string[] = [],
+): Promise<S.YearCompareResponse> {
+  const params = new URLSearchParams({ mode });
+  if (exclude.length > 0) {
+    params.set("exclude", exclude.join(","));
+  }
+  return parseResponse(S.YearCompareResponse, await client.get<unknown>(`/windows/year-compare/?${params}`), "year compare");
+}

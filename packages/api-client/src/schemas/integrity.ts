@@ -85,3 +85,32 @@ export const BlindBoxResponse = z.object({
   remaining: z.number(),
 });
 export type BlindBoxResponse = z.infer<typeof BlindBoxResponse>;
+
+export const YearCompareMode = z.enum(["auto", "date", "person", "place"]);
+export type YearCompareMode = z.infer<typeof YearCompareMode>;
+
+export const YearComparePhoto = z.object({
+  id: z.string(),
+  image_hash: z.string(),
+  video: z.boolean(),
+  taken: z.string(),
+  year: z.number(),
+  place: z.string(),
+});
+export type YearComparePhoto = z.infer<typeof YearComparePhoto>;
+
+export const YearComparePair = z.object({
+  pair_key: z.string(),
+  reason: z.enum(["same_day", "same_season", "same_person", "same_place"]),
+  label: z.string(),
+  year_gap: z.number(),
+  before: YearComparePhoto,
+  after: YearComparePhoto,
+});
+export type YearComparePair = z.infer<typeof YearComparePair>;
+
+export const YearCompareResponse = z.object({
+  pair: YearComparePair.nullable(),
+  remaining: z.number(),
+});
+export type YearCompareResponse = z.infer<typeof YearCompareResponse>;

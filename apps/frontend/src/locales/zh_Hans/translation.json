@@ -6595,5 +6595,41 @@
     "empty": "图库里暂时没有可抽取的照片或视频。",
     "exhausted": "这一轮可抽的记忆已经看完啦。",
     "drawAgain": "再来一轮"
+  },
+  "windowsYearCompare": {
+    "title": "这一年 · 跨年对比",
+    "subtitle": "按同日、同季、同人物或同地点左右滑动对照",
+    "mode": {
+      "auto": "智能",
+      "date": "同日/同季",
+      "person": "同人物",
+      "place": "同地点"
+    },
+    "reason": {
+      "same_day": "同日 · {{label}}",
+      "same_season": "同季 · {{label}}",
+      "same_person": "同人物 · {{label}}",
+      "same_place": "同地点 · {{label}}"
+    },
+    "season": {
+      "spring": "春季",
+      "summer": "夏季",
+      "autumn": "秋季",
+      "winter": "冬季"
+    },
+    "yearGap": "相隔 {{count}} 年",
+    "remaining": "还有 {{count}} 组",
+    "sliderLabel": "跨年对比滑块",
+    "beforeLabel": "更早 · {{date}}",
+    "afterLabel": "较近 · {{date}}",
+    "viewBefore": "查看 {{year}}",
+    "viewAfter": "查看 {{year}}",
+    "videoBadge": "视频",
+    "next": "换一组",
+    "drawAgain": "再来一轮",
+    "backToAuto": "切回智能混排",
+    "empty": "暂时还没有可跨年对比的照片组合。",
+    "emptyHint": "需要在同日、同季、同人物或同地点下至少有两年以上的照片。",
+    "exhausted": "当前模式下的跨年对比都看完了。"
   }
 }

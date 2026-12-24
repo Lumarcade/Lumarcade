@@ -182,3 +182,26 @@ class BlindBoxItem(s.Serializer):
 class BlindBoxResponse(s.Serializer):
     item = BlindBoxItem(allow_null=True)
     remaining = s.IntegerField()
+
+
+class YearComparePhoto(s.Serializer):
+    id = s.CharField()
+    image_hash = s.CharField()
+    video = s.BooleanField()
+    taken = s.DateTimeField()
+    year = s.IntegerField()
+    place = s.CharField(allow_blank=True)
+
+
+class YearComparePair(s.Serializer):
+    pair_key = s.CharField()
+    reason = s.ChoiceField(choices=["same_day", "same_season", "same_person", "same_place"])
+    label = s.CharField(allow_blank=True)
+    year_gap = s.IntegerField()
+    before = YearComparePhoto()
+    after = YearComparePhoto()
+
+
+class YearCompareResponse(s.Serializer):
+    pair = YearComparePair(allow_null=True)
+    remaining = s.IntegerField()

@@ -6466,5 +6466,41 @@
     "empty": "No eligible photos in your library right now.",
     "exhausted": "You have gone through all available memories in this round.",
     "drawAgain": "Start a new round"
+  },
+  "windowsYearCompare": {
+    "title": "This year vs. then",
+    "subtitle": "Slide across years by date, person, or place",
+    "mode": {
+      "auto": "Smart",
+      "date": "Date",
+      "person": "Person",
+      "place": "Place"
+    },
+    "reason": {
+      "same_day": "Same day · {{label}}",
+      "same_season": "Same season · {{label}}",
+      "same_person": "Same person · {{label}}",
+      "same_place": "Same place · {{label}}"
+    },
+    "season": {
+      "spring": "Spring",
+      "summer": "Summer",
+      "autumn": "Autumn",
+      "winter": "Winter"
+    },
+    "yearGap": "{{count}}y apart",
+    "remaining": "{{count}} more pairs",
+    "sliderLabel": "Before and after comparison slider",
+    "beforeLabel": "Earlier · {{date}}",
+    "afterLabel": "Later · {{date}}",
+    "viewBefore": "Open {{year}}",
+    "viewAfter": "Open {{year}}",
+    "videoBadge": "Video",
+    "next": "Next pair",
+    "drawAgain": "Start a new round",
+    "backToAuto": "Switch to smart mix",
+    "empty": "No cross-year comparison pairs found yet.",
+    "emptyHint": "Add photos from at least two different years on a matching day, season, person, or place.",
+    "exhausted": "You have viewed every available pair in this mode."
   }
 }

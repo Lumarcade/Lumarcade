@@ -33,6 +33,7 @@ import { SwipeCleanupEntry } from "../../../components/album/SwipeCleanup";
 import { UserAlbumCard } from "../../../components/album/UserAlbumCard";
 import { DeleteUserAlbumModal, RenameUserAlbumModal } from "../../../components/album/UserAlbumModals";
 import { useUserAlbumDialogs } from "../../../components/album/useUserAlbumDialogs";
+import { YearCompareEntry } from "../../../components/album/YearCompareCard";
 import { ErrorState } from "../../../components/common/ErrorState";
 import { useListFailure } from "../../../components/common/useListFailure";
 import { PageBody } from "../../../components/PageBody";
@@ -53,7 +54,6 @@ function AlbumExplore() {
   const eventTitle = useEventTitle();
 
   const albumDialogs = useUserAlbumDialogs();
-
   // Fetch all album types
   const peopleQuery = useFetchPeopleAlbumsQuery();
   const { data: peopleAlbums, isLoading: isLoadingPeople } = peopleQuery;
@@ -67,7 +67,6 @@ function AlbumExplore() {
   const foldersFailure = useListFailure(foldersQuery);
   const { data: autoAlbums, isLoading: isLoadingAuto } = useFetchAutoAlbumsQuery();
   const { data: tags, isLoading: isLoadingTags } = useFetchTagsQuery();
-
   // Transform albums to AlbumPreview format
   const thingsPreview = (thingsAlbums ?? []).map(album => ({
     id: album.id,
@@ -107,12 +106,7 @@ function AlbumExplore() {
   }));
 
   const door = isPrivateDoor();
-  const categoryItems = [
-    { to: "/screenshots", label: t("sidemenu.screenshots"), icon: IconScreenshot, note: undefined },
-    { to: "/documents", label: t("sidemenu.documents"), icon: IconFileText, note: undefined },
-    { to: "/archived", label: t("sidemenu.archive"), icon: IconArchive, note: undefined },
-    ...(!door ? [{ to: "/hidden", label: t("sidemenu.hidden"), icon: IconEyeOff, note: t("explore.hiddenNote") }] : []),
-  ];
+  const categoryItems = getCategoryItems(t, door);
 
   return (
     <>
@@ -258,10 +252,11 @@ function AlbumExplore() {
           <div className={classes.section}>
             <AlbumSectionHeading
               title={t("explore.categories")}
-              summary={t("explore.categoryCount", { count: categoryItems.length + (door ? 0 : 3) })}
+              summary={t("explore.categoryCount", { count: categoryItems.length + (door ? 0 : 4) })}
             />
             <div className={classes.hubGrid}>
               {!door && <BlindBoxEntry />}
+              {!door && <YearCompareEntry />}
               {!door && <OcrDrawerEntry />}
               {!door && <SwipeCleanupEntry />}
               {categoryItems.map(item => (
@@ -302,14 +297,12 @@ function AlbumExplore() {
           albumTitle={albumDialogs.album.title}
           existingTitles={userAlbums?.map(album => album.title) ?? []}
         />
-
         {/* Share Modal */}
         <ModalAlbumShare
           isOpen={albumDialogs.share.opened}
           onRequestClose={albumDialogs.share.close}
           albumID={albumDialogs.album.id}
         />
-
         <DeleteUserAlbumModal
           opened={albumDialogs.remove.opened}
           onClose={albumDialogs.remove.close}
@@ -319,4 +312,13 @@ function AlbumExplore() {
       </PageBody>
     </>
   );
+}
+
+function getCategoryItems(t: ReturnType<typeof useTranslation>["t"], door: boolean) {
+  return [
+    { to: "/screenshots", label: t("sidemenu.screenshots"), icon: IconScreenshot, note: undefined },
+    { to: "/documents", label: t("sidemenu.documents"), icon: IconFileText, note: undefined },
+    { to: "/archived", label: t("sidemenu.archive"), icon: IconArchive, note: undefined },
+    ...(!door ? [{ to: "/hidden", label: t("sidemenu.hidden"), icon: IconEyeOff, note: t("explore.hiddenNote") }] : []),
+  ];
 }
