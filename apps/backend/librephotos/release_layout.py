@@ -115,10 +115,10 @@ class ReleaseLayout:
 WINDOWS = ReleaseLayout(
     platform="windows-x64",
     top_dir="librephotos",
-    binary_name="librephotos.exe",
-    launcher_parts=("librephotos.exe",),
+    binary_name="lumarcade.exe",
+    launcher_parts=("lumarcade.exe",),
     alternate_top_dir="Lumarcade",
-    alternate_binary_name="Lumarcade.exe",
+    alternate_binary_name="librephotos.exe",
 )
 
 

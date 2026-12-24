@@ -28,6 +28,7 @@ BACKEND = Path(__file__).resolve().parents[1]
 FRONTEND = BACKEND.parent / "frontend"
 ENTRY = BACKEND / "librephotos_standalone.py"
 DIST_NAME = "librephotos"
+BINARY_NAME = "lumarcade" if sys.platform == "win32" else DIST_NAME
 
 # The sidecars import their neighbours by bare name (``from openclip.openclip import
 # ...``) because api.runtime.supervisor runs them as scripts with their own directory as
@@ -284,7 +285,7 @@ def nuitka_command(output_dir, jobs, version, cache=True, report=None):
         "--mode=app" if sys.platform == "darwin" else "--standalone",
         "--assume-yes-for-downloads",
         f"--output-dir={output_dir}",
-        f"--output-filename={DIST_NAME}",
+        f"--output-filename={BINARY_NAME}",
         "--python-flag=-u",
         # `manage shell -c` passes -c through argv, which Nuitka's guard against
         # a program re-running itself otherwise refuses.
@@ -430,7 +431,7 @@ START_HERE_TEXT = f"""\
 Lumarcade for Windows
 
 Starting
-  Double-click librephotos.exe. Lumarcade runs in the background with an
+  Double-click lumarcade.exe. Lumarcade runs in the background with an
   icon in the notification area (bottom right, maybe behind the ^ arrow)
   and opens in a window of its own (an app window of Microsoft Edge, Chrome
   or Brave; a tab of your browser if none of them is installed).
@@ -453,7 +454,7 @@ Updating, backing up, uninstalling
   Uninstalling: {WINDOWS_DOCS_URL}#uninstalling
 
 Commands
-  librephotos.exe --help lists the options. librephotos.exe manage <cmd>
+  lumarcade.exe --help lists the options. lumarcade.exe manage <cmd>
   runs any manage.py command, e.g. manage createadmin; options such as
   --data-dir come before manage. See
   {WINDOWS_ADMIN_DOCS_URL}#running-a-command

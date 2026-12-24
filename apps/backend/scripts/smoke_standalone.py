@@ -3,7 +3,7 @@
     python scripts/smoke_standalone.py <program folder or zip> [--tag 1.4.0]
     python scripts/smoke_standalone.py --from-source [--work-dir DIR]
 
-Starts librephotos.exe the way a user's double-click does (``run``, minus the
+Starts lumarcade.exe the way a user's double-click does (``run``, minus the
 browser and the tray icon) on a fresh data folder and free ports, then uses it:
 
 1. waits up to ten minutes for /api/healthz/ready, then checks with
@@ -24,7 +24,7 @@ browser and the tray icon) on a fresh data folder and free ports, then uses it:
 No ML model is downloaded: ``manage scan`` queues the import directly, and
 every sidecar loads its model on first use.
 
-The program can be the distribution folder (the one with librephotos.exe, or
+The program can be the distribution folder (the one with lumarcade.exe, or
 its parent) or the release zip, which is extracted first, so CI tests the file
 users download. ``--from-source`` runs librephotos_standalone.py with this
 Python instead, to try the script without a three-hour Nuitka build; the
@@ -66,7 +66,7 @@ if str(BACKEND) not in sys.path:
 from api.runtime.sidecars import SERVICES, port_variable  # noqa: E402
 from librephotos.standalone import PROCESS_NAMES  # noqa: E402
 
-EXECUTABLE = "librephotos.exe"
+EXECUTABLE = "lumarcade.exe"
 ENTRY_SCRIPT = BACKEND / "librephotos_standalone.py"
 SAMPLE_PHOTOS = REPO / "deploy" / "e2e" / "photos"
 SAMPLE_NAMES = ("e2e_01.jpg", "e2e_02.jpg", "e2e_03.jpg")
@@ -149,7 +149,7 @@ class Layout:
 
 
 def program_folder(path: Path, work: Path) -> Path:
-    """The folder holding librephotos.exe: ``path`` itself, its ``librephotos``
+    """The folder holding lumarcade.exe: ``path`` itself, its ``librephotos``
     subfolder, or that folder inside the zip ``path``, extracted into ``work``."""
     if path.suffix.lower() == ".zip":
         if not path.is_file():
@@ -957,7 +957,7 @@ def parse_args(argv: Sequence[str]) -> argparse.Namespace:
         "program",
         nargs="?",
         type=Path,
-        help="the build's folder (with librephotos.exe) or its zip",
+        help="the build's folder (with lumarcade.exe) or its zip",
     )
     parser.add_argument("--verify-slim", action="store_true", help="test slim static layout, ONNX and grid thumbnails")
     parser.add_argument("--tag", help="the release /api/imagetag must report")

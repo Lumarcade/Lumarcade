@@ -144,7 +144,7 @@ def compile_cached(backend, output, args, stats, compile_binary):
                     saved = json.loads(manifest.read_text())
                 except (ValueError,OSError):
                     saved = {}
-                if saved.get("key")==key and (entry/"librephotos.exe").is_file() and files(entry)==saved.get("files"):
+                if saved.get("key")==key and (entry/"lumarcade.exe").is_file() and files(entry)==saved.get("files"):
                     dist = output/"librephotos"
                     if dist.exists():
                         if dist.resolve()!=dist or not (output/"build-timings.json").is_file():
@@ -176,7 +176,7 @@ def compile_cached(backend, output, args, stats, compile_binary):
 
 def slim(dist):
     """Operate only on staged outputs. Never remove locale binaries or providers."""
-    if not (dist/"librephotos.exe").is_file() or dist.resolve()!=dist:
+    if not (dist/"lumarcade.exe").is_file() or dist.resolve()!=dist:
         raise ValueError("not a staged standalone")
     removed={}
     def remove(p,reason):

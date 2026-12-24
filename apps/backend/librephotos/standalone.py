@@ -1785,7 +1785,7 @@ def build_parser() -> argparse.ArgumentParser:
     from api.runtime.replicas import REPLICA_FLAG
 
     parser = argparse.ArgumentParser(
-        prog="librephotos", description="LibrePhotos standalone"
+        prog="lumarcade", description="LibrePhotos standalone"
     )
     parser.add_argument(
         "--data-dir",

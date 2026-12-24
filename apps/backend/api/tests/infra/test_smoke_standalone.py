@@ -86,7 +86,7 @@ class ProgramFolderTest(SimpleTestCase):
     def test_no_executable_or_no_zip_fails(self):
         with tempfile.TemporaryDirectory() as tmp:
             work = Path(tmp)
-            with self.assertRaisesRegex(smoke.SmokeError, "no librephotos.exe"):
+            with self.assertRaisesRegex(smoke.SmokeError, "no lumarcade.exe"):
                 smoke.program_folder(work, work)
             with self.assertRaisesRegex(smoke.SmokeError, "no zip"):
                 smoke.program_folder(work / "missing.zip", work)
@@ -124,13 +124,13 @@ class EnvironmentTest(SimpleTestCase):
 
     def test_the_command_puts_the_data_and_photos_folders_first(self):
         layout = smoke.Layout(Path("W:/work"))
-        app = smoke.App(["librephotos.exe"], layout, {})
+        app = smoke.App(["lumarcade.exe"], layout, {})
 
         command = app.command("manage", "scan")
 
         self.assertEqual(
             [
-                "librephotos.exe",
+                "lumarcade.exe",
                 "--data-dir",
                 str(layout.data),
                 "--photos",
@@ -393,7 +393,7 @@ class ProcessNamesTest(SimpleTestCase):
 
         self.assertEqual(
             {
-                "librephotos.exe",
+                "lumarcade.exe",
                 f"{PROCESS_NAMES['jobs']}.exe",
                 f"{PROCESS_NAMES['worker']}.exe",
                 f"{PROCESS_NAMES['exif']}.exe",
@@ -404,7 +404,7 @@ class ProcessNamesTest(SimpleTestCase):
 
     def test_a_missing_name_fails(self):
         running = [
-            SimpleNamespace(name=lambda: "librephotos.exe"),
+            SimpleNamespace(name=lambda: "lumarcade.exe"),
             SimpleNamespace(name=lambda: f"{PROCESS_NAMES['jobs']}.exe"),
         ]
         with patch.object(smoke, "processes_in", return_value=running):
@@ -415,7 +415,7 @@ class ProcessNamesTest(SimpleTestCase):
         program = Path(tempfile.gettempdir()) / "program"
         here = SimpleNamespace(info={"exe": str(program / "librephotos-jobs.exe")})
         elsewhere = SimpleNamespace(
-            info={"exe": str(program / "librephotos" / "librephotos.exe")}
+            info={"exe": str(program / "librephotos" / "lumarcade.exe")}
         )
         hidden = SimpleNamespace(info={"exe": None})
         with patch.object(
