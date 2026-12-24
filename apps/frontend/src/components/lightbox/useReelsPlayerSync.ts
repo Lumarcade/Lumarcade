@@ -13,6 +13,20 @@ type Options = {
   onTimeChange?: (currentTime: number, duration: number, ended: boolean) => void;
 };
 
+export function releaseVideoElement(video: HTMLVideoElement | null): void {
+  if (!video) return;
+  video.pause();
+  video.removeAttribute("src");
+  if ("srcObject" in video) {
+    video.srcObject = null;
+  }
+  try {
+    video.load();
+  } catch {
+    // Ignore partial test DOM environments that do not implement load()
+  }
+}
+
 /** Keeps playbackRate, muted state, initial resume timestamp, and time updates synced on `<video>`. */
 export function useReelsPlayerSync({
   videoRef,
@@ -75,13 +89,7 @@ export function useReelsPlayerSync({
         onTimeChangeRef.current(video.currentTime, video.duration, video.ended);
       }
       const nextAttr = video.isConnected ? video.getAttribute("src") : null;
-      video.pause();
-      video.removeAttribute("src");
-      try {
-        video.load();
-      } catch {
-        // Ignore partial test DOM environments that do not implement load()
-      }
+      releaseVideoElement(video);
       if (nextAttr && nextAttr !== activeSrc) {
         video.setAttribute("src", nextAttr);
         try {

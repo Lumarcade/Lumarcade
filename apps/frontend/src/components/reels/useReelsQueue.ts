@@ -203,12 +203,19 @@ export function useReelsQueue(
     });
   }, []);
 
+  const trimStart = useCallback((count: number) => {
+    if (count <= 0) return;
+    setItems(previous => {
+      const drop = Math.min(count, previous.length);
+      const next = previous.slice(drop);
+      itemsLengthRef.current = next.length;
+      return next;
+    });
+  }, []);
+
   return {
     items,
-    trimStart(count) {
-      itemsLengthRef.current -= count;
-      setItems(previous => previous.slice(count));
-    },
+    trimStart,
     seenIds,
     isInitialLoading,
     isFetchingMore,

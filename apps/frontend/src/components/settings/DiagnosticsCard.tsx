@@ -1,6 +1,13 @@
-import { Alert, Button, Group, Stack, Text, Title } from "@mantine/core";
-import { useState } from "react";
-import { exportDiagnostics, fetchDiagnostics } from "../../api_client/server/hooks";
+import { Alert, Button, Group, Progress, Stack, Text, Title } from "@mantine/core";
+import { useEffect, useRef, useState } from "react";
+import {
+  cancelDeepDiagnostics,
+  exportDiagnostics,
+  fetchDeepDiagnosticsStatus,
+  fetchDiagnostics,
+  startDeepDiagnostics,
+  type DeepDiagnosticsJob,
+} from "../../api_client/server/hooks";
 import { SettingsCard } from "./SettingsCard";
 
 type DiagnosticGuidance = {
@@ -63,15 +70,73 @@ const GUIDANCE: Record<string, DiagnosticGuidance> = {
   },
 };
 
+const PHASE_LABELS: Record<DeepDiagnosticsJob["phase"], string> = {
+  queued: "准备深检任务",
+  thumbnails: "核验网格缩略图",
+  backups: "核验数据库备份",
+  finalize: "汇总健康状态",
+  done: "完成",
+};
+
 export function DiagnosticsCard() {
   const [report, setReport] = useState<Record<string, boolean>>({});
   const [error, setError] = useState(false);
   const [loadingMode, setLoadingMode] = useState<"full" | "quick" | "export" | null>(null);
+  const [deepJob, setDeepJob] = useState<DeepDiagnosticsJob | null>(null);
+  const [deepNote, setDeepNote] = useState<string | null>(null);
   const [lastChecked, setLastChecked] = useState<{ mode: "full" | "quick"; at: string } | null>(null);
+  const pollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const activeRunRef = useRef(0);
   const loading = loadingMode !== null;
 
+  function clearPoll() {
+    if (pollTimerRef.current) {
+      clearTimeout(pollTimerRef.current);
+      pollTimerRef.current = null;
+    }
+  }
+
+  useEffect(() => () => clearPoll(), []);
+
+  async function pollDeep(jobId: string, runToken: number) {
+    try {
+      const next = await fetchDeepDiagnosticsStatus(jobId);
+      if (runToken !== activeRunRef.current) return;
+      setDeepJob(next);
+      if (next.status === "completed" && next.report) {
+        setReport(next.report);
+        setLastChecked({ mode: "full", at: new Date().toLocaleTimeString() });
+        setLoadingMode(null);
+        setDeepNote(null);
+        return;
+      }
+      if (next.status === "cancelled") {
+        setLoadingMode(null);
+        setDeepNote("已取消深度核验（保留轻量结果）");
+        return;
+      }
+      if (next.status === "failed") {
+        setLoadingMode(null);
+        setError(true);
+        return;
+      }
+      pollTimerRef.current = setTimeout(() => {
+        void pollDeep(jobId, runToken);
+      }, 400);
+    } catch {
+      if (runToken !== activeRunRef.current) return;
+      setLoadingMode(null);
+      setError(true);
+    }
+  }
+
   async function run(download: boolean, quick = false) {
+    clearPoll();
+    activeRunRef.current += 1;
+    const runToken = activeRunRef.current;
     setError(false);
+    setDeepNote(null);
+    setDeepJob(null);
     setLoadingMode(download ? "export" : quick ? "quick" : "full");
     try {
       if (download) {
@@ -81,26 +146,65 @@ export function DiagnosticsCard() {
         link.href = URL.createObjectURL(blob);
         link.click();
         setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+        setLoadingMode(null);
+      } else if (quick) {
+        setReport(await fetchDiagnostics(true));
+        setLastChecked({ mode: "quick", at: new Date().toLocaleTimeString() });
+        setLoadingMode(null);
       } else {
-        setReport(await fetchDiagnostics(quick));
-        setLastChecked({ mode: quick ? "quick" : "full", at: new Date().toLocaleTimeString() });
+        // Return lightweight health status immediately, then verify thumbnails/backups in background.
+        const quickReport = await fetchDiagnostics(true);
+        if (runToken !== activeRunRef.current) return;
+        setReport(quickReport);
+        setLastChecked({ mode: "quick", at: new Date().toLocaleTimeString() });
+        const started = await startDeepDiagnostics();
+        if (runToken !== activeRunRef.current) return;
+        setDeepJob(started);
+        if (started.status === "completed" && started.report) {
+          setReport(started.report);
+          setLastChecked({ mode: "full", at: new Date().toLocaleTimeString() });
+          setLoadingMode(null);
+        } else {
+          pollTimerRef.current = setTimeout(() => {
+            void pollDeep(started.job_id, runToken);
+          }, 400);
+        }
       }
     } catch {
-      setError(true);
+      if (runToken === activeRunRef.current) {
+        setError(true);
+        setLoadingMode(null);
+      }
+    }
+  }
+
+  async function handleCancelDeep() {
+    if (!deepJob || deepJob.status !== "running") return;
+    clearPoll();
+    const runToken = activeRunRef.current;
+    try {
+      const cancelled = await cancelDeepDiagnostics(deepJob.job_id);
+      if (runToken !== activeRunRef.current) return;
+      setDeepJob(cancelled);
     } finally {
-      setLoadingMode(null);
+      if (runToken === activeRunRef.current) {
+        setLoadingMode(null);
+        setDeepNote("已取消深度核验（保留轻量结果）");
+      }
     }
   }
 
   const entries = Object.entries(report);
   const coreHealthy = report["普通图库运行健康"];
+  const deepProgress =
+    deepJob && deepJob.total > 0 ? Math.min(100, Math.round((deepJob.done / deepJob.total) * 100)) : 20;
 
   return (
     <SettingsCard>
       <Stack>
         <Title order={3}>一键体检（运行诊断）</Title>
         <Text size="sm" c="dimmed">
-          快速检查图库目录、数据库备份、缩略图和私密空间是否正常，有问题会直接给出处理建议。
+          先秒级输出轻量状态，再在后台深度核验缩略图与数据库备份，支持进度查看与随时取消。
         </Text>
         {entries.length > 0 && coreHealthy !== undefined && (
           <Alert color={coreHealthy ? "green" : "orange"} variant="light">
@@ -129,8 +233,24 @@ export function DiagnosticsCard() {
           );
         })}
         {loadingMode === "full" && (
+          <Stack gap={6}>
+            <Progress value={deepProgress} animated />
+            <Group justify="space-between">
+              <Text size="xs" c="dimmed">
+                后台深度核验中：{deepJob ? PHASE_LABELS[deepJob.phase] : "启动中"}
+                {deepJob && deepJob.total > 0 ? `（${deepJob.done} / ${deepJob.total}）` : "…"}
+              </Text>
+              {deepJob && deepJob.status === "running" && (
+                <Button size="compact-xs" variant="subtle" color="gray" onClick={() => void handleCancelDeep()}>
+                  取消深检
+                </Button>
+              )}
+            </Group>
+          </Stack>
+        )}
+        {deepNote && (
           <Text size="xs" c="dimmed">
-            正在扫描媒体与备份文件，文件较多时可能需要数秒…
+            {deepNote}
           </Text>
         )}
         {lastChecked && !loading && (

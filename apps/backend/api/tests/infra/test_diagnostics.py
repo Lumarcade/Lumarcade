@@ -132,6 +132,73 @@ class TestDiagnostics(APITestCase):
             target.write_bytes(target.read_bytes()[:512])
             self.assertFalse(valid_backup(target))
 
+    def test_backup_verify_rejects_unreadable_wal_and_newer_migrations(self):
+        import sqlite3
+        from contextlib import closing
+        from librephotos.backup_verify import verify_backup_file
+
+        with tempfile.TemporaryDirectory() as tmp:
+            target = Path(tmp) / "snap.sqlite3"
+            with closing(sqlite3.connect(target)) as db:
+                db.execute("CREATE TABLE django_migrations(id INTEGER PRIMARY KEY, app TEXT, name TEXT)")
+                db.execute("INSERT INTO django_migrations(app, name) VALUES ('api', '0001_initial')")
+                db.execute("INSERT INTO django_migrations(app, name) VALUES ('api', '9999_future')")
+                db.commit()
+
+            incompatible = verify_backup_file(target, known_api_migrations={"0001_initial"})
+            self.assertFalse(incompatible.ok)
+            self.assertEqual(incompatible.reason, "incompatible_newer_version")
+
+            compatible = verify_backup_file(
+                target,
+                known_api_migrations={"0001_initial", "9999_future"},
+                full_integrity=True,
+            )
+            self.assertTrue(compatible.ok)
+
+            wal = Path(str(target) + "-wal")
+            wal.write_bytes(b"wal")
+            with_wal = verify_backup_file(target, known_api_migrations={"0001_initial", "9999_future"})
+            self.assertFalse(with_wal.ok)
+            self.assertEqual(with_wal.reason, "incomplete_wal_or_journal")
+
+    def test_deep_diagnostics_start_status_and_cancel(self):
+        from api.views import diagnostics as diag_views
+
+        self._auth_admin()
+        started_jobs = []
+        with tempfile.TemporaryDirectory() as tmp, override_settings(MEDIA_ROOT=tmp):
+            (Path(tmp) / GRID_SQUARE_DIR).mkdir()
+            with patch.object(diag_views, "_start_deep_thread", side_effect=started_jobs.append):
+                start_res = self.client.post(self.url + "deep/")
+                self.assertEqual(start_res.status_code, 202)
+                job = start_res.json()
+                self.assertEqual(job["status"], "running")
+                self.assertEqual(len(started_jobs), 1)
+
+                status_res = self.client.get(f"{self.url}deep/{job['job_id']}/")
+                self.assertEqual(status_res.status_code, 200)
+                self.assertEqual(status_res.json()["job_id"], job["job_id"])
+
+                cancel_res = self.client.post(f"{self.url}deep/{job['job_id']}/cancel/")
+                self.assertEqual(cancel_res.status_code, 200)
+                self.assertEqual(cancel_res.json()["status"], "cancelled")
+
+            # Run a real synchronous job completion check
+            with (
+                patch.object(diag_views, "listening", return_value=False),
+                patch.object(diag_views, "_start_deep_thread", side_effect=diag_views._run_deep_job),
+            ):
+                done_res = self.client.post(self.url + "deep/")
+                self.assertEqual(done_res.status_code, 202)
+                job_id = done_res.json()["job_id"]
+                final = self.client.get(f"{self.url}deep/{job_id}/").json()
+                self.assertEqual(final["status"], "completed")
+                self.assertTrue(final["report"]["普通图库运行健康"])
+
+        self.assertEqual(self.client.get(self.url + "deep/missing-id/").status_code, 404)
+        self.assertEqual(self.client.post(self.url + "deep/missing-id/cancel/").status_code, 404)
+
     def test_quick_plan_tracks_applied_migrations(self):
         from api.views.diagnostics import _quick_migration_check
 

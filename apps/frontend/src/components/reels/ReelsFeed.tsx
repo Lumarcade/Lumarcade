@@ -16,6 +16,9 @@ import { useReelsInteractions } from "./useReelsInteractions";
 import { useReelsQueue, type ReelsBatchFetcher, type ReelsOrientation, type ReelsPhoto } from "./useReelsQueue";
 
 const AUTO_ADVANCE_SECONDS = 3;
+const REELS_MAX_WINDOW = 32;
+const REELS_TRIM_TRIGGER_INDEX = 16;
+const REELS_KEEP_BEHIND = 10;
 const PlaybackRateSchema = z.number().min(0.5).max(4).catch(1);
 
 type ReelsFeedProps = Readonly<{
@@ -64,15 +67,18 @@ export function ReelsFeed({ onBack, fetcher }: ReelsFeedProps) {
   itemsLengthRef.current = items.length;
   const anchor = useRef<HTMLDivElement | null>(null);
   React.useLayoutEffect(() => {
+    slideRefs.current.length = items.length;
     if (anchor.current) {
       anchor.current.scrollIntoView({ behavior: "instant", block: "start" });
       anchor.current = null;
     }
-    if (items.length <= 88 || activeIndex < 48) return;
+    if (items.length <= REELS_MAX_WINDOW || activeIndex < REELS_TRIM_TRIGGER_INDEX) return;
+    const drop = activeIndex - REELS_KEEP_BEHIND;
+    if (drop <= 0) return;
     anchor.current = slideRefs.current[activeIndex] ?? null;
-    for (const entry of items.slice(0, 48)) progressByKeyRef.current.delete(entry.key);
-    trimStart(48);
-    setActiveIndex(activeIndex - 48);
+    for (const entry of items.slice(0, drop)) progressByKeyRef.current.delete(entry.key);
+    trimStart(drop);
+    setActiveIndex(activeIndex - drop);
   }, [activeIndex, items, trimStart]);
   const topBar = useTopBarAutoFade(isInitialLoading || items.length === 0);
 
@@ -175,6 +181,7 @@ export function ReelsFeed({ onBack, fetcher }: ReelsFeedProps) {
     (next: ReelsOrientation) => {
       if (next === orientation) return;
       cancelCountdown();
+      progressByKeyRef.current.clear();
       clearReelsSession();
       setActiveIndex(0);
       setOrientation(next);
@@ -240,7 +247,7 @@ export function ReelsFeed({ onBack, fetcher }: ReelsFeedProps) {
                 }}
                 className={classes.slide}
               >
-                {Math.abs(index - activeIndex) <= 7 && (
+                {Math.abs(index - activeIndex) <= 2 && (
                   <ReelSlide
                     photo={entry.photo}
                     slot={slotFor(index, activeIndex)}

@@ -2780,6 +2780,32 @@ export async function exportDiagnostics(client: ApiClient): Promise<Blob> {
   return client.getBlob("/diagnostics/?export=1");
 }
 
+const DeepDiagnosticsJobSchema = z.object({
+  job_id: z.string(),
+  status: z.enum(["running", "completed", "cancelled", "failed"]),
+  phase: z.enum(["queued", "thumbnails", "backups", "finalize", "done"]),
+  done: z.number(),
+  total: z.number(),
+  report: z.record(z.string(), z.boolean()).nullable(),
+});
+
+export type DeepDiagnosticsJob = z.infer<typeof DeepDiagnosticsJobSchema>;
+
+export async function startDeepDiagnostics(client: ApiClient): Promise<DeepDiagnosticsJob> {
+  const result = await client.post<unknown>("/diagnostics/deep/", {});
+  return parseResponse(DeepDiagnosticsJobSchema, result, "start deep diagnostics");
+}
+
+export async function fetchDeepDiagnosticsStatus(client: ApiClient, jobId: string): Promise<DeepDiagnosticsJob> {
+  const result = await client.get<unknown>(`/diagnostics/deep/${encodeURIComponent(jobId)}/`);
+  return parseResponse(DeepDiagnosticsJobSchema, result, "deep diagnostics status");
+}
+
+export async function cancelDeepDiagnostics(client: ApiClient, jobId: string): Promise<DeepDiagnosticsJob> {
+  const result = await client.post<unknown>(`/diagnostics/deep/${encodeURIComponent(jobId)}/cancel/`, {});
+  return parseResponse(DeepDiagnosticsJobSchema, result, "cancel deep diagnostics");
+}
+
 /* ---- health ------------------------------------------------------------- */
 
 const READY: S.BackendReadiness = { state: "ready" };

@@ -34,6 +34,8 @@ from django.core import checks
 from django.db.backends.base.base import BaseDatabaseWrapper
 from django.db.migrations.executor import MigrationExecutor
 
+from librephotos.backup_verify import BackupCheckResult, verify_backup_file
+
 BACKUP_DIR_NAME = "backups"
 BACKUP_PREFIX = "librephotos-"
 BACKUP_SUFFIX = ".sqlite3"
@@ -153,6 +155,11 @@ def copy_database(source: Path, target: Path) -> None:
         # pages=-1: everything in one step. Never incremental, see the module docstring.
         src.backup(dst, pages=-1)
         dst.execute("PRAGMA journal_mode=DELETE")
+
+
+def verify_backup_snapshot(path: Path, *, full_integrity: bool = False) -> BackupCheckResult:
+    """Validate a backup file's readability, SQLite integrity, and migration schema."""
+    return verify_backup_file(path, full_integrity=full_integrity)
 
 
 def verify_database(path: Path) -> None:

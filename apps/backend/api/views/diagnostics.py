@@ -2,29 +2,43 @@ import json
 import os
 import shutil
 import socket
-import sqlite3
+import threading
 import tempfile
-from contextlib import closing
+import uuid
+from collections.abc import Callable
 from functools import lru_cache
 from pathlib import Path
+from typing import Any
 
 from django.conf import settings
 from django.db import connection
 from django.db.migrations.executor import MigrationExecutor
+from django.db.migrations.loader import MigrationLoader
 from django.db.migrations.recorder import MigrationRecorder
 from django.http import HttpResponse
 from drf_spectacular.utils import extend_schema
+from rest_framework import status as http_status
+from rest_framework.exceptions import NotFound
 from rest_framework.permissions import IsAdminUser
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from api.models import LongRunningJob
-from api.models.thumbnail import GRID_SQUARE_DIR, Thumbnail
 from api.drf.exceptions import Conflict
 from api.drf.params import parse_query
-from api.runtime.release_guard import notes
-from api.serializers.diagnostics import DiagnosticsQuery, REPORT_SCHEMA
+from api.models import LongRunningJob
+from api.models.thumbnail import GRID_SQUARE_DIR, Thumbnail
 from api.runtime.db_backup import backup_dir, sqlite_file
+from api.runtime.release_guard import notes
+from api.serializers.diagnostics import (
+    REPORT_SCHEMA,
+    DeepDiagnosticsJobSerializer,
+    DiagnosticsQuery,
+)
+from librephotos.backup_verify import verify_backup_file
+
+_DEEP_JOBS: dict[str, dict[str, Any]] = {}
+_DEEP_JOBS_LOCK = threading.Lock()
+_MAX_DEEP_JOBS = 16
 
 
 def listening(port):
@@ -52,7 +66,18 @@ def _dir_writable(path: Path) -> bool:
         return False
 
 
-def _grid_thumbnails_complete(root: Path) -> bool:
+@lru_cache(maxsize=1)
+def _known_api_migrations() -> set[str]:
+    loader = MigrationLoader(None, load=True)
+    return {name for app, name in loader.disk_migrations if app == "api"}
+
+
+def _grid_thumbnails_complete(
+    root: Path,
+    *,
+    on_progress: Callable[[int, int], None] | None = None,
+    cancel_event: threading.Event | None = None,
+) -> bool:
     if Thumbnail.objects.exclude(thumbnail_big="").filter(square_thumbnail_250="").exists():
         return False
     grid_dir = root / GRID_SQUARE_DIR
@@ -62,33 +87,30 @@ def _grid_thumbnails_complete(root: Path) -> bool:
     except OSError:
         return False
     prefix = f"{GRID_SQUARE_DIR}/"
-    paths = Thumbnail.objects.exclude(square_thumbnail_250="").values_list(
-        "square_thumbnail_250", flat=True
-    )
+    qs = Thumbnail.objects.exclude(square_thumbnail_250="")
+    total = qs.count() if on_progress is not None else 0
+    if on_progress is not None:
+        on_progress(0, total)
+    paths = qs.values_list("square_thumbnail_250", flat=True)
+    done = 0
     for rel_path in paths.iterator(chunk_size=1000):
+        if cancel_event is not None and cancel_event.is_set():
+            return False
         rel = str(rel_path).replace("\\", "/")
-        if rel.startswith(prefix) and "/" not in rel[len(prefix):]:
-            if rel[len(prefix):] not in existing:
+        if rel.startswith(prefix) and "/" not in rel[len(prefix) :]:
+            if rel[len(prefix) :] not in existing:
                 return False
         elif not (root / rel).is_file():
             return False
+        done += 1
+        if on_progress is not None and (done % 200 == 0 or done == total):
+            on_progress(done, total)
     return True
 
 
 def valid_backup(path: Path) -> bool:
     """Check a finished standalone snapshot without creating SQLite side files."""
-    try:
-        if not path.is_file() or path.stat().st_size < 512:
-            return False
-        if any(Path(str(path) + suffix).exists() for suffix in ("-wal", "-journal")):
-            return False
-        with closing(sqlite3.connect(path.as_uri() + "?mode=ro&immutable=1", uri=True)) as db:
-            return (
-                db.execute("PRAGMA quick_check").fetchone() == ("ok",)
-                and db.execute("SELECT 1 FROM django_migrations WHERE app='api' LIMIT 1").fetchone() is not None
-            )
-    except (OSError, sqlite3.Error, ValueError):
-        return False
+    return verify_backup_file(path, known_api_migrations=_known_api_migrations()).ok
 
 
 def _migration_check():
@@ -103,18 +125,51 @@ def _quick_migration_check(alias, applied):
     return _migration_check()
 
 
-def status(quick=False):
+def status(
+    quick=False,
+    *,
+    on_progress: Callable[[str, int, int], None] | None = None,
+    cancel_event: threading.Event | None = None,
+):
     root = Path(settings.MEDIA_ROOT)
     db = sqlite_file(connection)
     backup_writable = True if db is None else _dir_writable(backup_dir(db))
-    details = {}
-    if not quick:
-        details["更新前备份可用"] = bool(
-            db and any(valid_backup(path) for path in backup_dir(db).glob("*.sqlite3"))
-        )
+    details: dict[str, bool] = {}
     grid_dir_ok = (root / GRID_SQUARE_DIR).is_dir()
     if not quick:
-        details["网格缩略图完整"] = grid_dir_ok and _grid_thumbnails_complete(root)
+        if on_progress is not None:
+            on_progress("thumbnails", 0, 0)
+        thumb_ok = grid_dir_ok and _grid_thumbnails_complete(
+            root,
+            on_progress=(
+                (lambda done, total: on_progress("thumbnails", done, total))
+                if on_progress is not None
+                else None
+            ),
+            cancel_event=cancel_event,
+        )
+        if cancel_event is not None and cancel_event.is_set():
+            return {}
+        details["网格缩略图完整"] = thumb_ok
+
+        backup_paths = list(backup_dir(db).glob("*.sqlite3")) if db else []
+        if on_progress is not None:
+            on_progress("backups", 0, len(backup_paths))
+        backup_ok = False
+        for idx, path in enumerate(backup_paths, start=1):
+            if cancel_event is not None and cancel_event.is_set():
+                return {}
+            if valid_backup(path):
+                backup_ok = True
+                if on_progress is not None:
+                    on_progress("backups", len(backup_paths), len(backup_paths))
+                break
+            if on_progress is not None:
+                on_progress("backups", idx, len(backup_paths))
+        details["更新前备份可用"] = bool(db and backup_ok)
+
+    if on_progress is not None:
+        on_progress("finalize", 0, 1)
     if quick:
         applied = frozenset(MigrationRecorder(connection).applied_migrations())
         migrated = _quick_migration_check(connection.alias, applied)
@@ -148,6 +203,94 @@ def status(quick=False):
     }
 
 
+def _validate_report(report: dict[str, bool]) -> None:
+    if not report or any(not isinstance(value, bool) for value in report.values()):
+        raise Conflict("无法安全导出诊断报告")
+    body = json.dumps(report, ensure_ascii=False, indent=2)
+    try:
+        notes(body, "diagnostics")
+    except ValueError as exc:
+        raise Conflict("无法安全导出诊断报告") from exc
+
+
+def _serialize_deep_job(job: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "job_id": job["job_id"],
+        "status": job["status"],
+        "phase": job["phase"],
+        "done": job["done"],
+        "total": job["total"],
+        "report": job["report"],
+    }
+
+
+def _update_deep_job(job_id: str, **fields: Any) -> None:
+    with _DEEP_JOBS_LOCK:
+        job = _DEEP_JOBS.get(job_id)
+        if job is None:
+            return
+        if job["status"] == "cancelled" and fields.get("status") != "cancelled":
+            return
+        job.update(fields)
+
+
+def _run_deep_job(job_id: str) -> None:
+    with _DEEP_JOBS_LOCK:
+        job = _DEEP_JOBS.get(job_id)
+        if job is None:
+            return
+        cancel_event: threading.Event = job["cancel_event"]
+
+    try:
+        report = status(
+            quick=False,
+            on_progress=lambda phase, done, total: _update_deep_job(
+                job_id, phase=phase, done=done, total=total
+            ),
+            cancel_event=cancel_event,
+        )
+        if cancel_event.is_set():
+            _update_deep_job(job_id, status="cancelled", phase="done")
+            return
+        _validate_report(report)
+        _update_deep_job(job_id, status="completed", phase="done", done=1, total=1, report=report)
+    except Exception:
+        _update_deep_job(job_id, status="failed", phase="done")
+    finally:
+        connection.close()
+
+
+def _start_deep_thread(job_id: str) -> None:
+    thread = threading.Thread(
+        target=_run_deep_job,
+        args=(job_id,),
+        name=f"diagnostics-deep-{job_id[:8]}",
+        daemon=True,
+    )
+    thread.start()
+
+
+def _create_deep_job() -> dict[str, Any]:
+    job_id = uuid.uuid4().hex
+    job: dict[str, Any] = {
+        "job_id": job_id,
+        "status": "running",
+        "phase": "queued",
+        "done": 0,
+        "total": 0,
+        "report": None,
+        "cancel_event": threading.Event(),
+    }
+    with _DEEP_JOBS_LOCK:
+        while len(_DEEP_JOBS) >= _MAX_DEEP_JOBS:
+            oldest = next(iter(_DEEP_JOBS))
+            _DEEP_JOBS.pop(oldest, None)
+        _DEEP_JOBS[job_id] = job
+        snapshot = _serialize_deep_job(job)
+    _start_deep_thread(job_id)
+    return snapshot
+
+
 class Diagnostics(APIView):
     permission_classes = (IsAdminUser,)
 
@@ -155,13 +298,8 @@ class Diagnostics(APIView):
     def get(self, request):
         options = parse_query(request, DiagnosticsQuery)
         report = status(quick=True) if options["quick"] and not options["export"] else status()
-        if any(not isinstance(value, bool) for value in report.values()):
-            raise Conflict("无法安全导出诊断报告")
+        _validate_report(report)
         body = json.dumps(report, ensure_ascii=False, indent=2)
-        try:
-            notes(body, "diagnostics")
-        except ValueError as exc:
-            raise Conflict("无法安全导出诊断报告") from exc
         if options["export"]:
             result = HttpResponse(body, content_type="application/json")
             result["Content-Disposition"] = 'attachment; filename="diagnostics.json"'
@@ -169,3 +307,48 @@ class Diagnostics(APIView):
             result = Response(report)
         result["Cache-Control"] = "private, no-store"
         return result
+
+
+class DiagnosticsDeepStartView(APIView):
+    permission_classes = (IsAdminUser,)
+
+    @extend_schema(request=None, responses={202: DeepDiagnosticsJobSerializer})
+    def post(self, request):
+        payload = _create_deep_job()
+        response = Response(payload, status=http_status.HTTP_202_ACCEPTED)
+        response["Cache-Control"] = "private, no-store"
+        return response
+
+
+class DiagnosticsDeepStatusView(APIView):
+    permission_classes = (IsAdminUser,)
+
+    @extend_schema(responses={200: DeepDiagnosticsJobSerializer})
+    def get(self, request, job_id: str):
+        with _DEEP_JOBS_LOCK:
+            job = _DEEP_JOBS.get(job_id)
+            if job is None:
+                raise NotFound("诊断任务不存在")
+            payload = _serialize_deep_job(job)
+        response = Response(payload)
+        response["Cache-Control"] = "private, no-store"
+        return response
+
+
+class DiagnosticsDeepCancelView(APIView):
+    permission_classes = (IsAdminUser,)
+
+    @extend_schema(request=None, responses={200: DeepDiagnosticsJobSerializer})
+    def post(self, request, job_id: str):
+        with _DEEP_JOBS_LOCK:
+            job = _DEEP_JOBS.get(job_id)
+            if job is None:
+                raise NotFound("诊断任务不存在")
+            job["cancel_event"].set()
+            if job["status"] == "running":
+                job["status"] = "cancelled"
+                job["phase"] = "done"
+            payload = _serialize_deep_job(job)
+        response = Response(payload)
+        response["Cache-Control"] = "private, no-store"
+        return response

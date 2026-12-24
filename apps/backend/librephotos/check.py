@@ -20,6 +20,7 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
+from librephotos.backup_verify import verify_backup_file
 from librephotos.versioning import is_local_build
 
 VERSION_FILE = "LOCAL_VERSION.txt"
@@ -144,23 +145,32 @@ def _backup_line(backup: Path) -> str:
 
 
 def _report_backups(data: Path) -> int:
-    """Print the backup lines; 1 when a configured off-disk folder has no copy (1.6.0.31)."""
+    """Print the backup lines; 1 when a backup is invalid or a configured off-disk folder has no copy."""
+    failed = False
     backup = _newest_backup(data)
     if backup is not None:
-        print(f"Last backup : {_backup_line(backup)}")
+        check_result = verify_backup_file(backup)
+        tag = "[OK]" if check_result.ok else f"[INVALID - {check_result.reason}]"
+        print(f"Last backup : {_backup_line(backup)}  {tag}")
         print(f"Backup file : {backup}")
+        if not check_result.ok:
+            failed = True
 
     destination = _off_disk_destination(data)
     if destination is None:
-        return 0
+        return 1 if failed else 0
     off_disk = _newest_in(destination)
     if off_disk is None:
         # A folder the user set and that now has no copy: worth a look.
         print(f"Off-disk    : MISSING - no backup in {destination}")
         return 1
-    print(f"Off-disk    : {_backup_line(off_disk)}")
+    off_result = verify_backup_file(off_disk)
+    off_tag = "[OK]" if off_result.ok else f"[INVALID - {off_result.reason}]"
+    print(f"Off-disk    : {_backup_line(off_disk)}  {off_tag}")
     print(f"Off-disk at : {off_disk}")
-    return 0
+    if not off_result.ok:
+        failed = True
+    return 1 if failed else 0
 
 
 def run(data_dir: str, root: str | None = None) -> int:

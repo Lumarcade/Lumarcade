@@ -7,10 +7,11 @@ import {
   IconLibraryPhoto,
   IconTrash,
 } from "@tabler/icons-react";
-import { memo } from "react";
+import { memo, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { mediaUrl } from "../../api_client/media/mediaUrl";
 import { convertedUrl } from "../../util/videoPlayback";
+import { releaseVideoElement } from "../lightbox/useReelsPlayerSync";
 import { VideoPlayer } from "../lightbox/VideoPlayer";
 import classes from "./ReelsFeed.module.css";
 import type { ReelsPhoto } from "./useReelsQueue";
@@ -81,6 +82,14 @@ export const ReelSlide = memo(function ReelSlide({
   const hash = photo.image_hash || photo.id;
   const posterUrl = mediaUrl.bigThumbnail(hash);
   const videoUrl = mediaUrl.video(hash);
+  const preloadVideoRef = useRef<HTMLVideoElement | null>(null);
+
+  useEffect(() => {
+    const preloadEl = preloadVideoRef.current;
+    return () => {
+      releaseVideoElement(preloadEl);
+    };
+  }, [videoUrl, slot, preloadNext]);
 
   if (slot === "far") {
     return null;
@@ -92,6 +101,7 @@ export const ReelSlide = memo(function ReelSlide({
         <img data-testid="reels-poster" src={posterUrl} alt="" className={classes.poster} />
         {preloadNext && shouldPreloadNextVideo() && (
           <video
+            ref={preloadVideoRef}
             data-testid="reels-preload"
             src={videoUrl}
             preload="metadata"

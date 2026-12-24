@@ -574,4 +574,28 @@ describe("ReelsFeed", () => {
     });
     expect(container.querySelector('[data-testid="reels-video-player"]')?.getAttribute("data-controls")).toBe("true");
   });
+
+  it("evicts distant slides with a sliding window and releases preload video buffers on switch", async () => {
+    const videos = Array.from({ length: 40 }, (_, i) => makeVideo(`v${i + 1}`));
+    const fetcher = vi.fn<ReelsBatchFetcher>().mockResolvedValueOnce(videos).mockResolvedValue([]);
+    await renderFeed(fetcher);
+
+    expect(container.querySelectorAll("[data-reel-index]")).toHaveLength(40);
+    const firstPreload = container.querySelector('[data-testid="reels-preload"]') as HTMLVideoElement | null;
+    expect(firstPreload).not.toBeNull();
+    const preloadPause = firstPreload ? vi.spyOn(firstPreload, "pause").mockImplementation(() => {}) : null;
+    const preloadLoad = firstPreload ? vi.spyOn(firstPreload, "load").mockImplementation(() => {}) : null;
+
+    // Advance 18 times so activeIndex crosses REELS_TRIM_TRIGGER_INDEX (16) with items.length > REELS_MAX_WINDOW (32)
+    for (let step = 0; step < 18; step += 1) {
+      await act(async () => {
+        window.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown" }));
+      });
+    }
+
+    expect(preloadPause).toHaveBeenCalled();
+    expect(preloadLoad).toHaveBeenCalled();
+    expect(container.querySelectorAll("[data-reel-index]").length).toBeLessThanOrEqual(34);
+    expect(container.querySelector('[data-testid="reels-video-player"]')?.getAttribute("data-photo-id")).toBe("v19");
+  });
 });

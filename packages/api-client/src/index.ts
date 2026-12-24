@@ -15,7 +15,7 @@
 export * from "./core";
 export * from "./hooks";
 export * from "./polling";
-export type { OptionalComponentInfo, OptionalComponentStatus } from "./endpoints";
+export type { DeepDiagnosticsJob, OptionalComponentInfo, OptionalComponentStatus } from "./endpoints";
 export type {
   AIRestoreConfig,
   AIRestoreConfigPatch,

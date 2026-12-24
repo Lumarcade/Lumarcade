@@ -34,6 +34,14 @@ def _make_db(path: Path) -> None:
     conn.close()
 
 
+def _make_valid_backup(path: Path) -> None:
+    conn = sqlite3.connect(str(path))
+    conn.execute("CREATE TABLE django_migrations (id INTEGER PRIMARY KEY, app TEXT, name TEXT)")
+    conn.execute("INSERT INTO django_migrations (app, name) VALUES ('api', '0001_initial')")
+    conn.commit()
+    conn.close()
+
+
 class CheckTest(SimpleTestCase):
     def test_reports_missing_data_dir(self):
         self.assertEqual(check.run("/nonexistent-dir-xyz"), 2)
@@ -106,13 +114,15 @@ class CheckTest(SimpleTestCase):
             beside = Path(tmp) / "备份" / "db-1.6.0.8-20261126"
             beside.mkdir(parents=True)
             backup = beside / "librephotos.sqlite3"
-            backup.write_bytes(b"x" * 2048)
+            _make_valid_backup(backup)
             out = io.StringIO()
             with contextlib.redirect_stdout(out):
-                check.run(str(data))
+                status = check.run(str(data))
 
         report = out.getvalue()
+        self.assertEqual(status, 0)
         self.assertIn("Last backup :", report)
+        self.assertIn("[OK]", report)
         self.assertIn(str(backup), report)
 
     def test_no_backup_line_before_the_first_copy(self):
@@ -141,7 +151,7 @@ class CheckTest(SimpleTestCase):
             off_disk = Path(tmp) / "usb" / "备份"
             off_disk.mkdir(parents=True)
             copy = off_disk / "librephotos-1.6.0.31-20261127T010000Z.sqlite3"
-            copy.write_bytes(b"x" * 2048)
+            _make_valid_backup(copy)
             (data / check.DESTINATION_FILE).write_text(str(off_disk), encoding="utf-8")
             out = io.StringIO()
             with contextlib.redirect_stdout(out):
@@ -170,6 +180,26 @@ class CheckTest(SimpleTestCase):
         report = out.getvalue()
         self.assertIn("Off-disk    : MISSING", report)
         self.assertEqual(status, 1)
+
+    def test_corrupt_or_empty_backup_is_flagged_invalid(self):
+        import contextlib
+        import io
+
+        with tempfile.TemporaryDirectory() as tmp:
+            data = Path(tmp) / "data"
+            (data / "db").mkdir(parents=True)
+            _make_db(data / "db" / "librephotos.sqlite3")
+            beside = Path(tmp) / "备份" / "db-bad"
+            beside.mkdir(parents=True)
+            backup = beside / "librephotos.sqlite3"
+            backup.write_bytes(b"not-a-sqlite-file" * 64)
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                status = check.run(str(data))
+
+        report = out.getvalue()
+        self.assertEqual(status, 1)
+        self.assertIn("INVALID - invalid_sqlite_header", report)
 
     def test_low_free_space_marks_failure(self):
         with tempfile.TemporaryDirectory() as tmp:
