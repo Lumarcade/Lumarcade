@@ -1,6 +1,6 @@
 import { ActionIcon, Menu, Popover, Tooltip } from "@mantine/core";
 import { useDisclosure } from "@mantine/hooks";
-import { IconAdjustmentsHorizontal, IconDots } from "@tabler/icons-react";
+import { IconAdjustmentsHorizontal, IconDotsVertical } from "@tabler/icons-react";
 import React, { useContext } from "react";
 import { useTranslation } from "react-i18next";
 import { ICON_SIZE, TOOLBAR_ACTION_SIZE } from "../../uiConstants";
@@ -48,14 +48,18 @@ export function HeaderActionsMenu({ label, children, triggerRef }: Props) {
       opened={viewOpened}
       onChange={next => (next ? view.open() : view.close())}
       position="bottom-end"
-      width={260}
+      width="min(320px, 94vw)"
       shadow="md"
       trapFocus
     >
       <Popover.Target>
         <span className={classes.anchor}>{button}</span>
       </Popover.Target>
-      <Popover.Dropdown aria-label={t("photodisplay.settings")} role="dialog">
+      <Popover.Dropdown
+        style={{ maxHeight: "70dvh", overflowY: "auto" }}
+        aria-label={t("photodisplay.settings")}
+        role="dialog"
+      >
         {viewOptions}
       </Popover.Dropdown>
     </Popover>
@@ -74,7 +78,7 @@ export function HeaderActionsMenu({ label, children, triggerRef }: Props) {
           aria-expanded={viewOpened}
           onClick={view.toggle}
         >
-          <IconAdjustmentsHorizontal size={ICON_SIZE.toolbar} />
+          <IconDotsVertical size={ICON_SIZE.toolbar} />
         </ActionIcon>
       </Tooltip>
     );
@@ -102,7 +106,7 @@ export function HeaderActionsMenu({ label, children, triggerRef }: Props) {
             size={TOOLBAR_ACTION_SIZE}
             aria-label={label}
           >
-            <IconDots size={ICON_SIZE.toolbar} />
+            <IconDotsVertical size={ICON_SIZE.toolbar} />
           </ActionIcon>
         </Tooltip>
       </Menu.Target>

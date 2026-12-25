@@ -1,13 +1,20 @@
-import { Group, Skeleton, Stack, Text, UnstyledButton } from "@mantine/core";
+import { Group, Skeleton, Stack, Text } from "@mantine/core";
 import {
   IconArchive,
+  IconCopy,
   IconEyeOff,
+  IconFile,
   IconFileText,
   IconFolder,
+  IconLibrary,
+  IconReport,
   IconScreenshot,
   IconSettingsAutomation,
+  IconStar,
   IconTag,
   IconTags,
+  IconTrash,
+  IconVideo,
 } from "@tabler/icons-react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import clsx from "clsx";
@@ -17,14 +24,14 @@ import {
   useAllFolderSubfolders,
   useFetchAutoAlbumsQuery,
   useFetchPeopleAlbumsQuery,
+  useFetchPlacesAlbumsQuery,
   useFetchThingsAlbumsQuery,
   useFetchUserAlbumsQuery,
 } from "../../../api_client/albums/hooks";
 import { useFetchTagsQuery } from "../../../api_client/tags/hooks";
 import { AlbumSection, AlbumSectionHeading, HUB_CARD_WIDTH } from "../../../components/album/AlbumSection";
 import classes from "../../../components/album/AlbumSection.module.css";
-import { BlindBoxEntry } from "../../../components/album/BlindBoxCard";
-import { FolderCoverTile } from "../../../components/album/FolderCoverTile";
+import { HubLink } from "../../../components/album/HubLink";
 import { HubPeopleRow } from "../../../components/album/HubPeopleRow";
 import { NewAlbumButton } from "../../../components/album/NewAlbumButton";
 import { OcrDrawerEntry } from "../../../components/album/OcrDrawer";
@@ -33,7 +40,7 @@ import { SwipeCleanupEntry } from "../../../components/album/SwipeCleanup";
 import { UserAlbumCard } from "../../../components/album/UserAlbumCard";
 import { DeleteUserAlbumModal, RenameUserAlbumModal } from "../../../components/album/UserAlbumModals";
 import { useUserAlbumDialogs } from "../../../components/album/useUserAlbumDialogs";
-import { YearCompareEntry } from "../../../components/album/YearCompareCard";
+import { CollectionCard } from "../../../components/common/CollectionCard";
 import { ErrorState } from "../../../components/common/ErrorState";
 import { useListFailure } from "../../../components/common/useListFailure";
 import { PageBody } from "../../../components/PageBody";
@@ -55,6 +62,7 @@ function AlbumExplore() {
 
   const albumDialogs = useUserAlbumDialogs();
   // Fetch all album types
+  const places = useFetchPlacesAlbumsQuery();
   const peopleQuery = useFetchPeopleAlbumsQuery();
   const { data: peopleAlbums, isLoading: isLoadingPeople } = peopleQuery;
   const peopleFailure = useListFailure(peopleQuery);
@@ -110,85 +118,78 @@ function AlbumExplore() {
 
   return (
     <>
-      <PageHeader title={t("explore.title")} />
+      <PageHeader title={t("sidemenu.albums")} />
       {/* 24px from the header block to the first section (its 12px and these), 40px between sections */}
       <PageBody gap={0} pt={12}>
         {/* One left edge for every section */}
         <Stack gap={40}>
-          {/* Auto-mapped Local Folder Albums (#11): visible out of the box */}
-          {(isLoadingFolders || folders.length > 0 || foldersFailure) && (
-            <div className={classes.section}>
-              <AlbumSectionHeading
+          <section>
+            <AlbumSectionHeading title={t("hub.frequent")} />
+            <div className={classes.hubGrid}>
+              <HubLink to="/" label={t("hub.all")} icon={IconLibrary} />
+              <HubLink to="/favorites" label={t("sidemenu.favorites")} icon={IconStar} />
+              <AlbumSection
                 title={t("explore.localFolders")}
-                summary={t("explore.folderCount", { count: folders.length })}
+                icon={<IconFolder size={20} stroke={1.5} />}
+                albums={foldersPreview}
                 viewAllLink="/album/folder"
+                isLoading={isLoadingFolders}
+                error={foldersFailure}
+                count={folders.length}
+                countLabel={t("explore.folderCount", { count: folders.length })}
+                variant="card"
               />
-              {isLoadingFolders ? (
-                <div className={clsx(classes.hubGrid, classes.hubRow)}>
-                  {[1, 2, 3, 4, 5].map(i => (
-                    <Skeleton key={i} className={classes.hubSkeleton} radius={12} />
-                  ))}
-                </div>
-              ) : foldersFailure ? (
-                <ErrorState failure={foldersFailure} compact />
-              ) : (
-                <div className={clsx(classes.hubGrid, classes.hubRow)}>
-                  {folders.slice(0, HUB_ROW_MAX).map(folder => (
-                    <FolderCoverTile key={folder.path} folder={folder} size={HUB_CARD_WIDTH} />
-                  ))}
-                </div>
-              )}
             </div>
-          )}
-
-          {/* My Albums - using UserAlbumCard component + NewAlbumButton */}
-          <div className={classes.section}>
-            <Group justify="space-between" align="center" wrap="wrap" gap="xs">
-              <AlbumSectionHeading
-                title={t("sidemenu.myalbums")}
-                summary={t("explore.albumCount", { count: userAlbums?.length ?? 0 })}
-                viewAllLink="/album/user"
-              />
-              <NewAlbumButton existingTitles={userAlbums?.map(album => album.title) ?? []} />
-            </Group>
-
-            {isLoadingUser ? (
-              <div className={clsx(classes.hubGrid, classes.hubRow)}>
-                {[1, 2, 3, 4, 5].map(i => (
-                  <Skeleton key={i} className={classes.hubSkeleton} radius={12} />
-                ))}
-              </div>
-            ) : userAlbumsFailure ? (
-              <ErrorState failure={userAlbumsFailure} compact />
-            ) : !userAlbums || userAlbums.length === 0 ? (
-              <div className={classes.emptyState}>
-                <Stack gap={4} align="center">
-                  <Text c="dimmed">{t("explore.noAlbums")}</Text>
-                  {/* How to make one: there is no "new album" button */}
-                  <Text c="dimmed" size="sm" ta="center">
-                    {t("emptystate.useralbums.description")}
-                  </Text>
-                </Stack>
-              </div>
-            ) : (
-              // The same grid as the Collections under it, first line only: one card width on the hub
-              // (a phone scrolls the row sideways through more of them)
-              <div className={clsx(classes.hubGrid, classes.hubRow)}>
-                {userAlbums.slice(0, HUB_ROW_MAX).map(album => (
-                  <UserAlbumCard
-                    key={album.id}
-                    album={album}
-                    size={HUB_CARD_WIDTH}
-                    showActions
-                    onRename={albumDialogs.rename.open}
-                    onShare={albumDialogs.share.open}
-                    onDelete={albumDialogs.remove.open}
+            <Stack mt="lg">
+              {/* My Albums - using UserAlbumCard component + NewAlbumButton */}
+              <div className={classes.section}>
+                <Group justify="space-between" align="center" wrap="wrap" gap="xs">
+                  <AlbumSectionHeading
+                    title={t("sidemenu.myalbums")}
+                    summary={t("explore.albumCount", { count: userAlbums?.length ?? 0 })}
+                    viewAllLink="/album/user"
                   />
-                ))}
-              </div>
-            )}
-          </div>
+                  <NewAlbumButton existingTitles={userAlbums?.map(album => album.title) ?? []} />
+                </Group>
 
+                {isLoadingUser ? (
+                  <div className={clsx(classes.hubGrid, classes.hubRow)}>
+                    {[1, 2, 3, 4, 5].map(i => (
+                      <Skeleton key={i} className={classes.hubSkeleton} radius={12} />
+                    ))}
+                  </div>
+                ) : userAlbumsFailure ? (
+                  <ErrorState failure={userAlbumsFailure} compact />
+                ) : !userAlbums || userAlbums.length === 0 ? (
+                  <div className={classes.emptyState}>
+                    <Stack gap={4} align="center">
+                      <Text c="dimmed">{t("explore.noAlbums")}</Text>
+                      {/* How to make one: there is no "new album" button */}
+                      <Text c="dimmed" size="sm" ta="center">
+                        {t("emptystate.useralbums.description")}
+                      </Text>
+                    </Stack>
+                  </div>
+                ) : (
+                  // The same grid as the Collections under it, first line only: one card width on the hub
+                  // (a phone scrolls the row sideways through more of them)
+                  <div className={clsx(classes.hubGrid, classes.hubRow)}>
+                    {userAlbums.slice(0, HUB_ROW_MAX).map(album => (
+                      <UserAlbumCard
+                        key={album.id}
+                        album={album}
+                        size={HUB_CARD_WIDTH}
+                        showActions
+                        onRename={albumDialogs.rename.open}
+                        onShare={albumDialogs.share.open}
+                        onDelete={albumDialogs.remove.open}
+                      />
+                    ))}
+                  </div>
+                )}
+              </div>
+            </Stack>
+          </section>
           {/* People: the People page's portrait cards, in one row */}
           <HubPeopleRow
             people={peopleAlbums && shownPeople(peopleAlbums)}
@@ -196,15 +197,32 @@ function AlbumExplore() {
             error={peopleFailure}
           />
 
-          {/* Category cards: five of them, so one row on large screens, in My Albums' grid */}
+          <section>
+            <AlbumSectionHeading title={t("sidemenu.places")} viewAllLink="/album/places" />
+            <div className={clsx(classes.hubGrid, classes.hubRow)}>
+              <PlacesMapCard />
+              {places.data?.slice(0, HUB_ROW_MAX).map(place => (
+                <CollectionCard
+                  key={place.id}
+                  title={place.title}
+                  size={HUB_CARD_WIDTH}
+                  covers={place.cover_photos.slice(0, 1)}
+                  meta={t("numberofphotos", { number: place.photo_count, count: place.photo_count })}
+                  renderLink={props => <Link {...props} to="/album/places/$id" params={{ id: String(place.id) }} />}
+                />
+              ))}
+            </div>
+          </section>
           <div className={classes.section}>
-            <AlbumSectionHeading
-              title={t("explore.collections")} // The five cards below
-              summary={t("explore.collectionCount", { count: 5 })}
-            />
+            <AlbumSectionHeading title={t("hub.categories")} />
             <div className={classes.hubGrid}>
+              <HubLink to="/videos" icon={IconVideo} label={t("sidemenu.videos")} />
+              {categoryItems.map(item => (
+                <HubLink key={item.to} {...item} />
+              ))}
+              {!door && <OcrDrawerEntry />}
               <AlbumSection
-                title={t("sidemenu.things")}
+                title={t("hub.smart")}
                 icon={<IconTags size={20} stroke={1.5} />}
                 albums={thingsPreview}
                 viewAllLink="/album/things"
@@ -223,7 +241,7 @@ function AlbumExplore() {
                 countLabel={t("explore.tagCount", { count: tags?.length ?? 0 })}
                 variant="card"
               />
-              <PlacesMapCard />
+
               <AlbumSection
                 title={t("events")}
                 icon={<IconSettingsAutomation size={20} stroke={1.5} />}
@@ -234,60 +252,25 @@ function AlbumExplore() {
                 countLabel={t("explore.eventCount", { count: autoAlbums?.length ?? 0 })}
                 variant="card"
               />
-              <AlbumSection
-                title={t("folders")}
-                icon={<IconFolder size={20} stroke={1.5} />}
-                albums={foldersPreview}
-                viewAllLink="/album/folder"
-                isLoading={isLoadingFolders}
-                error={foldersFailure}
-                count={folders.length}
-                countLabel={t("explore.folderCount", { count: folders.length })}
-                variant="card"
-              />
             </div>
           </div>
 
-          {/* Smart Categories & Storage (#18): Screenshots, Documents, Archive, Hidden */}
-          <div className={classes.section}>
-            <AlbumSectionHeading
-              title={t("explore.categories")}
-              summary={t("explore.categoryCount", { count: categoryItems.length + (door ? 0 : 4) })}
-            />
+          <section>
+            <AlbumSectionHeading title={t("hub.cleanup")} />
             <div className={classes.hubGrid}>
-              {!door && <BlindBoxEntry />}
-              {!door && <YearCompareEntry />}
-              {!door && <OcrDrawerEntry />}
-              {!door && <SwipeCleanupEntry />}
-              {categoryItems.map(item => (
-                <UnstyledButton
-                  key={item.to}
-                  component={Link}
-                  to={item.to}
-                  p="md"
-                  style={{
-                    borderRadius: "var(--mantine-radius-lg)",
-                    background: "var(--app-surface-1)",
-                    display: "flex",
-                    flexDirection: "column",
-                    gap: 6,
-                  }}
-                >
-                  <Group gap="xs">
-                    <item.icon size={20} stroke={1.75} />
-                    <Text fw={600} size="sm">
-                      {item.label}
-                    </Text>
-                  </Group>
-                  {item.note && (
-                    <Text size="xs" c="dimmed">
-                      {item.note}
-                    </Text>
-                  )}
-                </UnstyledButton>
-              ))}
+              {!door && (
+                <>
+                  <div className={classes.swipeTile}>
+                    <SwipeCleanupEntry />
+                  </div>
+                  <HubLink to="/organizing/duplicates" label={t("hub.duplicates")} icon={IconCopy} />
+                  <HubLink to="/large-files" label={t("hub.large")} icon={IconFile} />
+                  <HubLink to="/organizing/integrity" label={t("hub.integrity")} icon={IconReport} />
+                </>
+              )}
+              <HubLink to="/deleted" label={t("photos.deleted")} icon={IconTrash} />
             </div>
-          </div>
+          </section>
         </Stack>
 
         <RenameUserAlbumModal

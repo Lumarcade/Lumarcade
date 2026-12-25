@@ -9,12 +9,12 @@ import type {
 import { Box, RemoveScroll } from "@mantine/core";
 import { useViewportSize } from "@mantine/hooks";
 import { useLocation } from "@tanstack/react-router";
-import React, { useEffect, useMemo, useRef } from "react";
+import React, { useEffect, useRef } from "react";
 import { useAccessToken } from "../../api_client/auth/hooks";
 import { mediaUrl } from "../../api_client/media/mediaUrl";
 import { useCurrentUserSelfDetailsQuery } from "../../api_client/user/hooks";
 import { PAGE_GUTTER_PX, TOP_MENU_HEIGHT } from "../../uiConstants";
-import { formatDateForPhotoGroups, isDatedGroup, type GroupNote } from "../../util/util";
+import { type GroupNote } from "../../util/util";
 import { FeatureBoundary } from "../common/FeatureBoundary";
 import { whenIdle } from "../common/lazyWithPreload";
 import type { ListFailure } from "../common/useListFailure";
@@ -25,6 +25,7 @@ import type { PigHandle, PigVisibleGroup } from "../react-pig";
 import { ScrollScrubber } from "../scrollscrubber/ScrollScrubber";
 import { SCROLL_SCRUBBER_TARGET } from "../scrollscrubber/scrollScrubberTarget";
 import { ScrollerType } from "../scrollscrubber/scrollScrubberTypes";
+import { useGalleryItems, type AlbumView } from "./albumView";
 import { BackToTopButton } from "./BackToTopButton";
 import { BottomLeftOverlay } from "./BottomLeftOverlay";
 import { BottomRightOverlay } from "./BottomRightOverlay";
@@ -73,9 +74,6 @@ const scrollToY = (y: number) => {
 
 // Date views pass the groups as `photoset` and the flat list as `idx2hash`;
 // flat views pass the one list as both.
-const isDateGroupList = (photoset: DatePhotosGroup[] | PigPhoto[]): photoset is DatePhotosGroup[] =>
-  photoset.every(entry => "items" in entry);
-
 // Pig passes a tile's `image_hash` and the height it will draw at. A tile asks for the 250px square
 // when it is drawn at about that size and for the 500px one otherwise (2026-12-03); the browser
 // picks between them through the tile's srcSet. The ThumbHash stands in while either loads.
@@ -113,6 +111,8 @@ export type EmptyStateConfig = {
 
 type Props = Readonly<{
   title: string;
+  viewControls?: React.ReactNode;
+  pagedAlbumView?: AlbumView;
   loading: boolean;
   photoset: DatePhotosGroup[] | PigPhoto[];
   idx2hash: PigPhoto[];
@@ -194,8 +194,10 @@ type Props = Readonly<{
 function PhotoListViewComponent({
   title,
   loading,
-  photoset,
-  idx2hash,
+  photoset: source,
+  idx2hash: sourceFlat,
+  viewControls,
+  pagedAlbumView,
   selectable: selectableList,
   isPublic = false,
   publicAlbumSlug,
@@ -253,23 +255,18 @@ function PhotoListViewComponent({
   const preferences = usePhotoListPreferences(userSelfDetails);
   const { localImageScale, localTextAlignment, localHeaderSize, localGridLayout, localScrubberStyle } = preferences;
 
+  const { photoset, idx2hash, isDateView, photos, numDatedDays, controls, oldest } = useGalleryItems(
+    source,
+    sourceFlat,
+    location.pathname.startsWith("/album/") && !isPublic,
+    pagedAlbumView,
+    eventOrder ? "oldest" : preferences.photoOrder,
+    groupNote
+  );
   const lightbox = usePhotoListLightbox(idx2hash, pigRef, gridRef, { ready: !isLoading, isPublic });
   const slideshowState = usePhotoListSlideshow(idx2hash, lightbox, { slideshow, ready: !isLoading, onSlideshowClose });
 
-  const isDateView = photoset !== idx2hash;
   const photoOrder = sort === undefined ? listPhotoOrder(isDateView, eventOrder) : undefined;
-  // Pig re-lays-out the whole grid whenever `imageData` changes identity, so
-  // only re-format the date groups when the photoset itself changes.
-  const photos = useMemo(
-    () => (isDateView && isDateGroupList(photoset) ? formatDateForPhotoGroups(photoset, groupNote) : photoset),
-    [isDateView, photoset, groupNote]
-  );
-
-  const numDatedDays = useMemo(
-    () => (isDateView && isDateGroupList(photoset) ? photoset.filter(isDatedGroup).length : undefined),
-    [isDateView, photoset]
-  );
-
   const idx2hashRef = useRef(idx2hash);
 
   useEffect(() => {
@@ -342,11 +339,12 @@ function PhotoListViewComponent({
                 }
                 titleOrder={titleOrder}
                 filterHint={mediaType === undefined ? undefined : <MediaTypeHint />}
-                oldestFirst={pageOrSettingOldestFirst(photoOrder, preferences.photoOrder, sort, isDateView)}
+                oldestFirst={oldest ?? pageOrSettingOldestFirst(photoOrder, preferences.photoOrder, sort, isDateView)}
                 collection={collection}
                 actions={
                   isFirstTimeSetup ? undefined : (
                     <PhotoListToolbar
+                      viewControls={controls ?? viewControls}
                       headerActions={headerActions}
                       headerMenu={headerMenu}
                       listControls={!isLoading && canSelect}

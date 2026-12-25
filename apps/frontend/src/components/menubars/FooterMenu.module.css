@@ -89,29 +89,4 @@
   .tab:active {
     transform: none;
   }
-
-  .pill[data-swap-mode],
-  .label[data-swap-mode] {
-    animation: none;
-  }
-}
-
-@keyframes footerMediaFlip {
-  0% {
-    opacity: 0.4;
-    transform: perspective(180px) rotateX(70deg) scale(0.86);
-  }
-  60% {
-    opacity: 1;
-    transform: perspective(180px) rotateX(-8deg) scale(1.06);
-  }
-  100% {
-    opacity: 1;
-    transform: perspective(180px) rotateX(0deg) scale(1);
-  }
-}
-
-.pill[data-swap-mode],
-.label[data-swap-mode] {
-  animation: footerMediaFlip 360ms cubic-bezier(0.22, 1, 0.36, 1);
 }

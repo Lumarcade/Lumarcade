@@ -182,7 +182,7 @@ describe("the user album page", () => {
 
       expect(stubs.uploadFor.at(-1)).toEqual({ id: 7, title: "Lisbon 2026", locked: false });
       expect(props.emptyStateConfig).toMatchObject({ title: "This album is empty", dropZone: true });
-      expect(props.emptyStateConfig?.actionLabel).toBe("Upload photos");
+      expect(props.emptyStateConfig?.actionLabel).toBe("Upload items");
       props.emptyStateConfig?.onAction?.();
       expect(openPicker).toHaveBeenCalledTimes(1);
     });

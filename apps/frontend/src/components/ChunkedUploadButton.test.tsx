@@ -1,5 +1,5 @@
 import { MantineProvider } from "@mantine/core";
-import React, { act } from "react";
+import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import i18n from "../i18n";
@@ -35,7 +35,7 @@ const render = async (availability: UploadAvailability) => {
   });
 };
 
-const uploadButton = () => container.querySelector<HTMLButtonElement>('button[aria-label="Upload photos and videos"]');
+const uploadButton = () => container.querySelector<HTMLButtonElement>('button[aria-label="Upload items"]');
 
 beforeAll(async () => {
   window.matchMedia = (query: string): MediaQueryList => ({

@@ -8,7 +8,6 @@ import { useOrderedLibraryPages } from "../../api_client/libraryOrder/hooks";
 import { useCurrentUserSelfDetailsQuery } from "../../api_client/user/hooks";
 import { useListFailure } from "../../components/common/useListFailure";
 import { TimelineLibrariesNote } from "../../components/libraryShare/TimelineLibrariesNote";
-import { MemoriesStrip } from "../../components/memories/MemoriesStrip";
 import { PhotoListView } from "../../components/photolist/PhotoListView";
 import type { EmptyStateConfig } from "../../components/photolist/PhotoListView";
 import { withPhotoSearch } from "../../components/photolist/photoSearch";
@@ -174,9 +173,6 @@ function TimestampPhotos() {
     [filterReady, filter, change, showsLabels]
   );
 
-  const showMemories = user !== undefined && user.show_memories_in_timeline !== false;
-  const memoriesStrip = useMemo(() => (showMemories ? <MemoriesStrip /> : undefined), [showMemories]);
-
   return (
     <PhotoListView
       title={t("photos.items")}
@@ -203,7 +199,7 @@ function TimestampPhotos() {
               : "oldest"
             : undefined
       }
-      headerActions={<TimelineSortMenu sort={sort} onChange={changeSort} />}
+      viewControls={<TimelineSortMenu sort={sort} onChange={changeSort} />}
       selectable
       emptyStateConfig={emptyStateConfig}
       error={listFailure ?? filterFailure}
@@ -211,7 +207,6 @@ function TimestampPhotos() {
       additionalSubHeader={subHeader}
       titleBadge={sorted ? undefined : librariesNote}
       timelineShows={timelineShows}
-      banner={memoriesStrip}
     />
   );
 }

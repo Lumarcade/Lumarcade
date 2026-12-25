@@ -2,13 +2,12 @@ import type { MantineColor } from "@mantine/core";
 import type { Icon } from "@tabler/icons-react";
 import {
   IconAlbum as Album,
-  IconArrowsShuffle as ArrowsShuffle,
   IconLock as Lock,
   IconPhoto as Photo,
   IconPlayerPlay as PlayerPlay,
+  IconSparkles as Sparkles,
   IconTrash as Trash,
   IconUsers as Users,
-  IconVideo as Video,
 } from "@tabler/icons-react";
 import type { TFunction } from "i18next";
 
@@ -28,12 +27,7 @@ type MenuItem = {
   icon: Icon;
   color?: MantineColor;
   display?: boolean;
-  /**
-   * A tab of the phone's bottom bar (default true). Trash and the private
-   * space are rare destinations a phone reaches from the account sheet: the
-   * bar keeps the three sections people switch between, and what is left of
-   * its width is the account button (1.6.0.26).
-   */
+  /** Secondary destinations stay in the account sheet. */
   phone?: boolean;
   submenu?: Array<Partial<SubmenuItem>>;
   /** Paths whose sub-pages also highlight this entry; defaults to [link]. */
@@ -74,16 +68,10 @@ export function getNavigationItems(
         "/noalbum",
         "/screenshots",
         "/documents",
-        "/memories",
+        "/photos",
+        "/videos",
         "/organizing",
       ],
-    },
-    {
-      label: t("sidemenu.videos"),
-      link: "/videos",
-      icon: Video,
-      color: "brand",
-      activePrefixes: ["/videos", "/photos"],
     },
     {
       label: t("sidemenu.reels"),
@@ -95,12 +83,10 @@ export function getNavigationItems(
     // The face dashboard belongs to People, which is under Albums
     { label: t("sidemenu.albums"), link: "/album", icon: Album, activePrefixes: ["/album", "/faces"] },
     {
-      label: t("sidemenu.roam"),
-      link: "/roam",
-      icon: ArrowsShuffle,
-      color: "brand",
-      activePrefixes: ["/roam"],
-      phone: false,
+      label: t("hub.recommend"),
+      link: "/recommend",
+      icon: Sparkles,
+      activePrefixes: ["/recommend", "/memories", "/roam"],
     },
     {
       label: t("sidemenu.sharing"),

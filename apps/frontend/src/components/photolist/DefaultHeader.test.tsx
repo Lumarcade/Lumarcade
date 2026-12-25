@@ -1,10 +1,11 @@
 /**
  * The grid header's counter glued a number to a fixed plural ("1 days",
- * "1 photos", and "4 photos" on the Videos page), and the title's view
+ * "1 items", and "4 items" on the Videos page), and the title's view
  * switcher was an h2 that could only be opened with a mouse.
  */
 import { MantineProvider } from "@mantine/core";
-import React, { act } from "react";
+import type React from "react";
+import { act } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
@@ -86,12 +87,12 @@ afterEach(async () => {
 
 describe("DefaultHeader counter", () => {
   it("uses the singular for one photo", async () => {
-    expect((await render({ numPhotosetItems: 1, numPhotos: 1 })).textContent).toContain("1 photo");
-    expect(defined(container).textContent).not.toContain("1 photos");
+    expect((await render({ numPhotosetItems: 1, numPhotos: 1 })).textContent).toContain("1 item");
+    expect(defined(container).textContent).not.toContain("1 items");
   });
 
   it("pluralises days and photos", async () => {
-    expect((await render({ numPhotosetItems: 1, numPhotos: 3 })).textContent).toContain("3 photos · 1 day");
+    expect((await render({ numPhotosetItems: 1, numPhotos: 3 })).textContent).toContain("3 items · 1 day");
   });
 
   it("counts videos as videos", async () => {
@@ -102,22 +103,22 @@ describe("DefaultHeader counter", () => {
 
   it("counts only the days with a date, not the group without one", async () => {
     expect((await render({ numPhotosetItems: 3, numDatedDays: 2, numPhotos: 9 })).textContent).toContain(
-      "9 photos · 2 days"
+      "9 items · 2 days"
     );
     const undated = (await render({ numPhotosetItems: 1, numDatedDays: 0, numPhotos: 4 })).textContent;
-    expect(undated).toContain("4 photos");
+    expect(undated).toContain("4 items");
     expect(undated).not.toContain("day");
   });
 
   it("leaves out the days when every item is its own group", async () => {
     const text = (await render({ numPhotosetItems: 5, numPhotos: 5 })).textContent;
-    expect(text).toContain("5 photos");
+    expect(text).toContain("5 items");
     expect(text).not.toContain("day");
   });
 
   it("says when the days are oldest first (#2712)", async () => {
     expect((await render({ numPhotosetItems: 2, numPhotos: 3, oldestFirst: true })).textContent).toContain(
-      "3 photos · 2 days · Oldest first"
+      "3 items · 2 days · Oldest first"
     );
   });
 
@@ -125,8 +126,8 @@ describe("DefaultHeader counter", () => {
     const text = (
       await render({ numPhotosetItems: 1000, numPhotos: 1000, sizeCap: { sort: "largest", shown: 1000, total: 4321 } })
     ).textContent;
-    expect(text).toContain("4,321 photos · 1,000 largest shown");
-    expect(text).not.toContain("1,000 photos");
+    expect(text).toContain("4,321 items · 1,000 largest shown");
+    expect(text).not.toContain("1,000 items");
   });
 
   it("names the smallest and counts videos as videos in a capped size sort", async () => {
@@ -143,7 +144,7 @@ describe("DefaultHeader counter", () => {
 
   it("groups the digits of large counts", async () => {
     expect((await render({ numPhotosetItems: 1200, numPhotos: 25123 })).textContent).toContain(
-      "25,123 photos · 1,200 days"
+      "25,123 items · 1,200 days"
     );
   });
 });

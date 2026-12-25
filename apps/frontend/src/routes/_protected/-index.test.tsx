@@ -1,7 +1,8 @@
 /**
  * The leading "-" keeps the TanStack router plugin from treating this file as a route.
  */
-import React, { act } from "react";
+import type React from "react";
+import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { useDateAlbumDayPages, useFetchDateAlbumsQuery } from "../../api_client/albums/hooks";
@@ -49,7 +50,7 @@ const stubs = vi.hoisted(() => ({
 vi.mock("@tanstack/react-router", () => ({
   createFileRoute: () => (options?: { component?: React.ComponentType }) => {
     stubs.component = options?.component;
-    return {};
+    return { useNavigate: () => vi.fn<() => void>(), useSearch: () => ({}) };
   },
 }));
 vi.mock("../../api_client/user/hooks", () => ({
@@ -77,8 +78,9 @@ vi.mock("../../components/photolist/useWatchedEmptyText", () => ({ useWatchedEmp
 vi.mock("../../components/photolist/useScanEmptyStateAction", () => ({
   useHasNoScanDirectory: () => stubs.noScanDirectory,
 }));
-// Pulls in the slideshow and its lightbox, which these tests never open.
-vi.mock("../../components/memories/MemoriesStrip", () => ({ MemoriesStrip: () => null }));
+vi.mock("../../api_client/libraryOrder/hooks", () => ({
+  useOrderedLibraryPages: () => ({ answers: [], failed: [], fetching: [], refetch: [] }),
+}));
 vi.mock("../../components/photolist/PhotoListView", () => ({
   PhotoListView: (props: PhotoListViewProps) => {
     stubs.listProps = props;
@@ -309,22 +311,8 @@ describe("the timeline's flat photo list", () => {
 });
 
 describe("timeline memories strip preference", () => {
-  it("shows the memories banner when enabled or omitted, and hides it when disabled", async () => {
+  it("keeps memories off the grid even for profiles with the old strip enabled", async () => {
     stubs.user = { id: 1, default_timeline_filter: {}, show_memories_in_timeline: true };
-    await renderTimeline();
-    expect(listProps().banner).toBeDefined();
-
-    stubs.user = { id: 1, default_timeline_filter: {}, show_memories_in_timeline: false };
-    await renderTimeline();
-    expect(listProps().banner).toBeUndefined();
-
-    stubs.user = { id: 1, default_timeline_filter: {} };
-    await renderTimeline();
-    expect(listProps().banner).toBeDefined();
-  });
-
-  it("waits for the profile before showing the memories strip", async () => {
-    stubs.user = undefined;
     await renderTimeline();
     expect(listProps().banner).toBeUndefined();
   });

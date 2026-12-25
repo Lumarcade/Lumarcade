@@ -1,11 +1,10 @@
 import { ActionIcon, Box } from "@mantine/core";
 import { IconArrowLeft } from "@tabler/icons-react";
 import { useCanGoBack, useNavigate, useRouter, useRouterState } from "@tanstack/react-router";
-import React from "react";
 import { useTranslation } from "react-i18next";
 
 // The pages the phone's tab bar opens: no way back is needed from these.
-const TAB_ROOTS = new Set(["/", "/album", "/sharing"]);
+const TAB_ROOTS = new Set(["/", "/album", "/reels", "/recommend"]);
 
 /** The page a sub-page goes back to when there is no history entry: its path one level up. */
 export function parentPath(pathname: string): string {

@@ -1,6 +1,6 @@
 import { Skeleton } from "@mantine/core";
 import { Link } from "@tanstack/react-router";
-import React, { useMemo } from "react";
+import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { Layer, Source } from "react-map-gl/maplibre";
 import { useFetchLocationClustersQuery, useFetchPlacesAlbumsQuery } from "../../api_client/albums/hooks";
@@ -43,7 +43,7 @@ export function PlacesMapCard() {
     <CollectionCard
       shape="wide"
       size={240}
-      title={t("sidemenu.places")}
+      title={t("hub.map")}
       meta={t("explore.placeCount", { count })}
       renderLink={props => <Link {...props} to="/album/places" />}
       media={

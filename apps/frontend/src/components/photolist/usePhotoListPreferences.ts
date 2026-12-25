@@ -1,9 +1,11 @@
 import type { PhotoOrder, User } from "@librephotos/api-client";
 import { useDebouncedCallback } from "@mantine/hooks";
+import { z } from "zod";
 import { useRefreshUserSelfDetails, useUpdateUserMutation } from "../../api_client/user/hooks";
 import { useSetPhotoOrderMutation } from "../../api_client/user/hooks/usePhotoOrder";
 import { useServerDraft } from "../../hooks/useServerDraft";
 import { plainDataEqual } from "../../util/helpers";
+import { STORAGE_KEYS, useStoredState } from "../../util/storage";
 import { ScrubberStyle } from "../scrollscrubber/scrollScrubberTypes";
 
 export type HeaderSize = "large" | "normal" | "small";
@@ -54,6 +56,11 @@ export const usePhotoListPreferences = (userSelfDetails: PreferenceFields | unde
   const setPhotoOrder = useSetPhotoOrderMutation();
   const userId = userSelfDetails?.id;
 
+  const [layout, saveLayout] = useStoredState(
+    STORAGE_KEYS.gridLayout,
+    z.object({ owner: z.number(), value: z.enum(["square", "compact", "standard"]) }).nullable(),
+    null
+  );
   const stored: DisplayPreferences = {
     image_scale: userSelfDetails?.image_scale ?? 1,
     text_alignment: userSelfDetails?.text_alignment ?? "left",
@@ -92,7 +99,7 @@ export const usePhotoListPreferences = (userSelfDetails: PreferenceFields | unde
     localImageScale: draft.value.image_scale,
     localTextAlignment: draft.value.text_alignment,
     localHeaderSize: draft.value.header_size,
-    localGridLayout: draft.value.grid_layout,
+    localGridLayout: layout && layout.owner === userId ? layout.value : draft.value.grid_layout,
     localScrubberStyle: draft.value.scrubber_style,
     // An older server does not send it, and its lists are newest first.
     photoOrder: userSelfDetails?.photo_order ?? "newest",
@@ -100,7 +107,10 @@ export const usePhotoListPreferences = (userSelfDetails: PreferenceFields | unde
     handleThumbnailSizeChange: (value: number) => change({ image_scale: value }),
     handleTextAlignmentChange: (alignment: "left" | "right") => change({ text_alignment: alignment }),
     handleHeaderSizeChange: (size: HeaderSize) => change({ header_size: size }),
-    handleGridLayoutChange: (layout: GridLayoutPreference) => change({ grid_layout: layout }),
+    handleGridLayoutChange: (next: GridLayoutPreference) => {
+      if (userId) saveLayout(() => ({ owner: userId, value: next }));
+      change({ grid_layout: next });
+    },
     handleScrubberStyleChange: (style: ScrubberStyle) => change({ scrubber_style: style }),
   };
 };

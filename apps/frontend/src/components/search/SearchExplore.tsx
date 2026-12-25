@@ -1,4 +1,4 @@
-import { Skeleton, Stack } from "@mantine/core";
+import { Button, Group, Skeleton, Stack, Text } from "@mantine/core";
 import { IconMap2, IconSearch, IconTag } from "@tabler/icons-react";
 import { Link } from "@tanstack/react-router";
 import { useMemo } from "react";
@@ -15,6 +15,7 @@ import { HubPeopleRow } from "../album/HubPeopleRow";
 import { CollectionCard } from "../common/CollectionCard";
 import { EmptyState } from "../common/EmptyState";
 import { ErrorState } from "../common/ErrorState";
+import { ContentCard } from "../common/surfaces/ContentCard";
 import { useListFailure } from "../common/useListFailure";
 import { PageBody } from "../PageBody";
 import { PageHeader } from "../PageHeader";
@@ -149,6 +150,28 @@ export function SearchExplore() {
       <PageHeader title={t("search.explore")} subtitle={t("search.scopeHint")} />
       {/* 24px from the header block to the first section (its 12px and these), 40px between sections */}
       <PageBody gap={0} pt={12}>
+        <ContentCard padding="md" mb="lg">
+          <Text fw={600}>{t("hub.examples")}</Text>
+          <Group gap="xs" mt="xs">
+            {[t("hub.placeExample"), t("hub.fileExample"), t("hub.textExample")].map(query => (
+              <Button
+                key={query}
+                variant="light"
+                radius="xl"
+                size="xs"
+                renderRoot={props => <Link {...props} to="/search/$query" params={{ query }} />}
+              >
+                {query}
+              </Button>
+            ))}
+            <Button component={Link} to="/album/persons" variant="subtle" size="xs">
+              {t("sidemenu.people")}
+            </Button>
+            <Button component={Link} to="/album/places" variant="subtle" size="xs">
+              {t("sidemenu.places")}
+            </Button>
+          </Group>
+        </ContentCard>
         <RecentSearches />
         {hasAnything ? (
           <Stack gap={40}>

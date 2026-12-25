@@ -1,5 +1,6 @@
 import { MantineProvider } from "@mantine/core";
-import React, { act } from "react";
+import type React from "react";
+import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import Dropzone from "react-dropzone";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -162,7 +163,7 @@ describe("UploadDropTarget", () => {
     const files = [image("a.jpg")];
 
     await fire("dragenter", page(), files);
-    expect(defined(overlay()).textContent).toContain("Drop photos and videos to upload");
+    expect(defined(overlay()).textContent).toContain("Drop items to upload");
     expect(overlay()?.dataset.tone).toBe("brand");
 
     await fire("dragleave", page(), files);

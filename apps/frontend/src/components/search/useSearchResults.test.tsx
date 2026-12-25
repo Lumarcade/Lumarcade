@@ -13,7 +13,8 @@ import {
 } from "@librephotos/api-client";
 import { MantineProvider } from "@mantine/core";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import React, { act } from "react";
+import type React from "react";
+import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
@@ -137,14 +138,14 @@ describe("SearchResultsView", () => {
     const { props, unmount } = await renderView("");
 
     expect(stubs.asked.at(-1)).toEqual(["", "photos", { camera: "X-T5", person: [3, 7] }, "newest"]);
-    expect(props.title).toBe("Filtered photos");
+    expect(props.title).toBe("Filtered items");
     expect(props.photosetQuery).toEqual({
       camera: "X-T5",
       person: [3, 7],
       photo: true,
       show_all_stack_photos: true,
     });
-    expect(props.emptyStateConfig?.title).toBe("No photos match these filters");
+    expect(props.emptyStateConfig?.title).toBe("No items match these filters");
     await unmount();
   });
 

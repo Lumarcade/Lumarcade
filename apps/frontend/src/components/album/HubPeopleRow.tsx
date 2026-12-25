@@ -2,7 +2,8 @@ import { Button, Skeleton } from "@mantine/core";
 import { useElementSize, useMediaQuery } from "@mantine/hooks";
 import { IconUsers } from "@tabler/icons-react";
 import { Link } from "@tanstack/react-router";
-import React, { useMemo } from "react";
+import type React from "react";
+import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import type { Person } from "../../api_client/albums/hooks";
 import { ErrorState } from "../common/ErrorState";
@@ -95,11 +96,9 @@ export function HubPeopleRow({ people, isLoading, error, total }: Props) {
         action={
           // The clusters the model named: naming twenty of them one page at a
           // time was the slow way (1.6.0.50).
-          unnamed > 0 ? (
-            <Button component={Link} to="/album/name-people" variant="light" size="compact-sm">
-              {t("namepeople.action", { count: unnamed })}
-            </Button>
-          ) : undefined
+          <Button component={Link} to="/album/name-people" variant="light" size="compact-sm">
+            {t("hub.unnamed")} · {unnamed}
+          </Button>
         }
       />
       {body}

@@ -58,7 +58,7 @@ it("edits, orders, removes and exports the selection", async () => {
   const link = save.mock.instances[0];
   expect(link instanceof HTMLAnchorElement && link.download).toBe("story.md");
   await click(dialogButton("Remove from draft"));
-  expect(document.body.textContent).toContain("No available photos");
+  expect(document.body.textContent).toContain("No available items");
 });
 it("formats day, time, place and filename", () => {
   expect(markdown(story, "?")).toContain("## 2025-03-02\n\n- 10:30 · York · a.jpg · Lake");

@@ -3,7 +3,7 @@
  * it covers and that deleted faces are not found again, then sends the folder's path.
  */
 import { MantineProvider } from "@mantine/core";
-import React, { act } from "react";
+import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import i18n from "../../i18n";
@@ -56,7 +56,7 @@ describe("FolderActionsMenu", () => {
 
     const dialog = defined(openDialog());
     expect(dialog.textContent).toContain("Detect faces again in 2025 Porto?");
-    expect(dialog.textContent).toContain("214 photos");
+    expect(dialog.textContent).toContain("214 items");
     expect(dialog.textContent).toContain("Faces you deleted are not found again");
     expect(stubs.detect).not.toHaveBeenCalled();
 

@@ -307,3 +307,25 @@
   height: auto;
   aspect-ratio: 4 / 3;
 }
+
+.hubLink {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 12px;
+  min-height: 120px;
+  border-radius: var(--mantine-radius-lg);
+  background: linear-gradient(145deg, var(--mantine-primary-color-light), var(--app-surface-1));
+}
+
+.hubLink:hover {
+  background: var(--mantine-primary-color-light-hover);
+}
+
+.swipeTile > button {
+  height: 100%;
+  width: 100%;
+  min-height: 120px;
+  padding-inline: 6px;
+  border-radius: var(--mantine-radius-lg);
+}

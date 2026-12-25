@@ -8,7 +8,7 @@ describe("pinnedDestinations", () => {
     expect(ids).toEqual(
       expect.arrayContaining(["videos", "reels", "albums", "roam", "sharing", "vault", "favorites", "memories"])
     );
-    expect(DEFAULT_PINNED_IDS).toEqual(["videos", "reels", "albums", "roam", "sharing", "vault"]);
+    expect(DEFAULT_PINNED_IDS).toEqual(["sharing", "vault"]);
   });
 
   it("prefers the more specific pinned path over /album", () => {

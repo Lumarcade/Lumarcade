@@ -1,7 +1,8 @@
 ﻿import { ActionIcon, Menu, Text, Tooltip, useComputedColorScheme, useMantineTheme } from "@mantine/core";
-import { IconBrandGithub, IconChevronRight as ChevronRight, IconCopy as Copy, IconBook } from "@tabler/icons-react";
+import { IconChevronRight as ChevronRight, IconCopy as Copy, IconBook, IconBrandGithub } from "@tabler/icons-react";
 import { useLocation, useNavigate } from "@tanstack/react-router";
-import React, { useEffect, useState } from "react";
+import type React from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useDuplicateStatsQuery } from "../../api_client/duplicates";
 import { useAuth } from "../../hooks/useAuth";
@@ -9,11 +10,11 @@ import { useFormatLocale } from "../../hooks/useFormatLocale";
 import { useIsDesktopLayout } from "../../hooks/useIsDesktopLayout";
 import { LUMARCADE_GUIDE_LINK, LUMARCADE_REPO_LINK } from "../../uiConstants";
 import { formatFileSize } from "../../util/fileSize";
+import { useShowsSharing } from "../sharing/useShowsSharing";
 import { getNavigationItems, isNavItemActive, TRASH_LINK } from "./navigation";
 import { activePinnedLink, usePinnedDestinations } from "./pinnedDestinations";
 import { SidebarExtras, useRecentAlbums, useShowRecentAlbums } from "./SidebarExtras";
 import classes from "./SideMenuNarrow.module.css";
-import { useShowsSharing } from "../sharing/useShowsSharing";
 import { StorageCard } from "./StorageCard";
 import { VersionItem } from "./VersionItem";
 
@@ -50,7 +51,7 @@ export function SideMenuNarrow(): React.JSX.Element {
   const onRecentAlbum = showRecent && recentAlbums.some(album => active === `/album/user/${album.id}`);
   const activePinned = activePinnedLink(pins.pinned, active);
   const coreItems = getNavigationItems(t, { isAuthenticated, showsSharing }).filter(
-    item => item.link === "/" || item.link === TRASH_LINK
+    item => item.phone !== false || item.link === TRASH_LINK
   );
   const links = coreItems.map(item => {
     if (item.display === false) {
@@ -146,11 +147,11 @@ export function SideMenuNarrow(): React.JSX.Element {
   // The icons are spans (as in the links above): the row is the control, so
   // they are neither tab stops nor buttons nested in the anchors. The labels
   // use the same Text as the links above so weight and alignment match.
-  const [photosLink, trashLink] = links;
+  const trashLink = links.at(-1);
   return (
     <nav className={classes.nav}>
       <div className={classes.links}>
-        {photosLink}
+        {links.slice(0, -1)}
         {isAuthenticated ? (
           <SidebarExtras
             pathname={active}
@@ -169,6 +170,7 @@ export function SideMenuNarrow(): React.JSX.Element {
       <div className={classes.bottom_links}>
         {showCleanupCard && (
           <a
+            aria-label={t("sidemenu.cleanup.title", { count: pendingDuplicates })}
             className={classes.cleanup}
             href="/organizing/duplicates"
             onClick={event => {

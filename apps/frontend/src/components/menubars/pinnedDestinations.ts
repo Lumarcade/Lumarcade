@@ -53,7 +53,7 @@ export type PinnableDestination = (typeof PINNABLE_DESTINATIONS)[number];
 const DestinationId = z.enum(PINNABLE_DESTINATIONS.map(destination => destination.id));
 type DestinationId = z.infer<typeof DestinationId>;
 
-export const DEFAULT_PINNED_IDS: DestinationId[] = ["videos", "reels", "albums", "roam", "sharing", "vault"];
+export const DEFAULT_PINNED_IDS: DestinationId[] = ["sharing", "vault"];
 
 const PinnedIds = z
   .array(z.string())
@@ -67,7 +67,10 @@ export function usePinnedDestinations(isAuthenticated: boolean = true) {
     DEFAULT_PINNED_IDS
   );
   const available = PINNABLE_DESTINATIONS.filter(
-    destination => !("requiresAuth" in destination && destination.requiresAuth) || isAuthenticated
+    destination =>
+      destination.id !== "reels" &&
+      destination.id !== "albums" &&
+      (!("requiresAuth" in destination && destination.requiresAuth) || isAuthenticated)
   ).filter(destination => !isPrivateDoor() || (destination.id !== "sharing" && destination.id !== "vault"));
   const pinned = available.filter(destination => pinnedIds.includes(destination.id));
   const toggle = (id: DestinationId) =>

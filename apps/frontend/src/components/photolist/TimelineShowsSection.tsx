@@ -78,7 +78,7 @@ export function TimelineShowsSection({ filter, onChange, showsLabels = false }: 
           <DisabledReason reason={photos && !videos && last}>
             <Switch
               size="sm"
-              label={t("sidemenu.photos")}
+              label={t("sidemenu.photosOnlyShort")}
               checked={photos}
               onChange={() => setMedia({ photos: !photos, videos })}
             />

@@ -4,7 +4,7 @@
  * on threw the newer value away; and a refused save left the grid at a value the server never took.
  */
 import type { User } from "@librephotos/api-client";
-import React, { act } from "react";
+import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { defined } from "../../util/defined.test-utils";
@@ -71,6 +71,16 @@ afterEach(async () => {
 });
 
 describe("usePhotoListPreferences", () => {
+  it("restores the local grid layout after remount only for its owner", async () => {
+    await act(async () => preferences().handleGridLayoutChange("standard"));
+    await act(async () => root.unmount());
+    root = createRoot(document.createElement("div"));
+    await render(user(1));
+    expect(preferences().localGridLayout).toBe("standard");
+    await render({ ...user(1), id: 2 });
+    expect(preferences().localGridLayout).toBe("square");
+  });
+
   it("saves the size after a pause", async () => {
     await act(async () => preferences().handleThumbnailSizeChange(3));
     expect(preferences().localImageScale).toBe(3);

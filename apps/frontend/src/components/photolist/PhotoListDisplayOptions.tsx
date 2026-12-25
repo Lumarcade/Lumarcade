@@ -1,6 +1,8 @@
-import { Box, Divider, SegmentedControl, Slider, Stack, Switch, Text } from "@mantine/core";
+import { Box, Button, Divider, Group, SegmentedControl, Slider, Stack, Switch, Text } from "@mantine/core";
+import { Link } from "@tanstack/react-router";
 import type React from "react";
 import { useTranslation } from "react-i18next";
+import { isPrivateDoor } from "../../util/privateDoor";
 import type { ScrubberStyle } from "../scrollscrubber/scrollScrubberTypes";
 import { TimelineShowsSection } from "./TimelineShowsSection";
 import {
@@ -56,7 +58,19 @@ export function PhotoListDisplayOptions({
   const { t } = useTranslation();
   return (
     <div>
-      {timelineShows && <TimelineShowsSection {...timelineShows} />}
+      <Group gap="xs" grow p="xs">
+        <Button size="xs" variant="light" onClick={() => onThumbnailSizeChange(Math.max(0.25, localImageScale - 0.25))}>
+          {t("hub.zoomIn")}
+        </Button>
+        <Button size="xs" variant="light" onClick={() => onThumbnailSizeChange(Math.min(3, localImageScale + 0.25))}>
+          {t("hub.zoomOut")}
+        </Button>
+      </Group>
+      {!isPrivateDoor() && (
+        <Button component={Link} to="/album/places" variant="subtle" fullWidth>
+          {t("hub.map")}
+        </Button>
+      )}
       <SectionLabel>{t("photodisplay.photoSize")}</SectionLabel>
       <Box p="xs">
         <Stack gap={6}>
@@ -111,6 +125,7 @@ export function PhotoListDisplayOptions({
 
       <Divider my={4} />
 
+      {timelineShows && <TimelineShowsSection {...timelineShows} />}
       <SectionLabel>{t("photodisplay.textAlignment")}</SectionLabel>
       <Box p="xs">
         <Switch

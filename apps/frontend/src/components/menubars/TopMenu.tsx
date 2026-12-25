@@ -1,5 +1,6 @@
 import { ActionIcon, Box, Flex, Group, Tooltip } from "@mantine/core";
-import { IconArrowLeft as ArrowLeft, IconEyeOff } from "@tabler/icons-react";
+import { IconArrowLeft as ArrowLeft, IconEyeOff, IconSearch } from "@tabler/icons-react";
+import { Link, useLocation } from "@tanstack/react-router";
 import type React from "react";
 import { useTranslation } from "react-i18next";
 import { LEFT_MENU_WIDTH, PAGE_GUTTER } from "../../uiConstants";
@@ -10,6 +11,7 @@ import { useOptionalPrivacyVeil } from "../privacy/PrivacyVeilContext";
 import { HeaderSearch } from "../search/HeaderSearch";
 import { SearchFilterMenu } from "../search/SearchFilterMenu";
 import { ColorModeSwitch } from "./ColorModeSwitch";
+import { MobileAccount } from "./FooterMenu";
 import { MobileBackButton } from "./MobileBackButton";
 import { ProfileButton } from "./ProfileButton";
 import { TopBarJobPill } from "./TopBarJobPill";
@@ -18,6 +20,8 @@ import { TopMenuLogo } from "./TopMenuLogo";
 
 export function TopMenu(): React.ReactNode {
   const { t } = useTranslation();
+  const { pathname } = useLocation();
+  const quickSearch = ["/", "/album", "/recommend"].includes(pathname.replace(/\/$/, "") || "/");
   const library = isPrivateDoor() ? libraryUrl() : null;
   const veil = useOptionalPrivacyVeil();
   // Centre both groups in the header instead of nudging them with margins, so
@@ -51,10 +55,22 @@ export function TopMenu(): React.ReactNode {
           </Tooltip>
         )}
         <MobileBackButton />
-        <HeaderSearch rightActions={<SearchFilterMenu />} />
+        {!quickSearch && <HeaderSearch rightActions={<SearchFilterMenu />} />}
         {/* display: flex on the wrappers, so each tile is centred itself rather
             than sitting on a text baseline (the avatar sat 3px higher). */}
         <Group wrap="nowrap" gap="xs" ml="auto">
+          {quickSearch && (
+            <ActionIcon
+              component={Link}
+              to="/search"
+              size="lg"
+              variant="subtle"
+              color="gray"
+              aria-label={t("search.search")}
+            >
+              <IconSearch size={21} />
+            </ActionIcon>
+          )}
           <TopBarJobPill />
           <DemoBadge />
           {veil && (
@@ -75,6 +91,9 @@ export function TopMenu(): React.ReactNode {
             <ColorModeSwitch />
           </Box>
           <BackupEntry />
+          <Box hiddenFrom="sm">
+            <MobileAccount />
+          </Box>
           <Box visibleFrom="sm" display="flex">
             <ProfileButton />
           </Box>

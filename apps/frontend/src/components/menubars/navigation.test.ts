@@ -18,10 +18,10 @@ describe("isNavItemActive", () => {
     const photos = item("/");
     expect(isNavItemActive(photos, "/")).toBe(true);
     expect(isNavItemActive(photos, "/favorites")).toBe(true);
-    expect(isNavItemActive(photos, "/videos")).toBe(false);
-    expect(isNavItemActive(photos, "/photos")).toBe(false);
-    expect(isNavItemActive(item("/videos"), "/videos")).toBe(true);
-    expect(isNavItemActive(item("/videos"), "/photos")).toBe(true);
+    expect(isNavItemActive(photos, "/videos")).toBe(true);
+    expect(isNavItemActive(photos, "/photos")).toBe(true);
+    expect(isNavItemActive(item("/recommend"), "/roam")).toBe(true);
+    expect(isNavItemActive(item("/recommend"), "/memories")).toBe(true);
     expect(isNavItemActive(photos, "/reels")).toBe(false);
     expect(isNavItemActive(item("/reels"), "/reels")).toBe(true);
     expect(isNavItemActive(photos, "/screenshots")).toBe(true);
@@ -46,7 +46,7 @@ describe("isNavItemActive", () => {
 
   it("keeps Photos active on the pages its dropdown opens", () => {
     const photos = item("/");
-    expect(isNavItemActive(photos, "/memories")).toBe(true);
+    expect(isNavItemActive(photos, "/memories")).toBe(false);
     expect(isNavItemActive(photos, "/organizing/duplicates")).toBe(true);
     expect(isNavItemActive(photos, "/organizing/stacks")).toBe(true);
   });
@@ -65,9 +65,8 @@ describe("isNavItemActive", () => {
   });
 
   it("gives the phone its four sections, and leaves sharing, Trash and the private space to the account sheet", () => {
-    // 1.6.0.26 kept the bar at three sections; videos joined it in 1.7.0.25.
     const items = getNavigationItems(t, EVERYTHING);
-    expect(phoneNavigationItems(items).map(entry => entry.link)).toEqual(["/", "/videos", "/reels", "/album"]);
+    expect(phoneNavigationItems(items).map(entry => entry.link)).toEqual(["/", "/reels", "/album", "/recommend"]);
     expect(items.find(entry => entry.link === "/sharing")?.phone).toBe(false);
     expect(items.find(entry => entry.link === "/vault")?.phone).toBe(false);
     expect(items.find(entry => entry.link === "/deleted")?.phone).toBe(false);

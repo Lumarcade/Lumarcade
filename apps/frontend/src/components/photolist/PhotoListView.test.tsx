@@ -625,7 +625,7 @@ describe("PhotoListView display preferences", () => {
     vi.useFakeTimers();
 
     // Compact is the default, so picking Standard is the change that saves.
-    await act(async () => defined(headerSizeButton("Standard")).click());
+    await act(async () => defined(headerSizeButton(i18n.t("photodisplay.layoutStandard"))).click());
     await act(async () => vi.advanceTimersByTime(600));
 
     expect(userHooks.mutate).toHaveBeenCalledTimes(1);

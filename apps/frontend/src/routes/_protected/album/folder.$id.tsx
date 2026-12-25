@@ -4,7 +4,6 @@ import { Box, Button, Group, useMantineTheme } from "@mantine/core";
 import { useDisclosure, useMediaQuery } from "@mantine/hooks";
 import { IconFolder as Folder, IconArrowLeft } from "@tabler/icons-react";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import React from "react";
 import { useTranslation } from "react-i18next";
 import {
   useDateAlbumDayPages,
@@ -13,6 +12,7 @@ import {
 } from "../../../api_client/albums/hooks";
 import { FolderActionsMenu } from "../../../components/album/FolderActionsMenu";
 import { FolderListModal } from "../../../components/album/FolderListModal";
+import { useAlbumView } from "../../../components/photolist/albumView";
 import { PhotoListView } from "../../../components/photolist/PhotoListView";
 import { validatePhotoSearch } from "../../../components/photolist/photoSearch";
 import { useGroupedPhotos } from "../../../components/photolist/useGroupedPhotos";
@@ -55,6 +55,8 @@ function decodeFolderId(id: string): string {
 
 function FolderDetail() {
   const { id } = Route.useParams();
+  const view = useAlbumView();
+  const options = { order: view.order, mediaType: view.mediaType };
   const folderPath = decodeFolderId(id);
   const { t } = useTranslation();
   const [folderListOpened, { open: openFolderList, close: closeFolderList }] = useDisclosure(false);
@@ -65,6 +67,7 @@ function FolderDetail() {
 
   // Get photos from this folder using FOLDERS photoset
   const { data: photosGroupedByDate, isLoading } = useFetchDateAlbumsQuery({
+    ...options,
     photosetType: Photoset.NONE,
     folder: folderPath,
   });
@@ -76,7 +79,7 @@ function FolderDetail() {
   const { groups, photosFlat } = useGroupedPhotos(photosGroupedByDate);
 
   // Pig reports the day groups on screen; their placeholders name the pages still to load.
-  const getAlbums = useDateAlbumDayPages({ photosetType: Photoset.NONE, folder: folderPath });
+  const getAlbums = useDateAlbumDayPages({ ...options, photosetType: Photoset.NONE, folder: folderPath });
 
   function getSubheader() {
     // The server knows where the library ends (null at the scan directory) and
@@ -208,10 +211,11 @@ function FolderDetail() {
         ) : undefined
       }
       loading={isLoading}
+      pagedAlbumView={view}
       photoset={groups}
       updateGroups={getAlbums}
       idx2hash={photosFlat}
-      photosetQuery={{ folder: folderPath }}
+      photosetQuery={{ folder: folderPath, ...(view.mediaType === "all" ? {} : { media: view.mediaType }) }}
       selectable
     />
   );

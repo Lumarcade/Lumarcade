@@ -108,7 +108,8 @@ describe("the person page", () => {
     const menu = props.headerMenu;
     if (!React.isValidElement<{ person: Person }>(menu)) throw new Error("no person menu");
     expect(menu.props.person).toBe(anna);
-    expect(props.emptyStateConfig).toBeUndefined();
+    expect(props.emptyStateConfig?.title).toBe(i18n.t("emptystate.personnophotos.title"));
+    expect(props.pagedAlbumView?.mediaType).toBe("all");
     expect(props.mediaType).toBeUndefined();
     expect(props.photosetQuery).toEqual({ person: 5 });
   });

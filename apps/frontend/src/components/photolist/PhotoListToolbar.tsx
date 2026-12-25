@@ -10,6 +10,7 @@ import type { usePhotoListPreferences } from "./usePhotoListPreferences";
 import { ViewOptionsContext } from "./viewOptionsContext";
 
 type Props = Readonly<{
+  viewControls?: React.ReactNode;
   headerActions?: React.ReactNode;
   /** The page's ⋯ (PhotoListView's `headerMenu`, a HeaderActionsMenu), always last. */
   headerMenu?: React.ReactNode;
@@ -51,6 +52,7 @@ function DisplayOptions({
 }
 
 export function PhotoListToolbar({
+  viewControls,
   headerActions,
   headerMenu,
   listControls,
@@ -63,7 +65,7 @@ export function PhotoListToolbar({
   const { t } = useTranslation();
   const withPhotos = listControls && hasPhotos;
 
-  const viewOptions = withPhotos || timelineShows !== undefined;
+  const viewOptions = !!viewControls || withPhotos || timelineShows !== undefined;
 
   if (!headerActions && !headerMenu && !viewOptions && !(listControls && mediaFilter)) return null;
 
@@ -75,7 +77,14 @@ export function PhotoListToolbar({
       {headerActions}
       {withPhotos && selectMode && <SelectModeButton {...selectMode} />}
       <ViewOptionsContext
-        value={viewOptions ? <DisplayOptions preferences={preferences} timelineShows={timelineShows} /> : null}
+        value={
+          viewOptions ? (
+            <>
+              {viewControls}
+              <DisplayOptions preferences={preferences} timelineShows={timelineShows} />
+            </>
+          ) : null
+        }
       >
         {headerMenu ?? <HeaderActionsMenu label={t("photodisplay.more")} />}
       </ViewOptionsContext>

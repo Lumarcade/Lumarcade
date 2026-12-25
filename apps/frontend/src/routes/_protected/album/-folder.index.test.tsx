@@ -4,7 +4,8 @@
  * header. The leading "-" keeps the router plugin from taking this for a route.
  */
 import { MantineProvider } from "@mantine/core";
-import React, { act } from "react";
+import type React from "react";
+import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import i18n from "../../../i18n";
@@ -79,11 +80,11 @@ describe("the Folders page", () => {
     stubs.folders = { subfolders: [], isLoading: false, isFetching: false };
     await renderPage();
 
-    expect(container.textContent).toContain("0 folders with photos");
-    expect(container.querySelector("h3")?.textContent).toBe("No folders with photos");
+    expect(container.textContent).toContain("0 folders with items");
+    expect(container.querySelector("h3")?.textContent).toBe("No folders with items");
   });
 
-  it("says 1 photo, not 1 photos, under a folder of one", async () => {
+  it("says 1 item, not 1 items, under a folder of one", async () => {
     stubs.folders = {
       subfolders: [
         { name: "single", path: "/photos/single", photo_count: 1 },
@@ -94,9 +95,9 @@ describe("the Folders page", () => {
     };
     await renderPage();
 
-    expect(container.textContent).toContain("1 photo");
-    expect(container.textContent).not.toContain("1 photos");
-    expect(container.textContent).toContain("3 photos");
+    expect(container.textContent).toContain("1 item");
+    expect(container.textContent).not.toContain("1 items");
+    expect(container.textContent).toContain("3 items");
   });
 
   it("shows each folder's newest photo with a folder badge, the icon without one (#2233)", async () => {

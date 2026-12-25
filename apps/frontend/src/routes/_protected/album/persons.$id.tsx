@@ -1,7 +1,7 @@
 import { Photoset } from "@librephotos/api-client";
 import { IconUser as User } from "@tabler/icons-react";
 import { createFileRoute } from "@tanstack/react-router";
-import React from "react";
+import type React from "react";
 import { useTranslation } from "react-i18next";
 import { useDateAlbumDayPages, useFetchDateAlbumsQuery, useFetchPersonQuery } from "../../../api_client/albums/hooks";
 import { personNotFoundState, personWithoutPhotosState } from "../../../components/album/albumNotFound";
@@ -12,6 +12,7 @@ import { PersonMeta } from "../../../components/album/PersonMeta";
 import { PersonShareReviewBanner } from "../../../components/album/PersonShareReviewBanner";
 import { usePersonBirthDate } from "../../../components/album/usePersonBirthDate";
 import { useListFailure } from "../../../components/common/useListFailure";
+import { useAlbumView } from "../../../components/photolist/albumView";
 import type { CollectionHeader } from "../../../components/photolist/DefaultHeader";
 import { PhotoListView } from "../../../components/photolist/PhotoListView";
 import { validatePhotoSearch } from "../../../components/photolist/photoSearch";
@@ -28,6 +29,8 @@ const PERSON_COLLECTION: CollectionHeader = {};
 
 function AlbumPersonGallery(): React.JSX.Element {
   const { id } = Route.useParams();
+  const view = useAlbumView();
+  const options = { order: view.order, mediaType: view.mediaType };
   const { t } = useTranslation();
   const personId = Number(id);
   // The person itself, not a search of the People list: that missed anyone past its first page
@@ -39,10 +42,7 @@ function AlbumPersonGallery(): React.JSX.Element {
   // The id as the photo queries take it
   const personNumber = id ? +id : undefined;
 
-  const photosQuery = useFetchDateAlbumsQuery({
-    photosetType: Photoset.PERSON,
-    person_id: personNumber,
-  });
+  const photosQuery = useFetchDateAlbumsQuery({ ...options, photosetType: Photoset.PERSON, person_id: personNumber });
   const { data: photosGroupedByDate, isLoading } = photosQuery;
   const photosFailure = useListFailure(photosQuery);
   const personFailure = useListFailure(personQuery);
@@ -50,10 +50,7 @@ function AlbumPersonGallery(): React.JSX.Element {
   const { groups, photosFlat } = useGroupedPhotos(photosGroupedByDate);
 
   // Pig reports the day groups on screen; their placeholders name the pages still to load.
-  const getAlbums = useDateAlbumDayPages({
-    photosetType: Photoset.PERSON,
-    person_id: personNumber,
-  });
+  const getAlbums = useDateAlbumDayPages({ ...options, photosetType: Photoset.PERSON, person_id: personNumber });
 
   return (
     <>
@@ -82,12 +79,13 @@ function AlbumPersonGallery(): React.JSX.Element {
               ? personWithoutPhotosState(t, <User size={40} />)
               : undefined
         }
+        pagedAlbumView={view}
         photoset={groups}
         idx2hash={photosFlat}
         updateGroups={getAlbums}
         selectable
         albumID={id}
-        photosetQuery={{ person: personNumber }}
+        photosetQuery={{ person: personNumber, ...(view.mediaType === "all" ? {} : { media: view.mediaType }) }}
       />
       {person && (
         <PersonBirthDateModal opened={birthDate.opened} onClose={birthDate.close} person={person} groups={groups} />
