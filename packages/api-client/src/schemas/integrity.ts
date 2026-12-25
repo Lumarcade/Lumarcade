@@ -81,6 +81,7 @@ export const BlindBoxItem = z.object({
 export type BlindBoxItem = z.infer<typeof BlindBoxItem>;
 
 export const BlindBoxResponse = z.object({
+  exhausted: z.boolean().optional(),
   item: BlindBoxItem.nullable(),
   remaining: z.number(),
 });

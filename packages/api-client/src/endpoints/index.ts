@@ -4300,6 +4300,11 @@ export async function fetchCleanupPool(client: ApiClient, pool: string): Promise
   return parseResponse(S.CleanupPage, await client.get<unknown>(`/windows/cleanup/?pool=${encodeURIComponent(pool)}`), "cleanup pool");
 }
 
+export async function drawBlindBox(client: ApiClient, restart = false): Promise<S.BlindBoxResponse> {
+  const url = restart ? "/windows/blind-box/?restart=1" : "/windows/blind-box/";
+  return parseResponse(S.BlindBoxResponse, await client.post<unknown>(url, {}), "blind box");
+}
+
 export async function fetchBlindBox(client: ApiClient, exclude: string[] = []): Promise<S.BlindBoxResponse> {
   const query = exclude.length > 0 ? `?exclude=${encodeURIComponent(exclude.join(","))}` : "";
   return parseResponse(S.BlindBoxResponse, await client.get<unknown>(`/windows/blind-box/${query}`), "blind box");

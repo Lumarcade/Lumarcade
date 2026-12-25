@@ -38,7 +38,7 @@ export const createStory = (source: object) => endpoints.createStory(apiClient, 
 
 export const fetchCleanupPool = (pool: string) => endpoints.fetchCleanupPool(apiClient, pool);
 
-export const fetchBlindBox = (exclude: string[] = []) => endpoints.fetchBlindBox(apiClient, exclude);
+export const drawBlindBox = (restart = false) => endpoints.drawBlindBox(apiClient, restart);
 
 export const fetchYearCompare = (mode: "auto" | "date" | "person" | "place" = "auto", exclude: string[] = []) =>
   endpoints.fetchYearCompare(apiClient, mode, exclude);

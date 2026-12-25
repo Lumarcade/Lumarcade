@@ -243,14 +243,14 @@ changedatetime 11、searchfilter 11 等）。按用户实际走查时遇到的�
   （`PhotoListView` 新增 `countsVideos` 覆盖，时间线传 `filter.media === "videos"`）。
 
 **`check` 的另一个坑（不是代码错）**：`--data-dir` 必须写在子命令**前面**
-（`librephotos.exe --data-dir D:\librephotos\data check`）。写成 `check --data-dir ...` 时 argparse
+（`librephotos.exe --data-dir <data_dir> check`）。写成 `check --data-dir ...` 时 argparse
 直接报 usage 并退出 2，上一轮「未捕获到输出」就是这个原因；本次已用装好的程序实测正确输出。
 `check` 报告里的破折号改成了 ASCII `-`，中文 Windows 控制台不再显示乱码。
 
-**构建环境**：本机用户名含中文，Nuitka 无法在 `C:\Users\<中文>\AppData\Local\Nuitka` 建缓存
+**构建环境**：当用户名含中文时，Nuitka 无法在 `<local_app_data>\Nuitka` 建缓存
 （`FATAL: failed to create cache directory`），链接器也会在中文 `%TEMP%` 下报 `LNK1104`。构建前必须设
-`NUITKA_CACHE_DIR=D:\librephotos\_source\.local-build\nuitka-cache` 和
-`TEMP/TMP=D:\librephotos\_source\.local-build\tmp`，否则两次失败都在这里。
+`NUITKA_CACHE_DIR=<install_dir>\_source\.local-build\nuitka-cache` 和
+`TEMP/TMP=<install_dir>\_source\.local-build\tmp`，否则两次失败都在这里。
 
 **验证（2026-11-26 装机实测）**：后端相关测试全过（排序接口 20、`check` 7、日期视图/私密空间/跨租户、
 基础设施守卫 109、托盘与迁移 267、全选 124），`typecheck` 0；前端 4683 项与各检查全绿；冒烟通过；
@@ -331,7 +331,7 @@ Photos 3207 / Files 3267 / Users 2 / Albums 251 / People 20 / 661 GB 余量。�
   `.local-build\vault-e2e\`），上传→网格→查看器→删除→删相册由后端 36 项与前端 6 项测试覆盖；
   一次性实例首启的对话框几次挡住脚本，没再耗时间。真实浏览器验收留给用户或下一轮。
 
-1.6.0.8 的教训：在 DSH 工作区（`D:\librephotos`）根目录内构建或解压的文件会继承 Low 强制完整性标签（移除需管理员），从带标签的可执行文件启动的进程写不了任何中完整性目录（锁、数据库、日志全部 `[Errno 13]`）。**2026-11-26 目录整理后的现状**：D 盘只剩 `D:\librephotos` 一个项目文件夹（`_source` 源码、`app` 程序、`data` 数据、`发布`、`备份`、`_archive`）。其中 `app\`、`data\` 是从工作区外移入的，实测新建文件**不带**标签（`icacls` 无 Mandatory Label 行），因此可以解压新版本到 `app\librephotos`；**唯一禁止的是把程序解压到工作区根目录**（根目录仍带 Low 标签）。
+1.6.0.8 的教训：在 DSH 工作区（`<install_dir>`）根目录内构建或解压的文件会继承 Low 强制完整性标签（移除需管理员），从带标签的可执行文件启动的进程写不了任何中完整性目录（锁、数据库、日志全部 `[Errno 13]`）。**2026-11-26 目录整理后的现状**：D 盘只剩 `<install_dir>` 一个项目文件夹（`_source` 源码、`app` 程序、`data` 数据、`发布`、`备份`、`_archive`）。其中 `app\`、`data\` 是从工作区外移入的，实测新建文件**不带**标签（`icacls` 无 Mandatory Label 行），因此可以解压新版本到 `app\librephotos`；**唯一禁止的是把程序解压到工作区根目录**（根目录仍带 Low 标签）。
 
 ### 1.6.0.39 明细（2026-11-28，转码可见性）
 
@@ -437,7 +437,7 @@ python 跑冒烟。
 （回忆条、布局可切换、筛选与排序重复、媒体类型重复）。所以这一版 = 我自己的界面基准 + 用户那四条。
 **方法**：先用真实库的副本（3207 个照片和视频、143 天、中文界面）起临时实例，Edge + Playwright 在
 手机 390×844 与桌面 1440×900、明暗两套下逐页截图（52 页/状态），找出真正不协调的地方再改；改完用
-同一实例重拍对比。**没有碰 `D:\librephotos\data`，也没动用户的运行实例。**
+同一实例重拍对比。**没有碰 `<data_dir>`，也没动用户的运行实例。**
 
 **观感（我自己的判断）**
 
@@ -561,7 +561,7 @@ python 跑冒烟。
 写完做 `PRAGMA integrity_check`、带一个 JSON 说明从哪来、只保留最近 N 份）。这一版把它接到菜单上：
 
 - `db_backup.local_backup_dir()`：一键备份写进**数据目录旁边的 `备份\`**（这台机器上的
-  `D:\librephotos\备份`，名字沿用用户已有的约定）；没有这个目录的安装退回数据库自己的
+  `<install_dir>\备份`，名字沿用用户已有的约定）；没有这个目录的安装退回数据库自己的
   `db/backups`。`backup_database(..., directory=...)` 新增目标参数，迁移前的自动备份行为不变。
 - 托盘新增「备份数据库」（`tray.enable_backup`）：在独立线程里跑，读完整个库再发通知，
   通知里是**备份文件的完整路径**；失败则是「备份失败」+ 原因（端口、权限、磁盘空间都是
@@ -620,4 +620,4 @@ python 跑冒烟。
 3. **1.6.0.19 落地决策**：默认 provider 改为 `CUDA → CPU`，WebGPU 退为通过 `ONNX_PROVIDERS` 显式 opt-in。这样装了 onnxruntime-gpu 的 NVIDIA 机器走 CUDA（快），其余机器走 CPU（27 ms，比当前 WebGPU 快一个数量级）；想试 WebGPU 的用户可自行设置环境变量。同时评估把 `IMAGE_BATCH_SIZE` 降到 8 以避开 8GB 卡的退化区（需验证质量与吞吐）。
 4. 本结论基于一台 8GB 卡；WebGPU 的 D3D12 后端在更高版本 ort 或 AMD/Intel 核显上表现可能不同。opt-in 默认是保守且可验证的选择，不锁死未来。
 
-每个版本都在 `D:\librephotos\发布\` 下带着 zip、SHA256 和发行说明；冒烟测试与针对功能的端到端脚本见 `.local-build\`（未入库）。构建中间文件的清理时机与保留清单见 `D:\librephotos\本地版本说明.md`。
+每个版本都在 `<install_dir>\发布\` 下带着 zip、SHA256 和发行说明；冒烟测试与针对功能的端到端脚本见 `.local-build\`（未入库）。构建中间文件的清理时机与保留清单见 `<install_dir>\本地版本说明.md`。

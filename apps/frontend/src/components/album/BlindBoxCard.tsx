@@ -12,7 +12,7 @@ import {
 } from "@tabler/icons-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { fetchBlindBox } from "../../api_client/integrity/hooks";
+import { drawBlindBox } from "../../api_client/integrity/hooks";
 import { mediaUrl } from "../../api_client/media/mediaUrl";
 import { useMarkPhotosDeletedMutation, useSetFavoritePhotosMutation } from "../../api_client/photos/hooks";
 import { isPrivateDoor } from "../../util/privateDoor";
@@ -61,35 +61,33 @@ export function BlindBoxModal({ onClose }: { onClose: () => void }) {
   const [error, setError] = useState(false);
   const [lightboxOpen, { open: openLightbox, close: closeLightbox }] = useDisclosure(false);
   const [albumOpen, { open: openAlbum, close: closeAlbum }] = useDisclosure(false);
-  const seenRef = useRef<string[]>([]);
+  const pending = useRef(false);
   const [hasSeen, setHasSeen] = useState(false);
 
   const setFavorite = useSetFavoritePhotosMutation();
   const markDeleted = useMarkPhotosDeletedMutation();
 
-  const drawNext = useCallback(async (excludeList: string[]) => {
+  const drawNext = useCallback(async (restart = false) => {
+    if (pending.current) return;
+    pending.current = true;
     setLoading(true);
     setError(false);
     try {
-      const res = await fetchBlindBox(excludeList);
+      const res = await drawBlindBox(restart);
       setItem(res.item);
       setRemaining(res.remaining);
-      if (res.item && !seenRef.current.includes(res.item.image_hash)) {
-        seenRef.current = [...seenRef.current, res.item.image_hash];
-        setHasSeen(true);
-      }
+      setHasSeen(Boolean(res.item || res.exhausted));
     } catch {
       setError(true);
       setItem(null);
     } finally {
+      pending.current = false;
       setLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    seenRef.current = [];
-    setHasSeen(false);
-    void drawNext([]);
+    void drawNext();
   }, [drawNext]);
 
   const handleToggleFavorite = async () => {
@@ -113,7 +111,7 @@ export function BlindBoxModal({ onClose }: { onClose: () => void }) {
     setError(false);
     try {
       await markDeleted.mutateAsync({ image_hashes: [item.image_hash], deleted: true });
-      await drawNext(seenRef.current);
+      await drawNext();
     } catch {
       setError(true);
     } finally {
@@ -123,14 +121,12 @@ export function BlindBoxModal({ onClose }: { onClose: () => void }) {
 
   const handleNext = () => {
     if (loading || busy) return;
-    void drawNext(seenRef.current);
+    void drawNext();
   };
 
   const handleDrawAgain = () => {
     if (loading || busy) return;
-    seenRef.current = [];
-    setHasSeen(false);
-    void drawNext([]);
+    void drawNext(true);
   };
 
   const selection: Selected<PhotoRef> | null = item

@@ -6,13 +6,13 @@ import i18n from "../../i18n";
 import { setUpMantineDom } from "../modals/confirmModal.test-utils";
 import { BlindBoxModal } from "./BlindBoxCard";
 
-const { get, setFavoriteMutateAsync, markDeletedMutateAsync } = vi.hoisted(() => ({
-  get: vi.fn<(url: string) => Promise<unknown>>(),
+const { post, setFavoriteMutateAsync, markDeletedMutateAsync } = vi.hoisted(() => ({
+  post: vi.fn<(url: string, body: object) => Promise<unknown>>(),
   setFavoriteMutateAsync: vi.fn(async () => ({})),
   markDeletedMutateAsync: vi.fn(async () => ({ count: 1 })),
 }));
 
-vi.mock("../../api_client/api", () => ({ apiClient: { get } }));
+vi.mock("../../api_client/api", () => ({ apiClient: { post } }));
 vi.mock("../../api_client/photos/hooks", () => ({
   useSetFavoritePhotosMutation: () => ({ mutateAsync: setFavoriteMutateAsync }),
   useMarkPhotosDeletedMutation: () => ({ mutateAsync: markDeletedMutateAsync }),
@@ -45,7 +45,7 @@ beforeEach(() => {
 it("draws a blind box photo, supports favorite, album, trash, next, and lightbox", async () => {
   setUpMantineDom();
   await i18n.changeLanguage("en");
-  get
+  post
     .mockResolvedValueOnce({
       item: {
         id: "101",
@@ -61,6 +61,7 @@ it("draws a blind box photo, supports favorite, album, trash, next, and lightbox
       item: { id: "102", image_hash: "h2", video: true, taken: null, place: "", favorite: true },
       remaining: 2,
     })
+    .mockResolvedValueOnce({ item: null, remaining: 0, exhausted: true })
     .mockResolvedValueOnce({ item: null, remaining: 0 });
 
   const container = document.createElement("div");
@@ -97,23 +98,30 @@ it("draws a blind box photo, supports favorite, album, trash, next, and lightbox
     await act(async () => findButton("Move to trash")?.click());
     expect(markDeletedMutateAsync).toHaveBeenCalledWith({ image_hashes: ["h1"], deleted: true });
     await vi.waitFor(() => expect(document.body.textContent).toContain("Unknown date"));
-    expect(get).toHaveBeenLastCalledWith("/windows/blind-box/?exclude=h1");
+    expect(post).toHaveBeenLastCalledWith("/windows/blind-box/", {});
 
-    await act(async () => findButton("Another one")?.click());
+    await act(async () => {
+      const next = findButton("Another one");
+      next?.click();
+      next?.click();
+    });
+    expect(post).toHaveBeenCalledTimes(3);
     await vi.waitFor(() =>
       expect(document.body.textContent).toContain("You have gone through all available memories in this round.")
     );
-    expect(get).toHaveBeenLastCalledWith("/windows/blind-box/?exclude=h1%2Ch2");
+    expect(post).toHaveBeenLastCalledWith("/windows/blind-box/", {});
+    await act(async () => findButton(i18n.t("windowsBlindBox.drawAgain"))?.click());
+    expect(post).toHaveBeenLastCalledWith("/windows/blind-box/?restart=1", {});
   } finally {
     await act(async () => root.unmount());
     container.remove();
   }
 });
 
-it("shows empty state when no eligible photos exist", async () => {
+it.each([false, true])("restores the empty or completed round on reopen (exhausted=%s)", async exhausted => {
   setUpMantineDom();
   await i18n.changeLanguage("en");
-  get.mockResolvedValueOnce({ item: null, remaining: 0 });
+  post.mockResolvedValueOnce({ item: null, remaining: 0, exhausted });
 
   const container = document.createElement("div");
   document.body.append(container);
@@ -127,7 +135,11 @@ it("shows empty state when no eligible photos exist", async () => {
       );
     });
     await vi.waitFor(() =>
-      expect(document.body.textContent).toContain("No eligible photos in your library right now.")
+      expect(document.body.textContent).toContain(
+        exhausted
+          ? "You have gone through all available memories in this round."
+          : "No eligible photos in your library right now."
+      )
     );
   } finally {
     await act(async () => root.unmount());

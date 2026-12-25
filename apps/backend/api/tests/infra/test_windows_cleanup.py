@@ -8,6 +8,7 @@ from api.models.album_user import AlbumUser
 from api.models.duplicate import Duplicate
 from api.models.face import Face
 from api.models.person import Person
+from api.models.photo import BlindBoxVisit, Photo
 from api.search.semantic import OPENCLIP
 from api.tests.utils import create_test_photo, create_test_user
 
@@ -131,6 +132,52 @@ class BlindBoxWindowsTest(TestCase):
         )
         self.assertEqual(exhausted.status_code, 200)
         self.assertEqual(exhausted.json(), {"item": None, "remaining": 0})
+
+    def test_round_survives_reopening_and_restart_avoids_last_draw(self):
+        url = "/api/windows/blind-box/"
+        seen = []
+        for count in (2, 1, 0):
+            client = APIClient()
+            client.force_authenticate(self.user)
+            data = client.post(url).json()
+            self.assertEqual(data["remaining"], count)
+            seen.append(data["item"]["image_hash"])
+        self.assertEqual(set(seen), {
+            self.old_unseen.image_hash, self.favorite_photo.image_hash, self.in_album_photo.image_hash
+        })
+        self.assertTrue(self.client.post(url).json()["exhausted"])
+        with patch("api.views.windows_library.private_door_open", return_value=True):
+            self.assertIsNone(self.client.post(url + "?restart=1").json()["item"])
+        self.assertTrue(self.client.post(url).json()["exhausted"])
+        restarted = self.client.post(url + "?restart=1").json()
+        self.assertNotEqual(restarted["item"]["image_hash"], seen[-1])
+        self.assertEqual(restarted["remaining"], 2)
+
+    def test_large_history_and_year_diversity(self):
+        url = "/api/windows/blind-box/"
+        stamp = self.old_unseen.exif_timestamp
+        rows = Photo.objects.bulk_create([
+            Photo(owner=self.user, image_hash=f"batch-{i}", added_on=stamp, exif_timestamp=stamp)
+            for i in range(550)
+        ])
+        BlindBoxVisit.objects.bulk_create([
+            BlindBoxVisit(owner=self.user, photo=p) for p in rows[:501]
+        ])
+        later = create_test_photo(owner=self.user, exif_timestamp=stamp.replace(year=2025))
+        data = self.client.post(url).json()
+        self.assertEqual(data["remaining"], 52)
+        self.assertEqual(data["item"]["image_hash"], later.image_hash)
+        excluded = [p.image_hash for p in rows] + [self.old_unseen.image_hash]
+        self.assertEqual(self.client.get(url, {"exclude": ",".join(excluded)}).json()["remaining"], 2)
+
+    def test_same_year_spreads_capture_batches(self):
+        stamp = self.old_unseen.exif_timestamp
+        BlindBoxVisit.objects.create(owner=self.user, photo=self.old_unseen)
+        create_test_photo(owner=self.user, exif_timestamp=stamp + datetime.timedelta(minutes=1))
+        different = create_test_photo(owner=self.user, exif_timestamp=stamp + datetime.timedelta(days=2))
+        excluded = f"{self.favorite_photo.image_hash},{self.in_album_photo.image_hash}"
+        data = self.client.post(f"/api/windows/blind-box/?exclude={excluded}").json()
+        self.assertEqual(data["item"]["image_hash"], different.image_hash)
 
     def test_private_door_blocks_library_blind_box(self):
         with patch("api.views.windows_library.private_door_open", return_value=True):
@@ -265,6 +312,31 @@ class YearCompareWindowsTest(TestCase):
         else:
             self.fail("Expected auto mode to exhaust within 10 steps")
         self.assertGreaterEqual(len(seen), 3)
+
+    def test_large_recent_batch_keeps_historical_same_day(self):
+        recent = self.day_2024.exif_timestamp
+        Photo.objects.filter(pk__in=[self.season_2021.pk, self.season_2023.pk]).update(in_trashcan=True)
+        Photo.objects.bulk_create([
+            Photo(owner=self.user, image_hash=f"recent-{i}", added_on=recent, exif_timestamp=recent, rating=4)
+            for i in range(1499)
+        ])
+        for _ in range(2):
+            data = self.client.get("/api/windows/year-compare/", {"mode": "date"}).json()
+            self.assertEqual(data["pair"]["reason"], "same_day")
+            self.assertEqual(data["pair"]["before"]["image_hash"], self.day_2020.image_hash)
+            self.assertEqual(data["remaining"], 0)
+
+    def test_remaining_excludes_current_and_previously_seen(self):
+        url = "/api/windows/year-compare/"
+        first = self.client.get(url, {"mode": "date"}).json()
+        self.assertEqual(first["remaining"], 1)
+        keys = [first["pair"]["pair_key"]]
+        last = self.client.get(url, {"mode": "date", "exclude": keys}).json()
+        self.assertIsNotNone(last["pair"])
+        self.assertEqual(last["remaining"], 0)
+        keys.append(last["pair"]["pair_key"])
+        empty = self.client.get(url, {"mode": "date", "exclude": keys}).json()
+        self.assertEqual(empty, {"pair": None, "remaining": 0})
 
     def test_private_door_blocks_year_compare(self):
         with patch("api.views.windows_library.private_door_open", return_value=True):

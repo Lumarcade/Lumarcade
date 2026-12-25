@@ -1,10 +1,9 @@
 """Owner-scoped Windows library utilities."""
 import datetime
-import random
 
 from django.db import transaction
-from django.db.models import F, Q
-from django.db.models.functions import Coalesce
+from django.db.models import Case, F, Max, Min, Q, When, Window
+from django.db.models.functions import Coalesce, ExtractDay, ExtractMonth, ExtractYear, Random, RowNumber, Trim
 from django.shortcuts import get_object_or_404
 from drf_spectacular.utils import extend_schema
 from rest_framework.permissions import IsAuthenticated
@@ -18,6 +17,7 @@ from api.models.album_user import AlbumUser
 from api.models.duplicate import Duplicate
 from api.models.face import Face
 from api.models.person import Person
+from api.models.photo import BlindBoxVisit
 from api.models.scopes import private_door_open
 from api.search.similarity import photo_embedding, search_ranked_embedding
 from api.serializers.windows import (
@@ -164,7 +164,7 @@ def _parse_excluded_hashes(request) -> list[str]:
     for raw in raw_values:
         for part in raw.split(","):
             token = part.strip()
-            if token and len(excluded) < 500:
+            if token:
                 excluded.append(token)
     return excluded
 
@@ -174,39 +174,84 @@ class BlindBoxWindowsView(APIView):
 
     @extend_schema(responses=BlindBoxResponse)
     def get(self, request):
-        photos = library_photos(request)
-        excluded = _parse_excluded_hashes(request)
-        if excluded:
-            photos = photos.exclude(image_hash__in=excluded)
-        remaining = photos.count()
-        if remaining == 0:
-            return Response({"item": None, "remaining": 0})
+        return self.draw(request, persist=False)
 
+    @extend_schema(request=None, responses=BlindBoxResponse)
+    @transaction.atomic
+    def post(self, request):
+        return self.draw(request, persist=True)
+
+    def draw(self, request, *, persist):
         user = request_user(request)
-        fav_min = user.favorite_min_rating
-        in_album = AlbumUser.objects.filter(owner=user).values("photos__pk")
-        tiers = (
-            photos.filter(rating__lt=fav_min).exclude(pk__in=in_album),
-            photos.filter(Q(rating__lt=fav_min) | ~Q(pk__in=in_album)),
-            photos,
+        library = library_photos(request).annotate(
+            taken=Coalesce("exif_timestamp", "timestamp", "file_modified")
         )
-        candidates: list[dict] = []
-        for tier in tiers:
-            rows = list(
-                tier.annotate(
-                    taken=Coalesce("exif_timestamp", "timestamp", "file_modified")
-                )
-                .order_by(F("taken").asc(nulls_last=True), "pk")
-                .values("pk", "image_hash", "video", "taken", "town", "rating")[:40]
-            )
-            if rows:
-                candidates = rows
-                break
-
-        if not candidates:
+        if not library.exists():
             return Response({"item": None, "remaining": 0})
 
-        chosen = random.choice(candidates)
+        visits = BlindBoxVisit.objects.filter(owner=user)
+        if persist and request.query_params.get("restart") == "1":
+            visits.filter(current_round=True).update(current_round=False)
+        excluded = _parse_excluded_hashes(request)
+        photos = library.exclude(image_hash__in=excluded).exclude(
+            pk__in=visits.filter(current_round=True).values("photo_id")
+        )
+        remaining = photos.count()
+        if not remaining:
+            if persist:
+                return Response({"item": None, "remaining": 0, "exhausted": True})
+            return Response({"item": None, "remaining": 0})
+
+        recent_ids = list(
+            visits.filter(photo__in=library).order_by("-drawn_at").values_list("photo_id", flat=True)[:12]
+        )
+        recent = library.filter(Q(pk__in=recent_ids) | Q(image_hash__in=excluded[-12:]))
+        batch = Q(stacks__in=recent.values("stacks").filter(stacks__isnull=False))
+        years = set()
+        last_year = None
+        for pk, taken in recent.values_list("pk", "taken"):
+            if recent_ids and pk == recent_ids[0] and taken:
+                last_year = taken.year
+            if taken:
+                years.add(taken.year)
+                delta = datetime.timedelta(minutes=30)
+                batch |= Q(taken__range=(taken - delta, taken + delta))
+
+        # Rank within each year first so a large import cannot dominate the draw.
+        fav_min = user.favorite_min_rating
+        in_album = AlbumUser.objects.filter(owner=user, photos__isnull=False).values("photos__pk")
+        recency = Case(
+            When(pk__in=recent_ids[:1], then=2),
+            When(pk__in=recent_ids, then=1),
+            default=0,
+        )
+        same_batch = Case(When(pk__in=library.filter(batch).values("pk"), then=1), default=0)
+        same_year = Case(
+            When(draw_year=last_year, then=2),
+            When(draw_year__in=years, then=1),
+            default=0,
+        )
+        familiar = Case(
+            When(Q(rating__lt=fav_min) & ~Q(pk__in=in_album), then=0),
+            When(Q(rating__lt=fav_min) | ~Q(pk__in=in_album), then=1),
+            default=2,
+        )
+        order = [recency, same_batch, same_year, familiar, Random()]
+        chosen = (
+            photos.annotate(draw_year=ExtractYear("taken"))
+            .annotate(slot=Window(RowNumber(), partition_by=[F("draw_year")], order_by=order))
+            .filter(slot=1)
+            .order_by(*order)
+            .values("pk", "image_hash", "video", "taken", "town", "rating")
+            .first()
+        )
+        if not chosen:
+            return Response({"item": None, "remaining": 0})
+        if persist:
+            BlindBoxVisit.objects.update_or_create(
+                owner=user, photo_id=chosen["pk"], defaults={"current_round": True}
+            )
+            remaining -= 1
         return Response(
             {
                 "item": {
@@ -287,18 +332,39 @@ def _pairs_from_group(rows: list[dict], reason: str, label: str) -> list[dict]:
     return pairs[:6]
 
 
-def _date_pairs(dated, *, include_day: bool = True, include_season: bool = True) -> list[dict]:
-    rows = list(
-        dated.order_by("-rating", "-taken", "pk")
-        .values("pk", "image_hash", "video", "taken", "town", "rating")[:1500]
+def _representatives(query, groups, *, face=False):
+    """Only multi-year groups compete for the bounded pool, one row per year."""
+    prefix = "photo__" if face else ""
+    year = ExtractYear("taken")
+    keys = [F(key) for key in groups]
+    return (
+        query.annotate(
+            first_year=Window(Min(year), partition_by=keys),
+            last_year=Window(Max(year), partition_by=keys),
+            slot=Window(
+                RowNumber(),
+                partition_by=[*keys, year],
+                order_by=[
+                    F(prefix + "rating").desc(nulls_last=True),
+                    F(prefix + "video").asc(),
+                    F("taken").asc(),
+                    F(prefix + "pk").asc(),
+                ],
+            ),
+        )
+        .filter(slot=1, first_year__lt=F("last_year"))
+        .order_by(*groups, "-taken", "pk")
     )
-    if not rows:
-        return []
 
+
+def _date_pairs(dated, *, include_day: bool = True, include_season: bool = True) -> list[dict]:
+    fields = ("pk", "image_hash", "video", "taken", "town", "rating")
+    dated = dated.annotate(calendar_month=ExtractMonth("taken"), calendar_day=ExtractDay("taken"))
     today = datetime.date.today()
     out: list[dict] = []
 
     if include_day:
+        rows = _representatives(dated, ["calendar_month", "calendar_day"]).values(*fields)[:1500]
         by_day: dict[tuple[int, int], list[dict]] = {}
         for row in rows:
             taken = row["taken"]
@@ -308,6 +374,15 @@ def _date_pairs(dated, *, include_day: bool = True, include_season: bool = True)
 
     if include_season:
         current_season = _season_for_month(today.month)
+        seasonal = dated.annotate(
+            quarter=Case(
+                When(calendar_month__range=(3, 5), then=1),
+                When(calendar_month__range=(6, 8), then=2),
+                When(calendar_month__range=(9, 11), then=3),
+                default=0,
+            )
+        )
+        rows = _representatives(seasonal, ["quarter"]).values(*fields)[:1500]
         by_season: dict[str, list[dict]] = {}
         for row in rows:
             season = _season_for_month(row["taken"].month)
@@ -319,7 +394,7 @@ def _date_pairs(dated, *, include_day: bool = True, include_season: bool = True)
 
 
 def _person_pairs(dated) -> list[dict]:
-    face_rows = list(
+    faces = (
         Face.objects.filter(
             photo__in=dated,
             deleted=False,
@@ -329,25 +404,19 @@ def _person_pairs(dated) -> list[dict]:
         )
         .annotate(taken=Coalesce("photo__exif_timestamp", "photo__timestamp", "photo__file_modified"))
         .filter(taken__isnull=False)
-        .order_by("-photo__rating", "-taken", "photo_id")
-        .values(
-            "person_id",
-            "person__name",
-            "photo_id",
-            "photo__image_hash",
-            "photo__video",
-            "taken",
-            "photo__town",
-            "photo__rating",
-        )[:1500]
     )
+    face_rows = _representatives(faces, ["person_id"], face=True).values(
+        "person_id",
+        "person__name",
+        "photo_id",
+        "photo__image_hash",
+        "photo__video",
+        "taken",
+        "photo__town",
+        "photo__rating",
+    )[:1500]
     grouped: dict[int, tuple[str, list[dict]]] = {}
-    seen_person_photo: set[tuple[int, int]] = set()
     for row in face_rows:
-        key = (row["person_id"], row["photo_id"])
-        if key in seen_person_photo:
-            continue
-        seen_person_photo.add(key)
         person_name = (row["person__name"] or "").strip()
         normalized = {
             "pk": row["photo_id"],
@@ -366,12 +435,10 @@ def _person_pairs(dated) -> list[dict]:
 
 
 def _place_pairs(dated) -> list[dict]:
-    rows = list(
-        dated.exclude(town__isnull=True)
-        .exclude(town="")
-        .order_by("-rating", "-taken", "pk")
-        .values("pk", "image_hash", "video", "taken", "town", "rating")[:1500]
-    )
+    places = dated.annotate(place_key=Trim("town")).exclude(town__isnull=True).exclude(place_key="")
+    rows = _representatives(places, ["place_key"]).values(
+        "pk", "image_hash", "video", "taken", "town", "rating"
+    )[:1500]
     grouped: dict[str, list[dict]] = {}
     for row in rows:
         place = (row["town"] or "").strip()
@@ -428,4 +495,4 @@ class YearCompareWindowsView(APIView):
         if not available:
             return Response({"pair": None, "remaining": 0})
 
-        return Response({"pair": available[0], "remaining": len(available)})
+        return Response({"pair": available[0], "remaining": len(available) - 1})

@@ -60,7 +60,7 @@ it("renders a cross-year pair, updates slider clipPath, switches mode, opens lig
     .mockResolvedValueOnce({ pair: null, remaining: 0 })
     .mockResolvedValueOnce({
       pair: { ...samplePair, pair_key: "p1:p2", reason: "same_person", label: "Alice", year_gap: 3 },
-      remaining: 1,
+      remaining: 0,
     });
 
   const container = document.createElement("div");
@@ -100,7 +100,12 @@ it("renders a cross-year pair, updates slider clipPath, switches mode, opens lig
     expect(document.querySelector('[data-testid="mock-lightbox"]')?.textContent).toContain("h2020");
     await act(async () => findButton("close-lightbox")?.click());
 
-    await act(async () => findButton("Next pair")?.click());
+    await act(async () => {
+      const next = findButton("Next pair");
+      next?.click();
+      next?.click();
+    });
+    expect(get).toHaveBeenCalledTimes(2);
     await vi.waitFor(() =>
       expect(document.body.textContent).toContain("You have viewed every available pair in this mode.")
     );
@@ -111,6 +116,7 @@ it("renders a cross-year pair, updates slider clipPath, switches mode, opens lig
       if (personTab instanceof HTMLElement) personTab.click();
     });
     await vi.waitFor(() => expect(document.body.textContent).toContain("Same person · Alice"));
+    expect(document.body.textContent).toContain("0 more pairs");
     expect(get).toHaveBeenLastCalledWith("/windows/year-compare/?mode=person");
   } finally {
     await act(async () => root.unmount());
@@ -135,6 +141,39 @@ it("shows empty state when no comparison pairs are available", async () => {
       );
     });
     await vi.waitFor(() => expect(document.body.textContent).toContain("No cross-year comparison pairs found yet."));
+  } finally {
+    await act(async () => root.unmount());
+    container.remove();
+  }
+});
+
+it("ignores a delayed response from the previous mode", async () => {
+  setUpMantineDom();
+  await i18n.changeLanguage("en");
+  let resolveOld: (value: unknown) => void = () => undefined;
+  const old = new Promise<unknown>(resolve => {
+    resolveOld = resolve;
+  });
+  get.mockReturnValueOnce(old).mockResolvedValueOnce({
+    pair: { ...samplePair, reason: "same_person", label: "Alice" },
+    remaining: 0,
+  });
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  try {
+    await act(async () => {
+      root.render(
+        <MantineProvider env="test">
+          <YearCompareModal onClose={vi.fn<() => void>()} />
+        </MantineProvider>
+      );
+    });
+    const tab = [...document.querySelectorAll("label")].find(el => el.textContent === "Person");
+    await act(async () => tab?.click());
+    await act(async () => resolveOld({ pair: samplePair, remaining: 5 }));
+    expect(document.body.textContent).toContain("Same person · Alice");
+    expect(document.body.textContent).toContain("0 more pairs");
   } finally {
     await act(async () => root.unmount());
     container.remove();

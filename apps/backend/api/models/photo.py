@@ -703,3 +703,18 @@ class Photo(SyncedModel):
             self.main_file.path if self.main_file is not None else "No main file"
         )
         return f"{self.image_hash} - {self.owner} - {main_file_path}"
+
+
+class BlindBoxVisit(models.Model):
+    """Latest draw per owner and photo, retained across rounds."""
+
+    owner = models.ForeignKey("api.User", on_delete=models.CASCADE)
+    photo = models.ForeignKey(Photo, on_delete=models.CASCADE)
+    drawn_at = models.DateTimeField(auto_now=True)
+    current_round = models.BooleanField(default=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["owner", "photo"], name="blind_box_owner_photo")
+        ]
+        indexes = [models.Index(fields=["owner", "-drawn_at"], name="blind_box_recent")]

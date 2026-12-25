@@ -67,14 +67,19 @@ export function YearCompareModal({ onClose }: { onClose: () => void }) {
   const [hasSeen, setHasSeen] = useState(false);
   const [lightboxHash, setLightboxHash] = useState<string | null>(null);
   const seenRef = useRef<string[]>([]);
+  const active = useRef<symbol | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
   const draggingRef = useRef(false);
 
   const loadPair = useCallback(async (nextMode: YearCompareMode, excludeList: string[]) => {
+    if (active.current) return;
+    const token = Symbol();
+    active.current = token;
     setLoading(true);
     setError(false);
     try {
       const res = await fetchYearCompare(nextMode, excludeList);
+      if (active.current !== token) return;
       setPair(res.pair);
       setRemaining(res.remaining);
       if (res.pair && !seenRef.current.includes(res.pair.pair_key)) {
@@ -82,10 +87,14 @@ export function YearCompareModal({ onClose }: { onClose: () => void }) {
         setHasSeen(true);
       }
     } catch {
+      if (active.current !== token) return;
       setError(true);
       setPair(null);
     } finally {
-      setLoading(false);
+      if (active.current === token) {
+        active.current = null;
+        setLoading(false);
+      }
     }
   }, []);
 
@@ -94,6 +103,9 @@ export function YearCompareModal({ onClose }: { onClose: () => void }) {
     setHasSeen(false);
     setSplit(50);
     void loadPair(mode, []);
+    return () => {
+      active.current = null;
+    };
   }, [loadPair, mode]);
 
   const updateSplitFromClientX = (clientX: number) => {
@@ -109,13 +121,13 @@ export function YearCompareModal({ onClose }: { onClose: () => void }) {
   };
 
   const handleNext = () => {
-    if (loading) return;
+    if (loading || active.current) return;
     setSplit(50);
     void loadPair(mode, seenRef.current);
   };
 
   const handleDrawAgain = () => {
-    if (loading) return;
+    if (loading || active.current) return;
     seenRef.current = [];
     setHasSeen(false);
     setSplit(50);

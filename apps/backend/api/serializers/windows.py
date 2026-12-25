@@ -180,6 +180,7 @@ class BlindBoxItem(s.Serializer):
 
 
 class BlindBoxResponse(s.Serializer):
+    exhausted = s.BooleanField(required=False)
     item = BlindBoxItem(allow_null=True)
     remaining = s.IntegerField()
 
