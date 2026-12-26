@@ -39,6 +39,7 @@ vi.mock("../../api_client/user/hooks/useCurrentUserSelfDetailsQuery", () => ({
 vi.mock("../lightbox/VideoPlayer", () => ({
   VideoPlayer: ({
     mediaHash,
+    playing,
     url,
     fallbackUrl,
     controls,
@@ -50,6 +51,7 @@ vi.mock("../lightbox/VideoPlayer", () => ({
     onEnded,
   }: {
     mediaHash?: string;
+    playing?: boolean;
     url: string;
     fallbackUrl?: string;
     controls?: boolean;
@@ -69,6 +71,7 @@ vi.mock("../lightbox/VideoPlayer", () => ({
     return (
       <div
         data-testid="reels-video-player"
+        data-playing={String(playing)}
         data-photo-id={photoId}
         data-url={url}
         data-fallback-url={fallbackUrl ?? ""}
@@ -152,6 +155,86 @@ async function renderFeed(fetcher: ReelsBatchFetcher, onBack = vi.fn<() => void>
 }
 
 describe("ReelsFeed", () => {
+  it("retries a failed prefetch twice, then continues from the tail on tap", async () => {
+    const fetcher = vi
+      .fn<ReelsBatchFetcher>()
+      .mockResolvedValueOnce([makeVideo("a")])
+      .mockRejectedValue(new Error("offline"));
+    await renderFeed(fetcher);
+    await act(async () => {
+      playerStubs.onEndedById.get("a")?.();
+      await vi.advanceTimersByTimeAsync(15000);
+    });
+    expect(fetcher).toHaveBeenCalledTimes(4);
+    const retry = Array.from(container.querySelectorAll("button")).find(
+      button => button.textContent === i18n.t("reels.continue")
+    );
+    expect(retry).toBeDefined();
+    fetcher.mockResolvedValueOnce(["b", "c", "d", "e"].map(makeVideo));
+    await act(async () => retry?.click());
+    expect(container.querySelector("[data-photo-id]")?.getAttribute("data-photo-id")).toBe("b");
+    expect(container.textContent).not.toContain(i18n.t("reels.continue"));
+  });
+
+  it("keeps the active player, restores discarded progress and freezes the countdown while away", async () => {
+    await renderFeed(async () => ["a", "b", "c", "d"].map(makeVideo));
+    const player = container.querySelector("[data-photo-id]");
+    const video = document.createElement("video");
+    player?.appendChild(video);
+    const pause = vi.spyOn(video, "pause").mockImplementation(() => {});
+    Object.defineProperty(video, "readyState", { value: 1 });
+    Object.defineProperty(video, "paused", { value: false });
+    video.currentTime = 12.5;
+    await act(async () => {
+      window.dispatchEvent(new Event("blur"));
+      expect(pause).toHaveBeenCalled();
+    });
+    expect(player?.getAttribute("data-playing")).toBe("false");
+    video.currentTime = 0;
+    await act(async () => {
+      window.dispatchEvent(new Event("focus"));
+    });
+    expect(video.currentTime).toBe(12.5);
+    expect(player?.getAttribute("data-playing")).toBe("true");
+    await act(async () => {
+      playerStubs.onEndedById.get("a")?.();
+      vi.advanceTimersByTime(1000);
+    });
+    await act(async () => {
+      window.dispatchEvent(new Event("pagehide"));
+    });
+    await act(async () => {
+      vi.advanceTimersByTime(60000);
+    });
+    expect(container.querySelector("[data-photo-id]")).toBe(player);
+    await act(async () => {
+      window.dispatchEvent(new Event("pageshow"));
+    });
+    await act(async () => {
+      vi.advanceTimersByTime(2000);
+    });
+    expect(container.querySelector("[data-photo-id]")?.getAttribute("data-photo-id")).toBe("b");
+  });
+
+  it("keeps at most 16 entries on Android without offscreen video preloaders", async () => {
+    const ua = vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Android vivo EdgA");
+    try {
+      let serial = 0;
+      await renderFeed(async () => Array.from({ length: 8 }, () => makeVideo(String(serial++))));
+      for (let step = 1; step <= 38; step++) {
+        await act(async () => {
+          window.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown" }));
+        });
+        expect(container.querySelectorAll("[data-reel-index]").length).toBeLessThanOrEqual(16);
+        expect(container.querySelectorAll('[data-testid="reels-poster"]').length).toBeLessThanOrEqual(2);
+        expect(container.querySelector('[data-testid="reels-preload"]')).toBeNull();
+        expect(container.querySelector("[data-photo-id]")?.getAttribute("data-photo-id")).toBe(String(step));
+      }
+    } finally {
+      ua.mockRestore();
+    }
+  });
+
   it("keeps the active video and bounds the queue over 500 transitions", async () => {
     let serial = 0;
     await renderFeed(async () => Array.from({ length: 8 }, () => makeVideo(String(serial++))));
@@ -586,7 +669,7 @@ describe("ReelsFeed", () => {
     const preloadPause = firstPreload ? vi.spyOn(firstPreload, "pause").mockImplementation(() => {}) : null;
     const preloadLoad = firstPreload ? vi.spyOn(firstPreload, "load").mockImplementation(() => {}) : null;
 
-    // Advance 18 times so activeIndex crosses REELS_TRIM_TRIGGER_INDEX (16) with items.length > REELS_MAX_WINDOW (32)
+    // Advance through the desktop trim window.
     for (let step = 0; step < 18; step += 1) {
       await act(async () => {
         window.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown" }));

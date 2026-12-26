@@ -1,4 +1,4 @@
-import React, { act } from "react";
+import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { useReelsQueue, type ReelsBatchFetcher, type ReelsPhoto } from "./useReelsQueue";
@@ -37,6 +37,7 @@ afterEach(async () => {
     root = undefined;
   }
   container?.remove();
+  vi.useRealTimers();
 });
 
 async function mount(props: HarnessProps) {
@@ -121,6 +122,42 @@ describe("useReelsQueue", () => {
     expect(fetcher).toHaveBeenCalledTimes(1);
     expect(latestState.items).toEqual([]);
     expect(latestState.isInitialLoading).toBe(false);
+  });
+
+  it("recovers a stalled request and ignores a late response", async () => {
+    vi.useFakeTimers();
+    let resolveLate!: (items: ReelsPhoto[]) => void;
+    const late = new Promise<ReelsPhoto[]>(resolve => {
+      resolveLate = resolve;
+    });
+    const fetcher = vi
+      .fn<ReelsBatchFetcher>()
+      .mockResolvedValueOnce([makeVideo("a")])
+      .mockReturnValueOnce(late)
+      .mockResolvedValueOnce(["b", "c", "d"].map(makeVideo));
+    await mount({ orientation: "all", activeIndex: 0, fetcher });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(13000);
+    });
+    await act(async () => resolveLate([makeVideo("late")]));
+    expect(latestState.items.map(item => item.photo.id)).toEqual(["a", "b", "c", "d"]);
+    expect(latestState.error).toBeNull();
+  });
+
+  it("cancels scheduled retries when the orientation changes", async () => {
+    vi.useFakeTimers();
+    const fetcher = vi
+      .fn<ReelsBatchFetcher>()
+      .mockResolvedValueOnce([makeVideo("a")])
+      .mockRejectedValueOnce(new Error("offline"))
+      .mockResolvedValueOnce([]);
+    const view = await mount({ orientation: "all", activeIndex: 0, fetcher });
+    await view.rerender({ orientation: "portrait", activeIndex: 0, fetcher });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5000);
+    });
+    expect(fetcher).toHaveBeenCalledTimes(3);
+    expect(latestState.items).toEqual([]);
   });
 
   it("resets the queue and discards stale in-flight responses when orientation changes", async () => {

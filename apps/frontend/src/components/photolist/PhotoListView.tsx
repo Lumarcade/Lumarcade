@@ -10,6 +10,7 @@ import { Box, RemoveScroll } from "@mantine/core";
 import { useViewportSize } from "@mantine/hooks";
 import { useLocation } from "@tanstack/react-router";
 import React, { useEffect, useRef } from "react";
+import { useTranslation } from "react-i18next";
 import { useAccessToken } from "../../api_client/auth/hooks";
 import { mediaUrl } from "../../api_client/media/mediaUrl";
 import { useCurrentUserSelfDetailsQuery } from "../../api_client/user/hooks";
@@ -31,6 +32,7 @@ import { BottomLeftOverlay } from "./BottomLeftOverlay";
 import { BottomRightOverlay } from "./BottomRightOverlay";
 import { DefaultHeader, type CollectionHeader } from "./DefaultHeader";
 import { FileSizeMarksContext } from "./fileSizeMarks";
+import { filteredEmptyState } from "./filteredEmptyState";
 import { MediaTypeHint } from "./MediaTypeHint";
 import { PhotoListDialogs } from "./PhotoListDialogs";
 import { PhotoListFallback } from "./PhotoListFallback";
@@ -107,6 +109,7 @@ export type EmptyStateConfig = {
   };
   /** Framed as a place to drop files on (an empty album, #612). */
   dropZone?: boolean;
+  filtered?: boolean;
 };
 
 type Props = Readonly<{
@@ -216,7 +219,7 @@ function PhotoListViewComponent({
   ownUserAlbum = false,
   albumLocked = false,
   contributor,
-  emptyStateConfig,
+  emptyStateConfig: defaultEmptyState,
   error,
   photosetQuery,
   trashSnapshot,
@@ -250,12 +253,14 @@ function PhotoListViewComponent({
   const isLoading = isListLoading(loading, isPublic, userDetailsLoading);
   const { dataForScrollIndicator, gridHeight } = usePhotoListScrollScrubber(isLoading, pigRef);
 
-  const isFirstTimeSetup = isFirstTimeSetupView(isLoading, location.pathname, auth, userSelfDetails);
+  const { t } = useTranslation();
+  const isFirstTimeSetup =
+    !defaultEmptyState?.filtered && isFirstTimeSetupView(isLoading, location.pathname, auth, userSelfDetails);
 
   const preferences = usePhotoListPreferences(userSelfDetails);
   const { localImageScale, localTextAlignment, localHeaderSize, localGridLayout, localScrubberStyle } = preferences;
 
-  const { photoset, idx2hash, isDateView, photos, numDatedDays, controls, oldest } = useGalleryItems(
+  const { photoset, idx2hash, isDateView, photos, numDatedDays, controls, oldest, resetFilter } = useGalleryItems(
     source,
     sourceFlat,
     location.pathname.startsWith("/album/") && !isPublic,
@@ -263,6 +268,7 @@ function PhotoListViewComponent({
     eventOrder ? "oldest" : preferences.photoOrder,
     groupNote
   );
+  const emptyStateConfig = resetFilter ? filteredEmptyState(t, resetFilter) : defaultEmptyState;
   const lightbox = usePhotoListLightbox(idx2hash, pigRef, gridRef, { ready: !isLoading, isPublic });
   const slideshowState = usePhotoListSlideshow(idx2hash, lightbox, { slideshow, ready: !isLoading, onSlideshowClose });
 

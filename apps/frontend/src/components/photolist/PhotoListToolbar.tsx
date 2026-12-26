@@ -5,9 +5,9 @@ import { HeaderActionsMenu } from "./HeaderActionsMenu";
 import { MediaTypeSelector } from "./MediaTypeSelector";
 import { PhotoListDisplayOptions } from "./PhotoListDisplayOptions";
 import { SelectModeButton } from "./SelectModeButton";
-import type { TimelineShowsSection } from "./TimelineShowsSection";
+import { TimelineShowsSection } from "./TimelineShowsSection";
 import type { usePhotoListPreferences } from "./usePhotoListPreferences";
-import { ViewOptionsContext } from "./viewOptionsContext";
+import { FilterSortContext, ViewOptionsContext } from "./viewOptionsContext";
 
 type Props = Readonly<{
   viewControls?: React.ReactNode;
@@ -30,10 +30,7 @@ type Props = Readonly<{
   selectMode?: React.ComponentProps<typeof SelectModeButton>;
 }>;
 
-function DisplayOptions({
-  preferences,
-  timelineShows,
-}: Readonly<Pick<Props, "preferences" | "photoOrder" | "timelineShows">>) {
+function DisplayOptions({ preferences }: Readonly<Pick<Props, "preferences">>) {
   return (
     <PhotoListDisplayOptions
       localGridLayout={preferences.localGridLayout}
@@ -46,7 +43,6 @@ function DisplayOptions({
       onTextAlignmentChange={preferences.handleTextAlignmentChange}
       onHeaderSizeChange={preferences.handleHeaderSizeChange}
       onScrubberStyleChange={preferences.handleScrubberStyleChange}
-      timelineShows={timelineShows}
     />
   );
 }
@@ -76,18 +72,20 @@ export function PhotoListToolbar({
       {listControls && mediaFilter && <MediaTypeSelector />}
       {headerActions}
       {withPhotos && selectMode && <SelectModeButton {...selectMode} />}
-      <ViewOptionsContext
+      <FilterSortContext
         value={
-          viewOptions ? (
+          viewControls || timelineShows ? (
             <>
               {viewControls}
-              <DisplayOptions preferences={preferences} timelineShows={timelineShows} />
+              {timelineShows && <TimelineShowsSection {...timelineShows} />}
             </>
           ) : null
         }
       >
-        {headerMenu ?? <HeaderActionsMenu label={t("photodisplay.more")} />}
-      </ViewOptionsContext>
+        <ViewOptionsContext value={viewOptions ? <DisplayOptions preferences={preferences} /> : null}>
+          {headerMenu ?? <HeaderActionsMenu label={t("photodisplay.more")} />}
+        </ViewOptionsContext>
+      </FilterSortContext>
     </Group>
   );
 }

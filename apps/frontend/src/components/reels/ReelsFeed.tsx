@@ -7,18 +7,18 @@ import { useCurrentUserSelfDetailsQuery } from "../../api_client/user/hooks/useC
 import { STORAGE_KEYS, useStoredState } from "../../util/storage";
 import { ErrorState } from "../common/ErrorState";
 import classes from "./ReelsFeed.module.css";
-import { ReelSlide, type ReelSlot } from "./ReelSlide";
+import { ReelSlide, shouldPreloadNextVideo } from "./ReelSlide";
 import { ReelsCountdownBar, ReelsEmptyState, ReelsModals, useTopBarAutoFade } from "./ReelsOverlays";
 import { clearReelsSession, loadReelsSession, saveReelsSession } from "./reelsSession";
 import { ReelsTopBar } from "./ReelsTopBar";
 import { useAutoAdvanceCountdown } from "./useAutoAdvanceCountdown";
+import { useReelsActivity } from "./useReelsActivity";
 import { useReelsInteractions } from "./useReelsInteractions";
 import { useReelsQueue, type ReelsBatchFetcher, type ReelsOrientation, type ReelsPhoto } from "./useReelsQueue";
 
 const AUTO_ADVANCE_SECONDS = 3;
-const REELS_MAX_WINDOW = 32;
-const REELS_TRIM_TRIGGER_INDEX = 16;
-const REELS_KEEP_BEHIND = 10;
+const DESKTOP_WINDOW = { limit: 32, keepBehind: 10 };
+const MOBILE_WINDOW = { limit: 16, keepBehind: 4 };
 const PlaybackRateSchema = z.number().min(0.5).max(4).catch(1);
 
 type ReelsFeedProps = Readonly<{
@@ -26,14 +26,30 @@ type ReelsFeedProps = Readonly<{
   fetcher?: ReelsBatchFetcher;
 }>;
 
-function slotFor(index: number, activeIndex: number): ReelSlot {
-  const distance = Math.abs(index - activeIndex);
-  if (distance === 0) return "active";
-  if (distance === 1) return "adjacent";
-  return "far";
+function useReelsAdvance(activeIndex: number, count: number, suspended: boolean) {
+  const pendingAdvanceRef = useRef(false);
+  const scrollToIndexRef = useRef<(nextIndex: number) => void>(() => {});
+  const handleAdvanceComplete = useCallback(() => {
+    const nextIndex = activeIndex + 1;
+    pendingAdvanceRef.current = suspended || nextIndex >= count;
+    if (!pendingAdvanceRef.current) scrollToIndexRef.current(nextIndex);
+  }, [activeIndex, count, suspended]);
+  const countdown = useAutoAdvanceCountdown(handleAdvanceComplete, AUTO_ADVANCE_SECONDS, suspended);
+  const { cancel } = countdown;
+  const cancelCountdown = useCallback(() => {
+    pendingAdvanceRef.current = false;
+    cancel();
+  }, [cancel]);
+
+  useEffect(() => {
+    if (pendingAdvanceRef.current) handleAdvanceComplete();
+  }, [handleAdvanceComplete]);
+
+  return { countdown, cancelCountdown, handleAdvanceComplete, scrollToIndexRef };
 }
 
 export function ReelsFeed({ onBack, fetcher }: ReelsFeedProps) {
+  const [queueWindow] = useState(() => (shouldPreloadNextVideo() ? DESKTOP_WINDOW : MOBILE_WINDOW));
   const { data: currentUser } = useCurrentUserSelfDetailsQuery();
   const favoriteMinRating = currentUser?.favorite_min_rating ?? 4;
   const setFavoriteMutation = useSetFavoritePhotosMutation();
@@ -55,7 +71,6 @@ export function ReelsFeed({ onBack, fetcher }: ReelsFeedProps) {
   const activeIndexRef = useRef(activeIndex);
   activeIndexRef.current = activeIndex;
   const itemsLengthRef = useRef(0);
-  const pendingAdvanceRef = useRef(false);
   const restoredScrollDoneRef = useRef(false);
 
   const { items, seenIds, isInitialLoading, error, retry, updatePhotoRating, removeItem, trimStart } = useReelsQueue(
@@ -65,6 +80,7 @@ export function ReelsFeed({ onBack, fetcher }: ReelsFeedProps) {
     restoredSession
   );
   itemsLengthRef.current = items.length;
+  const { suspended, playing } = useReelsActivity(rootRef, items[activeIndex]?.key);
   const anchor = useRef<HTMLDivElement | null>(null);
   React.useLayoutEffect(() => {
     slideRefs.current.length = items.length;
@@ -72,14 +88,14 @@ export function ReelsFeed({ onBack, fetcher }: ReelsFeedProps) {
       anchor.current.scrollIntoView({ behavior: "instant", block: "start" });
       anchor.current = null;
     }
-    if (items.length <= REELS_MAX_WINDOW || activeIndex < REELS_TRIM_TRIGGER_INDEX) return;
-    const drop = activeIndex - REELS_KEEP_BEHIND;
+    if (items.length <= queueWindow.limit) return;
+    const drop = activeIndex - queueWindow.keepBehind;
     if (drop <= 0) return;
     anchor.current = slideRefs.current[activeIndex] ?? null;
     for (const entry of items.slice(0, drop)) progressByKeyRef.current.delete(entry.key);
     trimStart(drop);
     setActiveIndex(activeIndex - drop);
-  }, [activeIndex, items, trimStart]);
+  }, [activeIndex, items, trimStart, queueWindow]);
   const topBar = useTopBarAutoFade(isInitialLoading || items.length === 0);
 
   useEffect(() => {
@@ -102,23 +118,11 @@ export function ReelsFeed({ onBack, fetcher }: ReelsFeedProps) {
     saveReelsSession({ userId: activeUserId, orientation, items, activeIndex, seenIds: [...seenIds], muted });
   }, [activeUserId, orientation, items, seenIds, isInitialLoading, activeIndex, muted]);
 
-  const scrollToIndexRef = useRef<(nextIndex: number) => void>(() => {});
-  const handleAdvanceComplete = useCallback(() => {
-    const nextIndex = activeIndexRef.current + 1;
-    if (nextIndex < itemsLengthRef.current) {
-      pendingAdvanceRef.current = false;
-      scrollToIndexRef.current(nextIndex);
-    } else {
-      pendingAdvanceRef.current = true;
-    }
-  }, []);
-
-  const countdown = useAutoAdvanceCountdown(handleAdvanceComplete, AUTO_ADVANCE_SECONDS);
-  const cancelCountdown = useCallback(() => {
-    pendingAdvanceRef.current = false;
-    countdown.cancel();
-  }, [countdown]);
-
+  const { countdown, cancelCountdown, handleAdvanceComplete, scrollToIndexRef } = useReelsAdvance(
+    activeIndex,
+    items.length,
+    suspended
+  );
   const interactions = useReelsInteractions({
     rootRef,
     scrollerRef,
@@ -132,15 +136,6 @@ export function ReelsFeed({ onBack, fetcher }: ReelsFeedProps) {
     onBack,
   });
   scrollToIndexRef.current = interactions.scrollToIndex;
-
-  useEffect(() => {
-    if (!pendingAdvanceRef.current) return;
-    const nextIndex = activeIndexRef.current + 1;
-    if (nextIndex < items.length) {
-      pendingAdvanceRef.current = false;
-      interactions.scrollToIndex(nextIndex);
-    }
-  }, [items.length, interactions]);
 
   const handleTimeChange = useCallback((key: string, currentTime: number, duration: number, ended: boolean) => {
     if (ended || (Number.isFinite(duration) && duration > 0 && currentTime >= duration - 0.5)) {
@@ -241,21 +236,23 @@ export function ReelsFeed({ onBack, fetcher }: ReelsFeedProps) {
             return (
               <div
                 key={entry.key}
+                data-active-reel={index === activeIndex ? "" : undefined}
                 data-reel-index={index}
                 ref={element => {
                   slideRefs.current[index] = element;
                 }}
                 className={classes.slide}
               >
-                {Math.abs(index - activeIndex) <= 2 && (
+                {Math.abs(index - activeIndex) <= 1 && (
                   <ReelSlide
                     photo={entry.photo}
-                    slot={slotFor(index, activeIndex)}
+                    slot={index === activeIndex ? "active" : "adjacent"}
+                    playing={playing}
                     muted={muted}
                     playbackRate={playbackRate}
                     initialTime={progressByKeyRef.current.get(entry.key) ?? 0}
                     isFavorite={isFavorite}
-                    preloadNext={index === activeIndex + 1}
+                    preloadNext={queueWindow === DESKTOP_WINDOW && index === activeIndex + 1}
                     countdownActive={countdown.remaining !== null}
                     onMutedChange={setMuted}
                     onPlaybackRateChange={nextRate => setPlaybackRate(() => nextRate)}
@@ -280,6 +277,7 @@ export function ReelsFeed({ onBack, fetcher }: ReelsFeedProps) {
 
       <ReelsCountdownBar
         remaining={countdown.remaining}
+        onRetry={error && items.length > 0 && activeIndex === items.length - 1 ? retry : undefined}
         onPlayNow={() => {
           cancelCountdown();
           handleAdvanceComplete();

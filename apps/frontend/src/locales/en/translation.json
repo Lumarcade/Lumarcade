@@ -768,6 +768,7 @@
     "mediafile": "Save to media file"
   },
   "hub": {
+    "filterSort": "Filter and sort",
     "smart": "Smart categories",
     "recommend": "For you",
     "examples": "Try these searches",
@@ -3992,9 +3993,9 @@
     "activecount_one": "{{count}} filter active",
     "activecount_other": "{{count}} filters active",
     "empty": {
-      "title": "Nothing to show",
-      "hint": "Your timeline hides some kinds of photos. Change that in View options.",
-      "action": "Show everything"
+      "title": "No matching items",
+      "hint": "Change or reset the filters to see more items.",
+      "action": "Reset filters"
     },
     "summary": {
       "sortedby": "Sorted by {{what}}"
@@ -6300,6 +6301,8 @@
     "empty": "Nothing to draw from: the library has no items, or all of them were just shown."
   },
   "reels": {
+    "nextFailed": "Next video unavailable",
+    "continue": "Tap to continue",
     "title": "Reels",
     "back": "Back",
     "favorite": "Favorite",
@@ -6382,6 +6385,13 @@
     "cfStep1": "Create a Cloudflare Tunnel in Zero Trust dashboard (enable Cloudflare Access login for extra safety).",
     "cfStep2": "Point the public hostname ONLY to the main library:",
     "cfStep3": "Do NOT expose port 8001. Turn off the local-only switch above only when using a reverse proxy with its own login."
+  },
+  "doorGuard": {
+    "checking": "Checking unlock status…",
+    "failed": "Could not verify access. Check your connection and try again.",
+    "locked": "This space is locked.",
+    "retry": "Retry",
+    "unlock": "Unlock again"
   },
   "privacyVeil": {
     "trigger": "Privacy veil (Boss key)",

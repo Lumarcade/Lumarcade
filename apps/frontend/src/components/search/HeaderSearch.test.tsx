@@ -1,7 +1,7 @@
 import type { PlaceAlbumInfo, UserAlbumInfo } from "@librephotos/api-client";
 import { MantineProvider } from "@mantine/core";
 import { RouterProvider } from "@tanstack/react-router";
-import React, { act } from "react";
+import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import i18n from "../../i18n";
@@ -63,11 +63,16 @@ afterEach(async () => {
 
 const Page = () => <HeaderSearch rightActions={<button type="button">filter</button>} />;
 
-async function open(url: string) {
+it("focuses the field immediately for the top bar shortcut", async () => {
+  await open("/search", true);
+  expect(document.activeElement).toBe(field());
+});
+
+async function open(url: string, focusOnMount = false) {
   router = createTestRouter(
     ["/", "/search", "/search/$query", "/album/places/$id", "/album/user/$id"].map(path => ({
       path,
-      component: Page,
+      component: focusOnMount ? () => <HeaderSearch focusOnMount /> : Page,
       validateSearch: validateSearchPage,
     })),
     url

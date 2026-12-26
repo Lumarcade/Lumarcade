@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
 
 const DEFAULT_COUNTDOWN_SECONDS = 3;
 
@@ -17,10 +17,12 @@ export type AutoAdvanceCountdown = {
  */
 export function useAutoAdvanceCountdown(
   onComplete: () => void,
-  seconds: number = DEFAULT_COUNTDOWN_SECONDS
+  seconds: number = DEFAULT_COUNTDOWN_SECONDS,
+  paused = false
 ): AutoAdvanceCountdown {
   const [remaining, setRemaining] = useState<number | null>(null);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const left = useRef(0);
   const onCompleteRef = useRef(onComplete);
   onCompleteRef.current = onComplete;
 
@@ -33,26 +35,35 @@ export function useAutoAdvanceCountdown(
 
   const cancel = useCallback(() => {
     clearTimer();
+    left.current = 0;
     setRemaining(null);
   }, [clearTimer]);
 
-  const start = useCallback(() => {
+  const run = useCallback(() => {
     clearTimer();
-    setRemaining(seconds);
-    let left = seconds;
+    if (paused || left.current <= 0) return;
     timerRef.current = setInterval(() => {
-      left -= 1;
-      if (left <= 0) {
-        clearTimer();
-        setRemaining(null);
+      if (document.visibilityState !== "visible") return;
+      left.current -= 1;
+      if (left.current <= 0) {
+        cancel();
         onCompleteRef.current();
       } else {
-        setRemaining(left);
+        setRemaining(left.current);
       }
     }, 1000);
-  }, [clearTimer, seconds]);
+  }, [cancel, clearTimer, paused]);
 
-  useEffect(() => clearTimer, [clearTimer]);
+  const start = useCallback(() => {
+    left.current = seconds;
+    setRemaining(seconds);
+    run();
+  }, [run, seconds]);
+
+  useLayoutEffect(() => {
+    run();
+    return clearTimer;
+  }, [run, clearTimer]);
 
   return { remaining, start, cancel };
 }

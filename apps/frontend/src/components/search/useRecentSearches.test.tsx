@@ -47,6 +47,28 @@ afterEach(async () => {
 });
 
 describe("recent searches", () => {
+  it("neither exposes nor updates history on the private door", async () => {
+    const meta = document.createElement("meta");
+    meta.name = "lumarcade-private-door";
+    meta.content = "1";
+    document.head.appendChild(meta);
+    const legacy = JSON.stringify(["old"]);
+    try {
+      localStorage.setItem(STORAGE_KEYS.recentSearches, legacy);
+      await act(async () => root.render(null));
+      await render();
+      await act(async () => {
+        api.remember("private");
+        api.forget("old");
+        api.clear();
+      });
+      expect(api.searches).toEqual([]);
+      expect(localStorage.getItem(STORAGE_KEYS.recentSearches)).toBe(legacy);
+    } finally {
+      meta.remove();
+    }
+  });
+
   it("starts empty", () => {
     expect(api.searches).toEqual([]);
   });

@@ -3,7 +3,7 @@ import { getHotkeyHandler, useMediaQuery } from "@mantine/hooks";
 import { spotlight } from "@mantine/spotlight";
 import { IconSearch } from "@tabler/icons-react";
 import { useNavigate } from "@tanstack/react-router";
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useAccessToken } from "../../api_client/auth";
 import { useRecentSearches } from "../../hooks/useRecentSearches";
@@ -53,14 +53,17 @@ function SuggestionList({ groups, text, onClearRecent }: SuggestionListProps) {
   });
 }
 
-type Props = Readonly<{ rightActions?: React.ReactNode }>;
+type Props = Readonly<{ rightActions?: React.ReactNode; focusOnMount?: boolean }>;
 
-export function HeaderSearch({ rightActions }: Props) {
+export function HeaderSearch({ rightActions, focusOnMount }: Props) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const theme = useMantineTheme();
   const phone = useMediaQuery(`(max-width: ${theme.breakpoints.sm})`, undefined, { getInitialValueInEffect: false });
   const input = useRef<HTMLInputElement>(null);
+  useLayoutEffect(() => {
+    if (focusOnMount) input.current?.focus({ preventScroll: true });
+  }, [focusOnMount]);
   const windowLeft = useRef(false);
   const draft = useSearchDraft();
   const kept = useKeptSearch();

@@ -2,7 +2,7 @@
    by a tinted pill behind its icon. */
 .bar {
   height: 100%;
-  padding: 0 4px;
+  padding: 0 4px env(safe-area-inset-bottom, 0px);
 }
 
 .tab {

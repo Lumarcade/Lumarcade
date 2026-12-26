@@ -23,6 +23,8 @@ export type ReelsBatchRequest = {
 export type ReelsBatchFetcher = (request: ReelsBatchRequest) => Promise<ReelsPhoto[]>;
 
 const BATCH_SIZE = 8;
+const BATCH_TIMEOUT = 12000;
+const RETRY_DELAYS = [800, 2000];
 const MAX_EXCLUDE = 200;
 const PREFETCH_THRESHOLD = 2;
 
@@ -71,6 +73,8 @@ export function useReelsQueue(
   // Restored snapshots may have dropped the beginning of the queue.
   const entrySeqRef = useRef(Number(items.at(-1)?.key.split("#").at(-1)) || items.length);
   const hydratedOrientationRef = useRef<ReelsOrientation | null>(hasMatchingInitial ? orientation : null);
+  const deadline = useRef<number | undefined>(undefined);
+  const retryTimer = useRef<number | undefined>(undefined);
   const inFlightRef = useRef(false);
   const exhaustedRef = useRef(false);
   const seenIdsRef = useRef<string[]>(hasMatchingInitial ? initialSnapshot.seenIds : []);
@@ -79,7 +83,7 @@ export function useReelsQueue(
   fetcherRef.current = fetcher;
 
   const loadBatch = useCallback(
-    async (isInitial: boolean) => {
+    async function load(isInitial: boolean, attempt = 0) {
       if (inFlightRef.current || exhaustedRef.current) return;
       inFlightRef.current = true;
       const gen = generationRef.current;
@@ -91,31 +95,41 @@ export function useReelsQueue(
       }
       setError(null);
 
-      try {
-        let batch = await fetcherRef.current({
-          count: BATCH_SIZE,
-          orientation,
-          exclude: seenIdsRef.current,
+      let retrying = false;
+      const draw = async (exclude: readonly string[]) => {
+        const pending = fetcherRef.current({ count: BATCH_SIZE, orientation, exclude });
+        if (isInitial) return pending;
+        // A disconnected phone may never receive either a response or a network error.
+        let timer: number | undefined;
+        const timeout = new Promise<never>((_, reject) => {
+          timer = window.setTimeout(() => reject(new DOMException("", "TimeoutError")), BATCH_TIMEOUT);
+          deadline.current = timer;
         });
+        try {
+          return await Promise.race([pending, timeout]);
+        } finally {
+          window.clearTimeout(timer);
+        }
+      };
+      try {
+        let batch = await draw(seenIdsRef.current);
         if (gen !== generationRef.current) return;
 
         let wrapped = false;
         if (batch.length === 0) {
           if (itemsLengthRef.current === 0 || seenIdsRef.current.length === 0) {
             exhaustedRef.current = true;
+            if (!isInitial) setError(true);
             return;
           }
           // Every video for this orientation has been shown once: start a fresh round.
           seenIdsRef.current = [];
           wrapped = true;
-          batch = await fetcherRef.current({
-            count: BATCH_SIZE,
-            orientation,
-            exclude: [],
-          });
+          batch = await draw([]);
           if (gen !== generationRef.current) return;
           if (batch.length === 0) {
             exhaustedRef.current = true;
+            if (!isInitial) setError(true);
             return;
           }
         }
@@ -135,16 +149,34 @@ export function useReelsQueue(
           setItems(previous => [...previous, ...entries]);
         }
       } catch (caught) {
-        if (gen === generationRef.current) {
-          setError(caught);
+        if (gen !== generationRef.current) return;
+        const delay = RETRY_DELAYS[attempt];
+        if (!isInitial && delay !== undefined) {
+          retrying = true;
+          retryTimer.current = window.setTimeout(() => {
+            if (gen !== generationRef.current) return;
+            inFlightRef.current = false;
+            void load(false, attempt + 1);
+          }, delay);
+        } else {
+          setError(caught ?? true);
         }
       } finally {
-        if (gen === generationRef.current) {
+        if (!retrying && gen === generationRef.current) {
           inFlightRef.current = false;
           setIsInitialLoading(false);
           setIsFetchingMore(false);
         }
       }
+    },
+    [orientation]
+  );
+
+  useEffect(
+    () => () => {
+      generationRef.current += 1;
+      window.clearTimeout(deadline.current);
+      window.clearTimeout(retryTimer.current);
     },
     [orientation]
   );

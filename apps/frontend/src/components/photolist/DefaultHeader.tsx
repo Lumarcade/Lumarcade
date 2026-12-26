@@ -248,7 +248,7 @@ export function DefaultHeader(props: Props) {
 
   // An admin's empty timeline before a scan directory is set: the welcome instead of a header.
   const unconfigured = auth?.access?.is_admin === true && !userSelfDetails?.scan_directory;
-  if (unconfigured && !loading && location.pathname === "/" && numPhotosetItems < 1) {
+  if (unconfigured && !hasEmptyState && !loading && location.pathname === "/" && numPhotosetItems < 1) {
     return <ScanDirectoryWelcome />;
   }
 

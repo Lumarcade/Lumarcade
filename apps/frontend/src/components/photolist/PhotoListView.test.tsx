@@ -234,6 +234,7 @@ async function render(props: Partial<PhotoListViewProps>, url = "/photos") {
     root = createRoot(container);
     router = createTestRouter(
       [
+        { path: "/album/user/$id", component: ListPage },
         { path: "/photos", component: ListPage, validateSearch: validateMediaSearch },
         { path: "/photo/$id", component: () => null },
       ],
@@ -853,6 +854,63 @@ describe("PhotoListView selection", () => {
     // Nor does going back to the first filter bring the old select all back
     await render({ photosetQuery: { hide_screenshots: true } });
     expect(selectionToolbar()).toBeNull();
+  });
+});
+
+describe("filtered album", () => {
+  const upload = { title: "Empty album", description: "Upload", dropZone: true };
+  it("offers the common menu and restores a photo-only album without upload prompts", async () => {
+    const view = await render({ emptyStateConfig: upload }, "/album/user/12");
+    const menu = defined(view.querySelector<HTMLButtonElement>(`button[aria-label="${i18n.t("photodisplay.more")}"]`));
+    await act(async () => menu.click());
+    await act(async () => new Promise(resolve => setTimeout(resolve, 50)));
+    const actions = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')];
+    expect(actions.map(item => item.textContent)).toEqual([
+      i18n.t("hub.filterSort"),
+      i18n.t("photodisplay.viewoptions"),
+    ]);
+    await act(async () => defined(actions[0]).click());
+    await act(async () => new Promise(resolve => setTimeout(resolve, 50)));
+    const media = defined([...document.querySelectorAll("select")].find(select => select.value === "all"));
+    await act(async () => {
+      media.value = "videos";
+      media.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    expect(view.textContent).toContain(i18n.t("timelinefilter.empty.title"));
+    expect(view.textContent).not.toContain(upload.title);
+    expect(view.querySelector("[data-drop-zone]")).toBeNull();
+    const reset = defined(
+      [...view.querySelectorAll("button")].find(button => button.textContent === i18n.t("timelinefilter.empty.action"))
+    );
+    await act(async () => reset.click());
+    expect(view.querySelector('[data-testid="pig"]')).not.toBeNull();
+  });
+
+  it("resets a server-paged album through its own filter", async () => {
+    const setMedia = vi.fn<NonNullable<PhotoListViewProps["pagedAlbumView"]>["setMedia"]>();
+    const view = await render(
+      {
+        photoset: [],
+        idx2hash: [],
+        emptyStateConfig: upload,
+        pagedAlbumView: {
+          mediaType: "photos",
+          order: undefined,
+          setMedia,
+          setOrder: vi.fn<NonNullable<PhotoListViewProps["pagedAlbumView"]>["setOrder"]>(),
+        },
+      },
+      "/album/user/12"
+    );
+    expect(view.querySelector("[data-drop-zone]")).toBeNull();
+    await act(async () =>
+      defined(
+        [...view.querySelectorAll("button")].find(
+          button => button.textContent === i18n.t("timelinefilter.empty.action")
+        )
+      ).click()
+    );
+    expect(setMedia).toHaveBeenCalledWith("all");
   });
 });
 

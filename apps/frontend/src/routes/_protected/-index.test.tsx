@@ -208,14 +208,14 @@ describe("the main timeline filter", () => {
     expect(stubs.save).toHaveBeenCalledExactlyOnceWith({ userId: 1, filter: SHOW_EVERYTHING });
   });
 
-  it("tells an empty library from a filter that hides everything", async () => {
+  it("prioritizes a filter even with a zero cached library count", async () => {
     stubs.user = { id: 1, photo_count: 0, default_timeline_filter: { hide_screenshots: true } };
     await renderTimeline();
-    expect(listProps().emptyStateConfig?.actionLink).toBe("/library");
+    expect(listProps().emptyStateConfig?.actionLabel).toBe("Reset filters");
 
     stubs.user = { id: 1, photo_count: 12, default_timeline_filter: { hide_screenshots: true } };
     await renderTimeline();
-    expect(listProps().emptyStateConfig?.title).toBe("Nothing to show");
+    expect(listProps().emptyStateConfig?.title).toBe("No matching items");
   });
 
   it("points a user without a scan folder at what others shared, unless a filter hides their photos", async () => {
@@ -226,7 +226,7 @@ describe("the main timeline filter", () => {
 
     stubs.user = { id: 1, photo_count: 12, default_timeline_filter: { hide_screenshots: true } };
     await renderTimeline();
-    expect(listProps().emptyStateConfig?.title).toBe("Nothing to show");
+    expect(listProps().emptyStateConfig?.title).toBe("No matching items");
   });
 
   it("loads the days on screen under the filter the list is read with", async () => {

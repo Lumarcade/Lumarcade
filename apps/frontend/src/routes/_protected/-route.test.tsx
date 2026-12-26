@@ -194,12 +194,14 @@ describe("protected layout", () => {
     }
   });
 
-  it("decides nothing at / before the settings are in", async () => {
+  it("redirects to login at / while settings are pending, as in LoggedOutHome", async () => {
     window.history.replaceState(null, "", "/");
     stubs.settings = undefined;
     await renderLayout();
 
-    expect(stubs.navigateProps).not.toHaveBeenCalled();
+    expect(stubs.navigateProps).toHaveBeenCalledWith(
+      expect.objectContaining({ to: "/login", search: { redirect: "/" }, replace: true })
+    );
     expect(stubs.painted).not.toContain("loader");
   });
 

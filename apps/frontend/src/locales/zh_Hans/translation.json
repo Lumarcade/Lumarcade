@@ -794,6 +794,7 @@
     "mediafile": "保存到媒体文件"
   },
   "hub": {
+    "filterSort": "筛选与排序",
     "smart": "智能分类",
     "recommend": "推荐",
     "examples": "你可以这样搜",
@@ -4071,9 +4072,9 @@
     "activecount_one": "已启用 {{count}} 个筛选条件",
     "activecount_other": "已启用 {{count}} 个筛选条件",
     "empty": {
-      "title": "没有可显示的内容",
-      "hint": "你的时间线隐藏了某些类型的照片。可在“视图选项”中更改。",
-      "action": "显示全部"
+      "title": "没有符合条件的项目",
+      "hint": "请调整筛选条件，或重置筛选以显示全部项目。",
+      "action": "重置筛选"
     },
     "summary": {
       "sortedby": "排序：{{what}}"
@@ -6319,6 +6320,8 @@
     "private_door_lan_only": "私密空间（8001 端口）仅允许本机和家庭局域网访问，已拦截远程或公网请求。"
   },
   "reels": {
+    "nextFailed": "下一条加载失败",
+    "continue": "点一下继续",
     "title": "连播",
     "back": "返回",
     "orientation": {
@@ -6510,6 +6513,13 @@
     "confirmTitle": "压缩数据库文件？",
     "confirm": "当前文件大小 {{size}}，压缩需要重写数据库，请等待完成期间勿关闭程序。",
     "done": "压缩完成，已释放 {{saved}}。"
+  },
+  "doorGuard": {
+    "checking": "正在核验解锁状态…",
+    "failed": "无法核验解锁状态，请检查网络后重试。",
+    "locked": "私密空间已锁定。",
+    "retry": "重试",
+    "unlock": "重新解锁"
   },
   "privacyVeil": {
     "trigger": "一键遮盖（老板键）",

@@ -7,3 +7,5 @@ import { createContext, type ReactNode } from "react";
  * photo list's toolbar.
  */
 export const ViewOptionsContext = createContext<ReactNode>(null);
+
+export const FilterSortContext = createContext<ReactNode>(null);

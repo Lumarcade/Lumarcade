@@ -1,12 +1,12 @@
 import { ActionIcon, Menu, Popover, Tooltip } from "@mantine/core";
 import { useDisclosure } from "@mantine/hooks";
-import { IconAdjustmentsHorizontal, IconDotsVertical } from "@tabler/icons-react";
+import { IconAdjustmentsHorizontal, IconDotsVertical, IconFilter } from "@tabler/icons-react";
 import React, { useContext } from "react";
 import { useTranslation } from "react-i18next";
 import { ICON_SIZE, TOOLBAR_ACTION_SIZE } from "../../uiConstants";
 import { toolbarLook } from "../common/toolbarLook";
 import classes from "./HeaderActionsMenu.module.css";
-import { ViewOptionsContext } from "./viewOptionsContext";
+import { FilterSortContext, ViewOptionsContext } from "./viewOptionsContext";
 
 type Props = Readonly<{
   /** What the actions act on ("Person actions"): the button's label and tooltip. */
@@ -29,6 +29,8 @@ type Props = Readonly<{
  */
 export function HeaderActionsMenu({ label, children, triggerRef }: Props) {
   const { t } = useTranslation();
+  const filterSort = useContext(FilterSortContext);
+  const [filtering, setFiltering] = React.useState(false);
   const viewOptions = useContext(ViewOptionsContext);
   const [opened, { open, close }] = useDisclosure(false);
   const [viewOpened, view] = useDisclosure(false);
@@ -56,16 +58,16 @@ export function HeaderActionsMenu({ label, children, triggerRef }: Props) {
         <span className={classes.anchor}>{button}</span>
       </Popover.Target>
       <Popover.Dropdown
-        style={{ maxHeight: "70dvh", overflowY: "auto" }}
-        aria-label={t("photodisplay.settings")}
+        className={classes.panel}
+        aria-label={t(filtering ? "hub.filterSort" : "photodisplay.settings")}
         role="dialog"
       >
-        {viewOptions}
+        {filtering ? filterSort : viewOptions}
       </Popover.Dropdown>
     </Popover>
   );
 
-  if (!hasItems) {
+  if (!hasItems && !filterSort) {
     const viewLabel = t("photodisplay.viewoptionsbutton");
     return withViewOptions(
       <Tooltip label={viewLabel} position="bottom" disabled={viewOpened}>
@@ -110,13 +112,30 @@ export function HeaderActionsMenu({ label, children, triggerRef }: Props) {
           </ActionIcon>
         </Tooltip>
       </Menu.Target>
-      <Menu.Dropdown>
+      <Menu.Dropdown className={classes.panel}>
+        {filterSort && (
+          <Menu.Item
+            leftSection={<IconFilter size={ICON_SIZE.menu} />}
+            onClick={() => {
+              setFiltering(true);
+              view.open();
+            }}
+          >
+            {t("hub.filterSort")}
+          </Menu.Item>
+        )}
         {viewOptions ? (
           <>
-            <Menu.Item leftSection={<IconAdjustmentsHorizontal size={ICON_SIZE.menu} />} onClick={view.open}>
+            <Menu.Item
+              leftSection={<IconAdjustmentsHorizontal size={ICON_SIZE.menu} />}
+              onClick={() => {
+                setFiltering(false);
+                view.open();
+              }}
+            >
               {t("photodisplay.viewoptions")}
             </Menu.Item>
-            <Menu.Divider />
+            {hasItems && <Menu.Divider />}
           </>
         ) : null}
         {children}

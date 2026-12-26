@@ -31,6 +31,15 @@ export function AlbumControls({ view, order }: { view: AlbumView; order: PhotoOr
   return (
     <Stack gap="xs" px="xs">
       <NativeSelect
+        label={t("hub.sort")}
+        value={view.order ?? order}
+        data={[
+          { value: "newest", label: t("albumsort.newestfirst") },
+          { value: "oldest", label: t("albumsort.oldestfirst") },
+        ]}
+        onChange={event => view.setOrder(event.currentTarget.value === "oldest" ? "oldest" : "newest")}
+      />
+      <NativeSelect
         label={t("hub.filter")}
         value={view.mediaType}
         data={[
@@ -42,15 +51,6 @@ export function AlbumControls({ view, order }: { view: AlbumView; order: PhotoOr
           const value = event.currentTarget.value;
           if (value === "photos" || value === "videos" || value === "all") view.setMedia(value);
         }}
-      />
-      <NativeSelect
-        label={t("hub.sort")}
-        value={view.order ?? order}
-        data={[
-          { value: "newest", label: t("albumsort.newestfirst") },
-          { value: "oldest", label: t("albumsort.oldestfirst") },
-        ]}
-        onChange={event => view.setOrder(event.currentTarget.value === "oldest" ? "oldest" : "newest")}
       />
     </Stack>
   );
@@ -98,6 +98,7 @@ export function useGalleryItems(
     isDateView,
     photos,
     numDatedDays,
+    resetFilter: isAlbum && kind !== "all" ? () => albumView.setMedia("all") : undefined,
     controls: isAlbum ? <AlbumControls view={albumView} order={baseOrder} /> : null,
     oldest: isAlbum && albumView.order ? albumView.order === "oldest" : undefined,
   };

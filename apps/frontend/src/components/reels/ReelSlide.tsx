@@ -16,7 +16,7 @@ import { VideoPlayer } from "../lightbox/VideoPlayer";
 import classes from "./ReelsFeed.module.css";
 import type { ReelsPhoto } from "./useReelsQueue";
 
-export type ReelSlot = "active" | "adjacent" | "far";
+type ReelSlot = "active" | "adjacent";
 
 const PLAYBACK_RATES = [0.5, 0.75, 1, 1.25, 1.5, 2] as const;
 
@@ -36,6 +36,7 @@ type ReelSlideProps = {
   slot: ReelSlot;
   muted: boolean;
   playbackRate: number;
+  playing: boolean;
   initialTime?: number;
   isFavorite: boolean;
   preloadNext?: boolean;
@@ -63,6 +64,7 @@ export const ReelSlide = memo(function ReelSlide({
   slot,
   muted,
   playbackRate,
+  playing,
   initialTime = 0,
   isFavorite,
   preloadNext = false,
@@ -90,10 +92,6 @@ export const ReelSlide = memo(function ReelSlide({
       releaseVideoElement(preloadEl);
     };
   }, [videoUrl, slot, preloadNext]);
-
-  if (slot === "far") {
-    return null;
-  }
 
   if (slot === "adjacent") {
     return (
@@ -124,7 +122,7 @@ export const ReelSlide = memo(function ReelSlide({
         mediaHash={hash}
         height="100%"
         controls={!countdownActive}
-        playing
+        playing={playing}
         muted={muted}
         playbackRate={playbackRate}
         initialTime={initialTime}

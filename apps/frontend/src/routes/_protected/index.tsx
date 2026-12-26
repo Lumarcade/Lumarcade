@@ -1,5 +1,5 @@
 import { Photoset } from "@librephotos/api-client";
-import { IconFilterOff as FilterOff, IconPhoto as Photo } from "@tabler/icons-react";
+import { IconPhoto as Photo } from "@tabler/icons-react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
@@ -8,6 +8,7 @@ import { useOrderedLibraryPages } from "../../api_client/libraryOrder/hooks";
 import { useCurrentUserSelfDetailsQuery } from "../../api_client/user/hooks";
 import { useListFailure } from "../../components/common/useListFailure";
 import { TimelineLibrariesNote } from "../../components/libraryShare/TimelineLibrariesNote";
+import { filteredEmptyState } from "../../components/photolist/filteredEmptyState";
 import { PhotoListView } from "../../components/photolist/PhotoListView";
 import type { EmptyStateConfig } from "../../components/photolist/PhotoListView";
 import { withPhotoSearch } from "../../components/photolist/photoSearch";
@@ -47,7 +48,7 @@ function TimestampPhotos() {
   // dead end; point at what others shared instead.
   const hasNoScanDirectory = useHasNoScanDirectory();
   const watched = useWatchedEmptyText("photos");
-  const { filter, ready: filterReady, change, libraryEmpty, failure: filterFailure, showsLabels } = useTimelineFilter();
+  const { filter, ready: filterReady, change, failure: filterFailure, showsLabels } = useTimelineFilter();
 
   const navigate = Route.useNavigate();
   const search = Route.useSearch();
@@ -104,13 +105,14 @@ function TimestampPhotos() {
     { skip: !filterReady || sorted }
   );
 
-  const hidesPhotos = hidesFromTimeline(filter) && !libraryEmpty;
+  const hidesPhotos = hidesFromTimeline(filter);
   const { preparing, firstScan, isChecking } = useTimelinePreparation({
     isShown: (sorted ? ordered.photosFlat.length : groups.length) === 0 && !hidesPhotos,
     isRefreshing: sorted ? ordered.firstPage.isFetching : isRefetching,
   });
 
   const emptyStateConfig: EmptyStateConfig = useMemo(() => {
+    if (hidesPhotos) return filteredEmptyState(t, () => change(() => SHOW_EVERYTHING));
     if (preparing !== undefined) return preparing;
 
     if (openImports && openImports.length > 0) {
@@ -122,16 +124,6 @@ function TimestampPhotos() {
         actionLabel: t("emptystate.scanning.refreshButton"),
         onAction: () => (sorted ? ordered.firstPage.refetch() : refetch()),
         progress: { current: ready, target: total },
-      };
-    }
-
-    if (hidesPhotos) {
-      return {
-        icon: <FilterOff size={40} />,
-        title: t("timelinefilter.empty.title"),
-        description: t("timelinefilter.empty.hint"),
-        actionLabel: t("timelinefilter.empty.action"),
-        onAction: () => change(() => SHOW_EVERYTHING),
       };
     }
 

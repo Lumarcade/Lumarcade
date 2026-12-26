@@ -157,8 +157,28 @@ export function ReelsCountdownBar({
   remaining,
   onPlayNow,
   onCancel,
-}: Readonly<{ remaining: number | null; onPlayNow: () => void; onCancel: () => void }>) {
+  onRetry,
+}: Readonly<{ remaining: number | null; onPlayNow: () => void; onCancel: () => void; onRetry?: () => void }>) {
   const { t } = useTranslation();
+  if (onRetry) {
+    return (
+      <div className={classes.countdownBar} role="status">
+        <span className={classes.countdownText}>{t("reels.nextFailed")}</span>
+        <Button
+          size="sm"
+          radius="xl"
+          variant="white"
+          color="dark"
+          onClick={() => {
+            onPlayNow();
+            onRetry();
+          }}
+        >
+          {t("reels.continue")}
+        </Button>
+      </div>
+    );
+  }
   if (remaining === null) return null;
   return (
     <div className={classes.countdownBar} role="status" aria-live="polite">

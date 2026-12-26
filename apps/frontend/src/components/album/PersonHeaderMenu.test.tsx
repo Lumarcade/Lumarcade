@@ -11,7 +11,8 @@ import { MantineProvider } from "@mantine/core";
 import { QueryClient } from "@tanstack/react-query";
 import type { UseNavigateResult } from "@tanstack/react-router";
 import type { ParseKeys } from "i18next";
-import React, { act } from "react";
+import type React from "react";
+import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type {
@@ -196,7 +197,7 @@ describe("PersonHeaderMenu", () => {
       "Share…",
       "Groups…",
       "Merge into…",
-      "Check the faces",
+      i18n.t("personalbum.reviewfaces"),
       "Delete person",
     ]);
   });
@@ -271,7 +272,9 @@ describe("PersonHeaderMenu", () => {
     await pick("personalbum.deleteperson");
 
     expect(document.body.textContent).toContain("Delete Anna Becker?");
-    expect(document.body.textContent).toContain("The 3 faces named Anna Becker have no name then.");
+    expect(document.body.textContent).toContain(
+      i18n.t("personalbum.deletepersonfaces", { count: 3, name: "Anna Becker" })
+    );
     const dialog = defined(document.body.querySelector('[role="dialog"]'), "the confirmation");
     const confirm = Array.from(dialog.querySelectorAll("button")).find(
       el => el.textContent?.trim() === "Delete person"

@@ -42,7 +42,6 @@ export function useTimelineFilter() {
     filter: draft.value,
     ready: user !== undefined,
     failure,
-    libraryEmpty: user?.photo_count === 0,
     showsLabels,
     change,
   };

@@ -7,3 +7,15 @@
 .trigger[data-open] {
   background-color: light-dark(var(--mantine-color-gray-1), var(--mantine-color-dark-6));
 }
+
+.panel {
+  max-height: min(70dvh, calc(100dvh - 128px - env(safe-area-inset-bottom, 0px)));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+@media (max-width: 48em) {
+  .panel [role="menuitem"] {
+    min-height: 44px;
+  }
+}

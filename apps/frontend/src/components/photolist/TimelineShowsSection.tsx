@@ -71,7 +71,7 @@ export function TimelineShowsSection({ filter, onChange, showsLabels = false }: 
   return (
     <>
       <Text size="xs" fw={500} c="dimmed" px="xs" pt="xs">
-        {t("timelineshows.title")}
+        {t("hub.filter")}
       </Text>
       <Box p="xs">
         <Stack gap="xs" role="group" aria-label={t("timelineshows.title")}>

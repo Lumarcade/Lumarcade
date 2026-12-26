@@ -4,7 +4,6 @@ import type React from "react";
 import { useTranslation } from "react-i18next";
 import { isPrivateDoor } from "../../util/privateDoor";
 import type { ScrubberStyle } from "../scrollscrubber/scrollScrubberTypes";
-import { TimelineShowsSection } from "./TimelineShowsSection";
 import {
   isGridLayoutPreference,
   isHeaderSize,
@@ -14,7 +13,6 @@ import {
 } from "./usePhotoListPreferences";
 
 type Props = Readonly<{
-  timelineShows?: React.ComponentProps<typeof TimelineShowsSection>;
   localImageScale: number;
   localTextAlignment: "left" | "right";
   localHeaderSize: HeaderSize;
@@ -43,7 +41,6 @@ function SectionLabel({ children }: Readonly<{ children: React.ReactNode }>) {
  * owns it, beside the sort it belongs to, so the same thing is not offered from two panels.
  */
 export function PhotoListDisplayOptions({
-  timelineShows,
   localImageScale,
   localTextAlignment,
   localHeaderSize,
@@ -125,7 +122,6 @@ export function PhotoListDisplayOptions({
 
       <Divider my={4} />
 
-      {timelineShows && <TimelineShowsSection {...timelineShows} />}
       <SectionLabel>{t("photodisplay.textAlignment")}</SectionLabel>
       <Box p="xs">
         <Switch
