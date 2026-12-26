@@ -12,6 +12,10 @@ from api.tests.utils import create_test_photo, create_test_user
 class TestDiagnostics(APITestCase):
     url = "/api/diagnostics/"
 
+    def setUp(self):
+        self.enterContext(patch("api.views.diagnostics._latest_complete", None))
+        self.enterContext(patch("api.views.diagnostics._DEEP_JOBS", {}))
+
     def _auth_admin(self):
         user = create_test_user()
         user.is_staff = True
@@ -36,7 +40,8 @@ class TestDiagnostics(APITestCase):
                 self.assertTrue(data["普通图库运行健康"])
                 self.assertTrue(all(isinstance(value, bool) for value in data.values()))
                 result = self.client.get(self.url + "?export=1")
-                self.assertEqual(data, result.json())
+                self.assertEqual(data, result.json()["report"])
+                self.assertTrue(result.json()["checked_at"])
                 self.assertIn("attachment", result["Content-Disposition"])
                 self.assertIn("no-store", result["Cache-Control"])
 
@@ -176,6 +181,10 @@ class TestDiagnostics(APITestCase):
                 self.assertEqual(job["status"], "running")
                 self.assertEqual(len(started_jobs), 1)
 
+                self.assertEqual(self.client.get(self.url + "deep/").json()["job"], job)
+                self.assertEqual(self.client.post(self.url + "deep/").json(), job)
+                self.assertEqual(len(started_jobs), 1)
+                self.assertEqual(self.client.get(self.url + "?export=1").status_code, 409)
                 status_res = self.client.get(f"{self.url}deep/{job['job_id']}/")
                 self.assertEqual(status_res.status_code, 200)
                 self.assertEqual(status_res.json()["job_id"], job["job_id"])
@@ -198,6 +207,13 @@ class TestDiagnostics(APITestCase):
 
         self.assertEqual(self.client.get(self.url + "deep/missing-id/").status_code, 404)
         self.assertEqual(self.client.post(self.url + "deep/missing-id/cancel/").status_code, 404)
+
+        with patch.object(diag_views, "status", side_effect=AssertionError):
+            self.assertEqual(self.client.get(self.url + "deep/").json()["job"], final)
+            exported = self.client.get(self.url + "?export=1").json()
+            self.assertEqual(exported["checked_at"], final["checked_at"])
+            self.assertTrue(final["checked_at"])
+            self.assertEqual(exported["report"], final["report"])
 
     def test_quick_plan_tracks_applied_migrations(self):
         from api.views.diagnostics import _quick_migration_check

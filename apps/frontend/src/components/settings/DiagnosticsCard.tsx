@@ -1,13 +1,16 @@
 import { Alert, Button, Group, Progress, Stack, Text, Title } from "@mantine/core";
 import { useEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 import {
   cancelDeepDiagnostics,
   exportDiagnostics,
   fetchDeepDiagnosticsStatus,
   fetchDiagnostics,
+  fetchDiagnosticsState,
   startDeepDiagnostics,
   type DeepDiagnosticsJob,
 } from "../../api_client/server/hooks";
+import { parseInstant } from "../../util/dateUtils";
 import { SettingsCard } from "./SettingsCard";
 
 type DiagnosticGuidance = {
@@ -79,59 +82,71 @@ const PHASE_LABELS: Record<DeepDiagnosticsJob["phase"], string> = {
 };
 
 export function DiagnosticsCard() {
+  const { t } = useTranslation();
+  const [fullTime, setFullTime] = useState<string | null>(null);
   const [report, setReport] = useState<Record<string, boolean>>({});
   const [error, setError] = useState(false);
   const [loadingMode, setLoadingMode] = useState<"full" | "quick" | "export" | null>(null);
   const [deepJob, setDeepJob] = useState<DeepDiagnosticsJob | null>(null);
   const [deepNote, setDeepNote] = useState<string | null>(null);
   const [lastChecked, setLastChecked] = useState<{ mode: "full" | "quick"; at: string } | null>(null);
-  const pollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const activeRunRef = useRef(0);
-  const loading = loadingMode !== null;
+  const [restoring, setRestoring] = useState(true);
+  const loading = restoring || loadingMode !== null;
 
-  function clearPoll() {
-    if (pollTimerRef.current) {
-      clearTimeout(pollTimerRef.current);
-      pollTimerRef.current = null;
-    }
-  }
-
-  useEffect(() => () => clearPoll(), []);
-
-  async function pollDeep(jobId: string, runToken: number) {
-    try {
-      const next = await fetchDeepDiagnosticsStatus(jobId);
-      if (runToken !== activeRunRef.current) return;
-      setDeepJob(next);
-      if (next.status === "completed" && next.report) {
-        setReport(next.report);
-        setLastChecked({ mode: "full", at: new Date().toLocaleTimeString() });
-        setLoadingMode(null);
-        setDeepNote(null);
-        return;
-      }
-      if (next.status === "cancelled") {
-        setLoadingMode(null);
-        setDeepNote("已取消深度核验（保留轻量结果）");
-        return;
-      }
-      if (next.status === "failed") {
-        setLoadingMode(null);
-        setError(true);
-        return;
-      }
-      pollTimerRef.current = setTimeout(() => {
-        void pollDeep(jobId, runToken);
-      }, 400);
-    } catch {
-      if (runToken !== activeRunRef.current) return;
-      setLoadingMode(null);
+  function applyJob(job: DeepDiagnosticsJob) {
+    setDeepJob(job);
+    setLoadingMode(job.status === "running" ? "full" : null);
+    if (job.status === "completed" && job.report) {
+      const at = job.checked_at
+        ? parseInstant(job.checked_at).toJSDate().toLocaleString()
+        : new Date().toLocaleString();
+      setReport(job.report);
+      setFullTime(at);
+      setLastChecked({ mode: "full", at });
+    } else if (job.status === "cancelled") {
+      setDeepNote("已取消深度核验（保留轻量结果）");
+    } else if (job.status === "failed") {
       setError(true);
     }
   }
 
+  useEffect(() => {
+    const token = activeRunRef.current;
+    void fetchDiagnosticsState()
+      .then(job => {
+        if (job && token === activeRunRef.current) applyJob(job);
+      })
+      .catch(() => {
+        if (token === activeRunRef.current) setError(true);
+      })
+      .finally(() => {
+        if (token === activeRunRef.current) setRestoring(false);
+      });
+    return () => {
+      activeRunRef.current += 1;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (deepJob?.status !== "running" || loadingMode !== "full") return;
+    const token = activeRunRef.current;
+    const poll = async () => {
+      try {
+        const next = await fetchDeepDiagnosticsStatus(deepJob.job_id);
+        if (token === activeRunRef.current) applyJob(next);
+      } catch {
+        if (token === activeRunRef.current) {
+          setLoadingMode(null);
+          setError(true);
+        }
+      }
+    };
+    const timer = setTimeout(() => void poll(), 400);
+    return () => clearTimeout(timer);
+  }, [deepJob, loadingMode]);
+
   async function run(download: boolean, quick = false) {
-    clearPoll();
     activeRunRef.current += 1;
     const runToken = activeRunRef.current;
     setError(false);
@@ -159,16 +174,7 @@ export function DiagnosticsCard() {
         setLastChecked({ mode: "quick", at: new Date().toLocaleTimeString() });
         const started = await startDeepDiagnostics();
         if (runToken !== activeRunRef.current) return;
-        setDeepJob(started);
-        if (started.status === "completed" && started.report) {
-          setReport(started.report);
-          setLastChecked({ mode: "full", at: new Date().toLocaleTimeString() });
-          setLoadingMode(null);
-        } else {
-          pollTimerRef.current = setTimeout(() => {
-            void pollDeep(started.job_id, runToken);
-          }, 400);
-        }
+        applyJob(started);
       }
     } catch {
       if (runToken === activeRunRef.current) {
@@ -180,16 +186,14 @@ export function DiagnosticsCard() {
 
   async function handleCancelDeep() {
     if (!deepJob || deepJob.status !== "running") return;
-    clearPoll();
-    const runToken = activeRunRef.current;
+    const runToken = ++activeRunRef.current;
     try {
       const cancelled = await cancelDeepDiagnostics(deepJob.job_id);
-      if (runToken !== activeRunRef.current) return;
-      setDeepJob(cancelled);
-    } finally {
+      if (runToken === activeRunRef.current) applyJob(cancelled);
+    } catch {
       if (runToken === activeRunRef.current) {
+        setError(true);
         setLoadingMode(null);
-        setDeepNote("已取消深度核验（保留轻量结果）");
       }
     }
   }
@@ -258,6 +262,11 @@ export function DiagnosticsCard() {
             最近检查：{lastChecked.mode === "quick" ? "快速检查" : "完整检查"} · {lastChecked.at}
           </Text>
         )}
+        {fullTime && !loading && (
+          <Text size="xs" c="dimmed">
+            {t("diagnosticsReport.reuse", { time: fullTime })}
+          </Text>
+        )}
         {error && <Text c="red">体检未完成，请确认当前为管理员账号并检查服务是否正常运行。</Text>}
         <Group>
           <Button
@@ -266,7 +275,7 @@ export function DiagnosticsCard() {
               void run(false);
             }}
           >
-            一键体检
+            {fullTime ? t("diagnosticsReport.again") : "一键体检"}
           </Button>
           <Button disabled={loading} variant="light" onClick={() => void run(false, true)}>
             快速体检

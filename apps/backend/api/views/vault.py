@@ -10,7 +10,6 @@ library, or a client-supplied path. The error for a locked space is the same
 from __future__ import annotations
 
 import os
-import random
 from pathlib import Path
 from typing import Any
 
@@ -342,10 +341,10 @@ class VaultRoamView(APIView):
             items = items.filter(media_type=VaultItem.VIDEO)
         if query["exclude"]:
             items = items.exclude(pk__in=query["exclude"])
-        pks = list(items.values_list("pk", flat=True))
-        if not pks:
+        # Randomize only the filtered key projection. Hydrate at most one batch.
+        chosen = list(items.order_by("?").values_list("pk", flat=True)[:query["count"]])
+        if not chosen:
             return Response([])
-        chosen = random.sample(pks, min(len(pks), query["count"]))
         by_pk = {
             item.pk: item
             for item in VaultItem.objects.owned_by(user).filter(

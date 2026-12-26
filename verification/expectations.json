@@ -12892,6 +12892,11 @@
       "mutation": "No turns the entry off instead of leaving it: closing the question in a second tab undoes the Yes of the first"
     },
     {
+      "spec": "platform/StartupOrder.tla",
+      "config": "platform/StartupOrder.cfg",
+      "expect": "ok"
+    },
+    {
       "spec": "platform/StartFailure.tla",
       "config": "platform/StartFailure.cfg",
       "expect": "ok"

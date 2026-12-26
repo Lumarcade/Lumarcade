@@ -1,4 +1,8 @@
 {
+  "diagnosticsReport": {
+    "again": "重新检查",
+    "reuse": "导出将复用 {{time}} 的完整检查结果。"
+  },
   "story": {
     "entry": "生成游记草稿",
     "minimum": "请先选中至少两项。",

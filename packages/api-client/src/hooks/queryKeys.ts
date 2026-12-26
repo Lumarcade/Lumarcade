@@ -304,6 +304,7 @@ export const albumKeys = {
   sharedWithMeGroups: (kind: "places" | "things" | "people") => [...albumKeys.sharedWithMe(), "groups", kind] as const,
   /** Every folder listing, paged or not. */
   folders: () => [...albumRoot, "folders"] as const,
+  folderCovers: () => [...albumKeys.folders(), "covers"] as const,
   /** Every subfolder of one folder, all pages read at once (the folder page). */
   folder: (path: string | undefined) => [...albumKeys.folders(), "page", path] as const,
   /** The same listing as an infinite query, one page at a time. */

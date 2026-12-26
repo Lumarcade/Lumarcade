@@ -15,6 +15,7 @@ from django.db import connection
 from django.db.migrations.executor import MigrationExecutor
 from django.db.migrations.loader import MigrationLoader
 from django.db.migrations.recorder import MigrationRecorder
+from django.utils import timezone
 from django.http import HttpResponse
 from drf_spectacular.utils import extend_schema
 from rest_framework import status as http_status
@@ -33,12 +34,27 @@ from api.serializers.diagnostics import (
     REPORT_SCHEMA,
     DeepDiagnosticsJobSerializer,
     DiagnosticsQuery,
+    DiagnosticsStateSerializer,
 )
 from librephotos.backup_verify import verify_backup_file
 
 _DEEP_JOBS: dict[str, dict[str, Any]] = {}
 _DEEP_JOBS_LOCK = threading.Lock()
 _MAX_DEEP_JOBS = 16
+# System-wide, admin-only, in-memory snapshot for this standalone process.
+_latest_complete: dict[str, Any] | None = None
+
+
+def _running_job() -> dict[str, Any] | None:
+    """Caller holds _DEEP_JOBS_LOCK."""
+    return next((j for j in _DEEP_JOBS.values() if j["status"] == "running"), None)
+
+
+def _completed(report: dict[str, bool]) -> dict[str, Any]:
+    return {
+        "status": "completed", "phase": "done",
+        "done": 1, "total": 1, "report": report, "checked_at": timezone.now().isoformat(),
+    }
 
 
 def listening(port):
@@ -221,10 +237,12 @@ def _serialize_deep_job(job: dict[str, Any]) -> dict[str, Any]:
         "done": job["done"],
         "total": job["total"],
         "report": job["report"],
+        "checked_at": job.get("checked_at"),
     }
 
 
 def _update_deep_job(job_id: str, **fields: Any) -> None:
+    global _latest_complete
     with _DEEP_JOBS_LOCK:
         job = _DEEP_JOBS.get(job_id)
         if job is None:
@@ -232,6 +250,8 @@ def _update_deep_job(job_id: str, **fields: Any) -> None:
         if job["status"] == "cancelled" and fields.get("status") != "cancelled":
             return
         job.update(fields)
+        if job["status"] == "completed":
+            _latest_complete = _serialize_deep_job(job)
 
 
 def _run_deep_job(job_id: str) -> None:
@@ -253,7 +273,7 @@ def _run_deep_job(job_id: str) -> None:
             _update_deep_job(job_id, status="cancelled", phase="done")
             return
         _validate_report(report)
-        _update_deep_job(job_id, status="completed", phase="done", done=1, total=1, report=report)
+        _update_deep_job(job_id, **_completed(report))
     except Exception:
         _update_deep_job(job_id, status="failed", phase="done")
     finally:
@@ -282,12 +302,19 @@ def _create_deep_job() -> dict[str, Any]:
         "cancel_event": threading.Event(),
     }
     with _DEEP_JOBS_LOCK:
+        current = _running_job()
+        if current:
+            return _serialize_deep_job(current)
         while len(_DEEP_JOBS) >= _MAX_DEEP_JOBS:
             oldest = next(iter(_DEEP_JOBS))
             _DEEP_JOBS.pop(oldest, None)
         _DEEP_JOBS[job_id] = job
         snapshot = _serialize_deep_job(job)
-    _start_deep_thread(job_id)
+    try:
+        _start_deep_thread(job_id)
+    except Exception:
+        _update_deep_job(job_id, status="failed", phase="done")
+        raise
     return snapshot
 
 
@@ -296,21 +323,48 @@ class Diagnostics(APIView):
 
     @extend_schema(parameters=[DiagnosticsQuery], responses={200: REPORT_SCHEMA})
     def get(self, request):
+        global _latest_complete
         options = parse_query(request, DiagnosticsQuery)
-        report = status(quick=True) if options["quick"] and not options["export"] else status()
-        _validate_report(report)
-        body = json.dumps(report, ensure_ascii=False, indent=2)
-        if options["export"]:
-            result = HttpResponse(body, content_type="application/json")
-            result["Content-Disposition"] = 'attachment; filename="diagnostics.json"'
-        else:
+        if options["quick"] and not options["export"]:
+            report = status(quick=True)
+            _validate_report(report)
             result = Response(report)
+        else:
+            with _DEEP_JOBS_LOCK:
+                snapshot = _latest_complete if options["export"] else None
+                if snapshot is None and _running_job():
+                    raise Conflict("深度核验正在进行中")
+            if snapshot is None:
+                report = status()
+                _validate_report(report)
+                with _DEEP_JOBS_LOCK:
+                    snapshot = {"job_id": uuid.uuid4().hex, **_completed(report)}
+                    _latest_complete = snapshot
+            if options["export"]:
+                _validate_report(snapshot["report"])
+                body = json.dumps(
+                    {"checked_at": snapshot["checked_at"], "report": snapshot["report"]},
+                    ensure_ascii=False, indent=2,
+                )
+                result = HttpResponse(body, content_type="application/json")
+                result["Content-Disposition"] = 'attachment; filename="diagnostics.json"'
+            else:
+                result = Response(snapshot["report"])
         result["Cache-Control"] = "private, no-store"
         return result
 
 
 class DiagnosticsDeepStartView(APIView):
     permission_classes = (IsAdminUser,)
+
+    @extend_schema(responses={200: DiagnosticsStateSerializer})
+    def get(self, request):
+        with _DEEP_JOBS_LOCK:
+            current = _running_job()
+            payload = _serialize_deep_job(current) if current else _latest_complete
+        response = Response({"job": payload})
+        response["Cache-Control"] = "private, no-store"
+        return response
 
     @extend_schema(request=None, responses={202: DeepDiagnosticsJobSerializer})
     def post(self, request):

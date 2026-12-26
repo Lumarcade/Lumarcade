@@ -50,6 +50,31 @@ class RoamTest(TestCase):
 
         self.assertEqual([], self.roam())
 
+    def test_large_video_draw_limits_keys_and_respects_visibility(self):
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+        from django.utils import timezone
+
+        from api.models import Photo
+        from api.models.thumbnail import Thumbnail
+
+        rows = Photo.objects.bulk_create([
+            Photo(owner=self.user, video=True, added_on=timezone.now(), image_hash=f"{i:064x}")
+            for i in range(1024)
+        ])
+        Thumbnail.objects.bulk_create([Thumbnail(photo=p, aspect_ratio=1) for p in rows])
+        create_test_photo(owner=self.user, hidden=True, video=True)
+        create_test_photo(owner=self.user, in_trashcan=True, video=True)
+        create_test_photo(owner=create_test_user(), video=True)
+        with CaptureQueriesContext(connection) as queries:
+            drawn = self.roam({"videos_only": "true", "count": 7})
+        ids = {row["id"] for row in drawn}
+        self.assertEqual(len(ids), 7)
+        self.assertTrue(ids <= {str(p.pk) for p in rows})
+        self.assertTrue(any("ORDER BY RAND()" in q["sql"] and "LIMIT 7" in q["sql"] for q in queries))
+        Photo.objects.filter(owner=self.user, pk__in=[p.pk for p in rows]).update(hidden=True)
+        self.assertEqual(self.roam({"videos_only": "true"}), [])
+
     def test_anonymous_is_refused(self):
         self.assertEqual(401, APIClient().get("/api/photos/roam/").status_code)
 

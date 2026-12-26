@@ -23,7 +23,7 @@ export const useFetchFolderSubfoldersInfiniteQuery = (
 
 /**
  * Every subfolder of `path`, for lists that show them all at once (the Folders
- * page, the albums overview). The endpoint pages by 100 directory entries, so a
+ * page). The endpoint pages by 100 directory entries, so a
  * library with more top-level folders than that lost the rest. Pages are loaded
  * one after the other rather than on scroll: one can come back empty (folders
  * without photos are dropped after paging) while more follow.

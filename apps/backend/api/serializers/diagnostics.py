@@ -15,4 +15,9 @@ class DeepDiagnosticsJobSerializer(serializers.Serializer):
     phase = serializers.ChoiceField(choices=["queued", "thumbnails", "backups", "finalize", "done"])
     done = serializers.IntegerField(min_value=0)
     total = serializers.IntegerField(min_value=0)
+    checked_at = serializers.DateTimeField(allow_null=True)
     report = serializers.DictField(child=serializers.BooleanField(), allow_null=True)
+
+
+class DiagnosticsStateSerializer(serializers.Serializer):
+    job = DeepDiagnosticsJobSerializer(allow_null=True)

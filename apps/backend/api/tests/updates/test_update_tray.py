@@ -285,7 +285,7 @@ class TrayMenuTest(TestCase):
         watch.assert_called_once_with(startup.tray, stop)
 
     def test_running_starts_the_watch(self):
-        startup = MagicMock()
+        startup = MagicMock(started_at=0.0)
         server = MagicMock(started=True)
         stopped = threading.Event()
         standalone._say_when_running(server, URL, startup, stopped)

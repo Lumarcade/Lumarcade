@@ -3,10 +3,13 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { DeepDiagnosticsJob } from "../../api_client/server/hooks";
+import i18n from "../../i18n";
+import { parseInstant } from "../../util/dateUtils";
 import { setUpMantineDom } from "../modals/confirmModal.test-utils";
 import { DiagnosticsCard } from "./DiagnosticsCard";
 
 const stubs = vi.hoisted(() => ({
+  state: vi.fn<() => Promise<DeepDiagnosticsJob | null>>(),
   fetchDiagnostics: vi.fn<(quick?: boolean) => Promise<Record<string, boolean>>>(),
   exportDiagnostics: vi.fn<() => Promise<Blob>>(),
   startDeepDiagnostics: vi.fn<() => Promise<DeepDiagnosticsJob>>(),
@@ -15,6 +18,7 @@ const stubs = vi.hoisted(() => ({
 }));
 
 vi.mock("../../api_client/server/hooks", () => ({
+  fetchDiagnosticsState: () => stubs.state(),
   fetchDiagnostics: (quick?: boolean) => stubs.fetchDiagnostics(quick),
   exportDiagnostics: () => stubs.exportDiagnostics(),
   startDeepDiagnostics: () => stubs.startDeepDiagnostics(),
@@ -25,12 +29,14 @@ vi.mock("../../api_client/server/hooks", () => ({
 let root: Root | undefined;
 let container: HTMLDivElement;
 
-beforeAll(() => {
+beforeAll(async () => {
+  await i18n.changeLanguage("en");
   setUpMantineDom();
   globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 });
 
 beforeEach(() => {
+  stubs.state.mockReset().mockResolvedValue(null);
   stubs.fetchDiagnostics.mockReset();
   stubs.exportDiagnostics.mockReset();
   stubs.startDeepDiagnostics.mockReset();
@@ -104,6 +110,37 @@ describe("DiagnosticsCard", () => {
     expect(container.textContent).toContain("普通图库运行正常");
     expect(container.textContent).toContain("最近检查：完整检查");
     expect(container.textContent).toContain("未启用 / 离线（不影响普通图库）");
+  });
+
+  it("resumes the same job on remount and uses its server completion time", async () => {
+    vi.useFakeTimers();
+    const job = { job_id: "active", status: "running", phase: "backups", done: 2, total: 4, report: null } as const;
+    stubs.state.mockResolvedValueOnce(job).mockResolvedValueOnce({ ...job, done: 3 });
+    const checked_at = "2026-01-01T00:00:00Z";
+    stubs.fetchDeepDiagnosticsStatus.mockResolvedValue({
+      ...job,
+      status: "completed",
+      phase: "done",
+      checked_at,
+      report: { 普通图库运行健康: true },
+    });
+    const card = (
+      <MantineProvider env="test">
+        <DiagnosticsCard />
+      </MantineProvider>
+    );
+    await act(async () => root?.render(card));
+    expect(container.textContent).toContain("2 / 4");
+    await act(async () => root?.render(null));
+    await act(async () => root?.render(card));
+    expect(container.textContent).toContain("3 / 4");
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(450);
+    });
+    expect(stubs.fetchDeepDiagnosticsStatus.mock.calls).toEqual([["active"]]);
+    expect(stubs.startDeepDiagnostics).not.toHaveBeenCalled();
+    expect(container.textContent).toContain(i18n.t("diagnosticsReport.again"));
+    expect(container.textContent).toContain(parseInstant(checked_at).toJSDate().toLocaleString());
   });
 
   it("allows cancelling background deep check while preserving lightweight results", async () => {

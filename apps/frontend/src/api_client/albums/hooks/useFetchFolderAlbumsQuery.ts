@@ -11,6 +11,15 @@ export function retryFolderRequest(failureCount: number, error: unknown): boolea
   return failureCount < 3;
 }
 
+/** Separate cache entry so visiting the hub never refetches detail pages. */
+export const useFolderCoverQuery = () =>
+  useQuery({
+    queryKey: albumKeys.folderCovers(),
+    queryFn: () => endpoints.fetchFolderSubfolders(apiClient, { page: 1, pageSize: 3 }),
+    retry: retryFolderRequest,
+    refetchOnWindowFocus: false,
+  });
+
 /**
  * Every subfolder of `path`, with its parent path (the folder page's strip and back button). The
  * endpoint pages by 100 directory entries; reading only the first page lost the rest.

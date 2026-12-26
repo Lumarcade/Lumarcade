@@ -793,9 +793,9 @@ export async function fetchLocationClusters(client: ApiClient): Promise<S.Locati
  */
 export async function fetchFolderSubfolders(
   client: ApiClient,
-  options: { path?: string; page?: number } = {}
+  options: { path?: string; page?: number; pageSize?: number } = {}
 ): Promise<S.FolderSubfoldersResponse> {
-  const query = buildQuery({ path: options.path, page: options.page });
+  const query = buildQuery({ path: options.path, page: options.page, page_size: options.pageSize });
   const res = await client.get<unknown>(`/folders/subfolders/${query}`);
   return parseResponse(S.FolderSubfoldersResponse, res, "folder subfolders");
 }
@@ -2781,6 +2781,7 @@ export async function exportDiagnostics(client: ApiClient): Promise<Blob> {
 }
 
 const DeepDiagnosticsJobSchema = z.object({
+  checked_at: z.string().nullish(),
   job_id: z.string(),
   status: z.enum(["running", "completed", "cancelled", "failed"]),
   phase: z.enum(["queued", "thumbnails", "backups", "finalize", "done"]),
@@ -2790,6 +2791,11 @@ const DeepDiagnosticsJobSchema = z.object({
 });
 
 export type DeepDiagnosticsJob = z.infer<typeof DeepDiagnosticsJobSchema>;
+
+export async function fetchDiagnosticsState(client: ApiClient): Promise<DeepDiagnosticsJob | null> {
+  const result = await client.get<unknown>("/diagnostics/deep/");
+  return parseResponse(z.object({ job: DeepDiagnosticsJobSchema.nullable() }), result, "diagnostics state").job;
+}
 
 export async function startDeepDiagnostics(client: ApiClient): Promise<DeepDiagnosticsJob> {
   const result = await client.post<unknown>("/diagnostics/deep/", {});

@@ -4,11 +4,12 @@
  * folder with more subfolders than that silently lost the rest.
  */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import React, { act } from "react";
+import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { HubDeferredSection } from "../../../components/album/HubDeferredSection";
 import { defined } from "../../../util/defined.test-utils";
-import { useFetchFolderSubfoldersQuery } from "./useFetchFolderAlbumsQuery";
+import { useFetchFolderSubfoldersQuery, useFolderCoverQuery } from "./useFetchFolderAlbumsQuery";
 
 const stubs = vi.hoisted(() => {
   class ApiError extends Error {
@@ -60,18 +61,15 @@ afterEach(async () => {
   await act(async () => root?.unmount());
   container?.remove();
   stubs.get.mockReset();
+  vi.unstubAllGlobals();
 });
 
-async function mount() {
+async function mount(component = <Probe />) {
   container = document.createElement("div");
   root = createRoot(container);
   const client = new QueryClient({ defaultOptions: { queries: { retryDelay: 0 } } });
   await act(async () => {
-    defined(root).render(
-      <QueryClientProvider client={client}>
-        <Probe />
-      </QueryClientProvider>
-    );
+    defined(root).render(<QueryClientProvider client={client}>{component}</QueryClientProvider>);
   });
 }
 
@@ -85,6 +83,45 @@ async function settle(done: () => boolean) {
 }
 
 describe("useFetchFolderSubfoldersQuery", () => {
+  it("mounts offscreen hub queries only when their section enters view", async () => {
+    let show: () => void = vi.fn<() => void>();
+    const disconnect = vi.fn<() => void>();
+    vi.stubGlobal(
+      "IntersectionObserver",
+      class {
+        constructor(callback: (entries: { isIntersecting: boolean }[]) => void) {
+          show = () => callback([{ isIntersecting: true }]);
+        }
+        observe = vi.fn<(element: Element) => void>();
+        disconnect = disconnect;
+      }
+    );
+    stubs.get.mockResolvedValue(folderPage(1, ["folder"], false));
+    await mount(
+      <HubDeferredSection>
+        <Probe />
+      </HubDeferredSection>
+    );
+    expect(stubs.get).not.toHaveBeenCalled();
+    await act(async () => show());
+    await settle(() => result.isSuccess);
+    expect(stubs.get).toHaveBeenCalledTimes(1);
+    expect(disconnect).toHaveBeenCalledOnce();
+  });
+
+  it("requests only three hub entries even when the server advertises more pages", async () => {
+    stubs.get.mockResolvedValue(folderPage(1, ["a", "b", "c"], true));
+    let ready = false;
+    function HubProbe() {
+      ready = useFolderCoverQuery().isSuccess;
+      return null;
+    }
+    await mount(<HubProbe />);
+    await settle(() => ready);
+    expect(ready).toBe(true);
+    expect(stubs.get.mock.calls).toEqual([["/folders/subfolders/?page=1&page_size=3"]]);
+  });
+
   it("reads every page of a folder's subfolders, past the first 100", async () => {
     stubs.get.mockImplementation(async (url: string) => {
       const page = new URLSearchParams(url.split("?")[1]).get("page");

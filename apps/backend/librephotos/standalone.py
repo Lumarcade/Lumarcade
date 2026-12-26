@@ -133,7 +133,6 @@ STARTUP_COMMANDS = (
     ["start_cleaning_service"],
     ["start_job_cleanup_service"],
     ["clear_cache"],
-    ["build_similarity_index"],
     ["start_upgrade_tasks"],
 )
 
@@ -736,6 +735,7 @@ class Startup:
     """
 
     def __init__(self) -> None:
+        self.started_at = time.monotonic()
         self.main_thread: MainThread | None = None
         self.tray: Tray | None = None
         self.server: uvicorn.Server | None = None
@@ -1330,6 +1330,13 @@ def _set_console_title(title: str) -> None:
         ctypes.windll.kernel32.SetConsoleTitleW(title)
 
 
+def _startup_timing(stage: str, since: float) -> float:
+    now = time.monotonic()
+    # Early stages precede Django logging. The launcher captures stdout as well.
+    print(f"[startup] {stage}: {(now - since) * 1000:.1f} ms", flush=True)
+    return now
+
+
 def run_server(
     host: str,
     port: int | None,
@@ -1340,11 +1347,13 @@ def run_server(
 ) -> None:
     startup = startup or Startup()
     data_dir = os.environ["BASE_DATA"]
+    startup.started_at = time.monotonic()
     startup.lock = instance_lock.acquire(data_dir) or _wait_for_other_instance(
         data_dir, open_browser, tray, startup
     )
     if startup.lock is None:
         return
+    phase = _startup_timing("instance-lock", startup.started_at)
     usual_url = web_address(host, port or web_port.DEFAULT_PORT)
     if _already_running(usual_url):
         print(f"LibrePhotos is already running at {usual_url}", flush=True)
@@ -1365,8 +1374,11 @@ def run_server(
     if startup.claim is not None and startup.claim.new_address and not startup.fresh:
         startup.notify(NOTICE_NEW_ADDRESS[0], NOTICE_NEW_ADDRESS[1].format(url=url))
     _take_children_down_with_us()
+    _startup_timing("ports-and-launcher", phase)
     prepare_database(startup)
+    phase = time.monotonic()
     _start_services(startup)
+    _startup_timing("django-and-services", phase)
     _start_server(url, startup, host)
 
 
@@ -1489,7 +1501,13 @@ def _start_server(url: str, startup: Startup, host: str = "127.0.0.1") -> None:
             "manage", "run_workers", "--stop-file", workers_stop_file(), role="jobs"
         )
     )
-    private_server = _start_private_door(host, startup)
+    phase = time.monotonic()
+    try:
+        private_server = _start_private_door(host, startup)
+    except BaseException:
+        _shutdown(cluster)
+        raise
+    _startup_timing("private-door", phase)
     enable_updater(startup, url)
     _serve(server, cluster, url, startup, private_server)
 
@@ -1513,7 +1531,17 @@ def _start_private_door(host: str, startup: Startup) -> "uvicorn.Server | None":
             timeout_graceful_shutdown=CLOSING_PATIENCE_SECONDS,
         )
     )
-    threading.Thread(target=server.run, name="private-door", daemon=True).start()
+    thread = threading.Thread(target=server.run, name="private-door", daemon=True)
+    thread.start()
+    try:
+        while not server.started:
+            startup.check()
+            if not thread.is_alive():
+                raise StartupError(MESSAGE_STEP_FAILED)
+            thread.join(0.02)
+    except BaseException:
+        server.should_exit = True
+        raise
     return server
 
 
@@ -1595,11 +1623,13 @@ def prepare_database(startup: Startup | None = None) -> None:
     librephotos.E002 (issue #2315), which the message box then quotes.
     """
     startup = startup or Startup()
+    phase = time.monotonic()
     lines = run_startup_step(
         ["backup_database", "--if-pending-migrations"],
         MESSAGE_BACKUP_FAILED,
         startup,
     )
+    phase = _startup_timing("backup-if-pending", phase)
     total = pending_migration_count(lines)
     if total and not startup.fresh:
         startup.set_phase(startup_page.UPDATING)
@@ -1610,6 +1640,7 @@ def prepare_database(startup: Startup | None = None) -> None:
         startup,
         MigrationProgress(startup, total),
     )
+    _startup_timing("migrate", phase)
 
 
 def _serve(
@@ -1695,6 +1726,7 @@ def _say_when_running(
     while not server.started:
         if stopped.wait(0.5) or startup.cancelled:
             return
+    _startup_timing("http-ready-total", startup.started_at)
     startup.free_port()
     first_start.finish(os.environ["BASE_DATA"])
     startup.status(STATUS_RUNNING)
@@ -1704,6 +1736,23 @@ def _say_when_running(
 
     drive_watch.start(stopped)
     startup.watch_updates(stopped)
+    # Already on the readiness thread. Only enqueue search work after HTTP is live.
+    if not stopped.is_set() and not startup.cancelled:
+        _queue_similarity_index()
+
+
+def _queue_similarity_index() -> None:
+    from django.core.management import call_command
+    from django.db import connections
+
+    phase = time.monotonic()
+    try:
+        call_command("build_similarity_index")
+    except Exception:
+        logger.exception("Could not queue similarity indexing")
+    finally:
+        connections.close_all()
+        _startup_timing("queue-similarity-index", phase)
 
 
 def program_folder() -> Path:

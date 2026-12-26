@@ -1,4 +1,8 @@
 {
+  "diagnosticsReport": {
+    "again": "Check again",
+    "reuse": "Exports reuse the last full check from {{time}}."
+  },
   "story": {
     "entry": "Generate travel draft",
     "minimum": "Select at least two items.",

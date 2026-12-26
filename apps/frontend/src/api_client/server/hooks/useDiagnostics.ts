@@ -7,6 +7,8 @@ export const fetchDiagnostics = (quick = false) => endpoints.fetchDiagnostics(ap
 
 export const exportDiagnostics = () => endpoints.exportDiagnostics(apiClient);
 
+export const fetchDiagnosticsState = () => endpoints.fetchDiagnosticsState(apiClient);
+
 export const startDeepDiagnostics = () => endpoints.startDeepDiagnostics(apiClient);
 
 export const fetchDeepDiagnosticsStatus = (jobId: string) => endpoints.fetchDeepDiagnosticsStatus(apiClient, jobId);
