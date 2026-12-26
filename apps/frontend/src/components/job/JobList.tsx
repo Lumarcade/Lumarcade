@@ -16,7 +16,7 @@ import {
 } from "@mantine/core";
 import { useMediaQuery } from "@mantine/hooks";
 import { Link, useNavigate } from "@tanstack/react-router";
-import React, { useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useJobsQuery } from "../../api_client/jobs/hooks";
 import { parseInstant } from "../../util/dateUtils";
@@ -32,6 +32,7 @@ import { JobListProgress } from "./JobListProgress";
 import { jobOutcome } from "./jobStatus";
 import { JobStatusChip } from "./JobStatusChip";
 import { jobTypeLabel } from "./jobTypeLabel";
+import { PauseResumeJobButton } from "./PauseResumeJobButton";
 import { RemoveFinishedJobsButton } from "./RemoveFinishedJobsButton";
 
 type IJobList = Readonly<{
@@ -179,6 +180,7 @@ export function JobList({ variant = "admin" }: IJobList) {
                 </Group>
               </div>
               <Group gap={4} wrap="nowrap" onClick={e => e.stopPropagation()}>
+                <PauseResumeJobButton job={job} />
                 <CancelJobButton job={job} />
                 <JobActionsMenu job={job} />
               </Group>
@@ -238,6 +240,7 @@ export function JobList({ variant = "admin" }: IJobList) {
                   </Table.Td>
                   <Table.Td className={classes.actionsCell} onClick={e => e.stopPropagation()}>
                     <Group gap={4} wrap="nowrap" justify="flex-end">
+                      <PauseResumeJobButton job={job} />
                       <CancelJobButton job={job} />
                       <JobActionsMenu job={job} />
                     </Group>

@@ -69,6 +69,7 @@ from api.metadata import takeout
 from api.metadata.reader import existing_sidecars
 from api.mime import IMAGE_EXTENSIONS, VIDEO_EXTENSIONS, extension
 from api.models import File, FileCopy, LongRunningJob, Photo, Thumbnail, User
+from api.models.long_running_job import JobPausedError
 from api.photos import indexed_mtimes
 from api.photos.allowed_folders import own_data_folders
 from api.photos.files import (
@@ -1020,6 +1021,8 @@ def scan_photos(
         # Check for photos with missing aspect ratios but existing thumbnails
         backfill_missing_aspect_ratios(user)
 
+    except JobPausedError:
+        raise
     except Exception as e:
         logger.exception("An error occurred: ")
         lrj.fail(error=e)

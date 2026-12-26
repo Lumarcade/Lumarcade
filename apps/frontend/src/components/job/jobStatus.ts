@@ -1,9 +1,10 @@
-export type JobOutcome = "queued" | "running" | "failed" | "cancelled" | "partial_failure" | "completed";
+export type JobOutcome = "queued" | "running" | "paused" | "failed" | "cancelled" | "partial_failure" | "completed";
 
 export type JobState = Readonly<{
   finished: boolean;
   failed?: boolean;
   cancelled?: boolean;
+  paused?: boolean;
   started_at?: string | null;
   result?: Record<string, unknown> | null;
 }>;
@@ -19,6 +20,7 @@ export type JobState = Readonly<{
  */
 export function jobOutcome(job: JobState): JobOutcome {
   if (!job.finished) {
+    if (job.paused || job.result?.status === "paused") return "paused";
     return job.started_at ? "running" : "queued";
   }
   if (job.failed || job.result?.status === "failed") return "failed";
@@ -30,6 +32,7 @@ export function jobOutcome(job: JobState): JobOutcome {
 export const JOB_OUTCOME_COLOR: Record<JobOutcome, string> = {
   queued: "gray",
   running: "brand",
+  paused: "orange",
   failed: "red",
   cancelled: "gray",
   partial_failure: "orange",

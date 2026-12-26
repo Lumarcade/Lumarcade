@@ -37,7 +37,7 @@ from api.models.cluster import (
     get_unknown_cluster,
     unit_length,
 )
-from api.models.long_running_job import JobCancelledError
+from api.models.long_running_job import JobCancelledError, JobPausedError
 from api.models.person import PersonQuerySet
 from api.models.user import User
 from api.runtime.features import feature_enabled
@@ -202,8 +202,10 @@ def cluster_all_faces(user: User, job_id: uuid.UUID | str | None = None) -> bool
         # create_all_clusters); one during the rebuild still skips the
         # training follow-up (complete() below).
         lrj.stop_if_cancelled()
+        lrj.stop_if_paused()
         target_count = create_all_clusters(user, lrj)
 
+        lrj.stop_if_paused()
         lrj.update_progress(current=target_count, target=target_count)
         if not lrj.complete():
             logger.info("Face clustering job %s was cancelled", lrj.job_id)
@@ -212,6 +214,8 @@ def cluster_all_faces(user: User, job_id: uuid.UUID | str | None = None) -> bool
         enqueue_followup(user, LongRunningJob.JOB_TRAIN_FACES, train_faces, user)
         return True
 
+    except JobPausedError:
+        raise
     except JobCancelledError:
         logger.info("Face clustering job %s was cancelled", lrj.job_id)
     except AccountGoneError:
@@ -256,9 +260,8 @@ class _EncodingRows:
 
 
 def _encoding_pages(
-    faces: QuerySet[Face],
+    faces: QuerySet[Face], after: int = 0
 ) -> Iterator[list[tuple[int, int | None, str]]]:
-    after = 0
     while True:
         rows = faces.filter(id__gt=after).values_list("id", "person_id", "encoding")
         page: list[tuple[int, int | None, str]] = [
@@ -389,9 +392,12 @@ def create_all_clusters(user: User, lrj: LongRunningJob | None = None) -> int:
     # Taken before the faces are read: a face added while the rebuild runs
     # is not in it, so the upload follow-ups count it as new (#2738).
     watermark = latest_face_id(user)
+    if lrj is not None:
+        lrj.stop_if_paused()
     plan = plan_clusters(user, watermark)
     if lrj is not None:
         lrj.stop_if_cancelled()
+        lrj.stop_if_paused()
     with transaction.atomic():
         lock_account(user)
         lock_clustering(user)
@@ -620,6 +626,7 @@ def classify_face_page(
     page_id: list[int],
     lrj: LongRunningJob,
     target_count: int,
+    progress_offset: int = 0,
 ) -> None:
     # By id, so a face deleted meanwhile is skipped instead of shifting the
     # predictions of the faces after it onto the wrong face.
@@ -664,7 +671,7 @@ def classify_face_page(
         )
         face_stack.append(face)
         if commit_time < datetime.datetime.now():
-            lrj.update_progress(current=idx + 1, target=target_count)
+            lrj.update_progress(current=progress_offset + idx + 1, target=target_count)
             commit_time = datetime.datetime.now() + datetime.timedelta(seconds=5)
         if len(face_stack) > FACE_WRITE_BATCH:
             store_predictions(face_stack)
@@ -722,9 +729,9 @@ def fit_person_classifier(known: _FaceMatrix, labelled: int) -> MLPClassifier | 
 
 
 def unlabelled_pages(
-    user: User, dimension: int
+    user: User, dimension: int, after: int = 0
 ) -> Iterator[tuple[list[npt.NDArray[float64]], list[int]]]:
-    for page in _encoding_pages(unlabelled_faces(user)):
+    for page in _encoding_pages(unlabelled_faces(user), after=after):
         encodings: list[npt.NDArray[float64]] = []
         ids: list[int] = []
         for face_id, _, encoding in page:
@@ -757,6 +764,7 @@ def train_and_predict(user: User, lrj: LongRunningJob) -> bool:
     """The work of ``train_faces``; returns whether the job completed."""
     rows, labelled = known_encodings(user)
     lrj.stop_if_cancelled()
+    lrj.stop_if_paused()
     known = rows.data()
     person_classifier = fit_person_classifier(known, labelled)
     if not known["id"]:
@@ -766,13 +774,19 @@ def train_and_predict(user: User, lrj: LongRunningJob) -> bool:
         )
 
     lrj.stop_if_cancelled()
+    lrj.stop_if_paused()
     logger.info("Before cluster fitting")
     cluster_classifier = fit_mlp(known["encoding"], np.array(known["id"]))
     logger.info("After cluster fitting")
     dimension = known["encoding"].shape[1]
     del rows, known
 
-    target_count = unlabelled_faces(user).count()
+    checkpoint_data = lrj.get_checkpoint()
+    after_face_id = int(checkpoint_data.get("last_face_id", 0))
+    processed = int(checkpoint_data.get("processed", 0))
+    saved_target = int(checkpoint_data.get("target", 0))
+
+    target_count = saved_target or unlabelled_faces(user).count()
     if target_count == 0:
         logger.info("No unlabelled faces to predict")
         return finish_without_predictions(lrj)
@@ -784,9 +798,22 @@ def train_and_predict(user: User, lrj: LongRunningJob) -> bool:
         unknown_cluster=get_unknown_cluster(user=user),
         birth_dates=birth_dates_of(user),
     )
-    for encodings, ids in unlabelled_pages(user, dimension):
+    for encodings, ids in unlabelled_pages(user, dimension, after=after_face_id):
         lrj.stop_if_cancelled()
-        classify_face_page(classifiers, encodings, ids, lrj, target_count)
+        lrj.stop_if_paused()
+        classify_face_page(
+            classifiers, encodings, ids, lrj, target_count, progress_offset=processed
+        )
+        processed += len(ids)
+        if ids:
+            lrj.save_checkpoint(
+                {
+                    "last_face_id": ids[-1],
+                    "processed": processed,
+                    "target": target_count,
+                }
+            )
+            lrj.update_progress(current=min(processed, target_count), target=target_count)
 
     lrj.update_progress(current=target_count, target=target_count)
     return lrj.complete()
@@ -804,9 +831,12 @@ def train_faces(user: User, job_id: uuid.UUID | str) -> bool:
     lrj = LongRunningJob.claim(user, LongRunningJob.JOB_TRAIN_FACES, job_id)
     if lrj is None:
         return False
-    lrj.update_progress(current=1, target=2)
+    if not lrj.get_checkpoint():
+        lrj.update_progress(current=1, target=2)
     try:
         return train_and_predict(user, lrj)
+    except JobPausedError:
+        raise
     except JobCancelledError:
         logger.info("Face training job %s was cancelled", lrj.job_id)
         return False

@@ -17,3 +17,12 @@
 .pill:hover {
   background: var(--mantine-primary-color-light-hover);
 }
+
+.pillPaused {
+  background: light-dark(var(--mantine-color-yellow-1), var(--mantine-color-yellow-light));
+  color: light-dark(var(--mantine-color-yellow-9), var(--mantine-color-yellow-3));
+}
+
+.pillPaused:hover {
+  background: light-dark(var(--mantine-color-yellow-2), var(--mantine-color-yellow-light-hover));
+}

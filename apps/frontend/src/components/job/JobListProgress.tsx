@@ -1,6 +1,6 @@
 import type { Job } from "@librephotos/api-client";
 import { Text, Tooltip } from "@mantine/core";
-import React from "react";
+import type React from "react";
 import { useTranslation } from "react-i18next";
 import { jobDurationLabel } from "./JobDuration";
 import { JobProgress } from "./JobProgress";
@@ -14,13 +14,14 @@ import { jobOutcome } from "./jobStatus";
 export function JobListProgress({ job }: Readonly<{ job: Job }>): React.JSX.Element | null {
   const { t } = useTranslation();
   const outcome = jobOutcome(job);
-  if (outcome === "queued" || outcome === "running") {
+  if (outcome === "queued" || outcome === "running" || outcome === "paused") {
     return (
       <JobProgress
         target={job.progress_target}
         current={job.progress_current}
         failed={job.failed}
         cancelled={job.cancelled}
+        paused={job.paused}
         finished={job.finished}
         result={job.result}
         progressStep={job.progress_step}

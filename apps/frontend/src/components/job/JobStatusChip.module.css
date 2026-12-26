@@ -32,6 +32,11 @@
   color: light-dark(var(--mantine-color-red-7), var(--mantine-color-red-4));
 }
 
+.badge[data-tone="warning"] {
+  background-color: light-dark(var(--mantine-color-yellow-1), var(--mantine-color-yellow-light));
+  color: light-dark(var(--mantine-color-yellow-9), var(--mantine-color-yellow-3));
+}
+
 .dot {
   flex-shrink: 0;
   width: 6px;
@@ -46,4 +51,8 @@
 
 .badge[data-dot="muted"] .dot {
   background-color: light-dark(var(--mantine-color-gray-5), var(--mantine-color-dark-2));
+}
+
+.badge[data-dot="warning"] .dot {
+  background-color: var(--mantine-color-yellow-6);
 }

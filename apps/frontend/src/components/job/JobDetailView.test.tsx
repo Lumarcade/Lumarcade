@@ -3,7 +3,7 @@
  * remove a finished one; both meant going back to the list and finding the row.
  */
 import type { JobDetail } from "@librephotos/api-client";
-import React, { act } from "react";
+import { act } from "react";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import i18n from "../../i18n";
 import { defined } from "../../util/defined.test-utils";
@@ -24,6 +24,8 @@ vi.mock("../../api_client/jobs/hooks", () => ({
   useJobQuery: () => ({ data: stubs.job, isLoading: false, isError: false }),
   useCancelJobMutation: () => ({ mutate: stubs.cancelJob, isPending: false }),
   useDeleteJobMutation: () => ({ mutate: stubs.deleteJob, isPending: false }),
+  usePauseJobMutation: () => ({ mutate: vi.fn<(id: number) => void>(), isPending: false }),
+  useResumeJobMutation: () => ({ mutate: vi.fn<(id: number) => void>(), isPending: false }),
 }));
 vi.mock("@tanstack/react-router", () => ({ useNavigate: () => stubs.navigate }));
 

@@ -9,6 +9,10 @@ export const Job = z.object({
   finished: z.boolean(),
   failed: z.boolean(),
   cancelled: z.boolean(),
+  paused: z.boolean().optional(),
+  paused_at: z.string().nullable().optional(),
+  can_pause: z.boolean().optional(),
+  can_resume: z.boolean().optional(),
   job_type: z.number(),
   job_type_str: z.string(),
   started_by: SimpleUser,
@@ -41,6 +45,10 @@ export const JobDetail = z.object({
   started_at: z.string().nullable(),
   failed: z.boolean(),
   cancelled: z.boolean(),
+  paused: z.boolean().optional(),
+  paused_at: z.string().nullable().optional(),
+  can_pause: z.boolean().optional(),
+  can_resume: z.boolean().optional(),
   job_type_str: z.string(),
   job_type: z.number(),
   started_by: SimpleUser,
@@ -74,6 +82,20 @@ export const CancelJobResponse = z.object({
   job: JobDetail.optional(),
 });
 export type CancelJobResponse = z.infer<typeof CancelJobResponse>;
+
+/** `POST /jobs/{id}/pause/`: the job, now paused. */
+export const PauseJobResponse = z.object({
+  status: z.boolean(),
+  job: JobDetail.optional(),
+});
+export type PauseJobResponse = z.infer<typeof PauseJobResponse>;
+
+/** `POST /jobs/{id}/resume/`: the job, now resumed. */
+export const ResumeJobResponse = z.object({
+  status: z.boolean(),
+  job: JobDetail.optional(),
+});
+export type ResumeJobResponse = z.infer<typeof ResumeJobResponse>;
 
 /** The job list's query (`GET /jobs/`). */
 export type JobListParams = {

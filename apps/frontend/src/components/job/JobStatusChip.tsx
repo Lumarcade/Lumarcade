@@ -1,11 +1,10 @@
 import type { Job } from "@librephotos/api-client";
 import { Loader, Stack, Text, Tooltip } from "@mantine/core";
-import React from "react";
 import { useTranslation } from "react-i18next";
 import { jobOutcome, type JobOutcome } from "./jobStatus";
 import classes from "./JobStatusChip.module.css";
 
-type ChipJob = Pick<Job, "finished" | "failed" | "cancelled" | "started_at" | "result" | "error"> &
+type ChipJob = Pick<Job, "finished" | "failed" | "cancelled" | "paused" | "started_at" | "result" | "error"> &
   Partial<Pick<Job, "progress_current" | "progress_target">>;
 
 /**
@@ -16,10 +15,11 @@ type ChipJob = Pick<Job, "finished" | "failed" | "cancelled" | "started_at" | "r
  */
 const TONE: Record<
   JobOutcome,
-  { tone: "neutral" | "accent" | "danger"; dot: "success" | "muted" | "danger" | "spinner" }
+  { tone: "neutral" | "accent" | "danger" | "warning"; dot: "success" | "muted" | "danger" | "warning" | "spinner" }
 > = {
   queued: { tone: "neutral", dot: "muted" },
   running: { tone: "accent", dot: "spinner" },
+  paused: { tone: "warning", dot: "warning" },
   completed: { tone: "neutral", dot: "success" },
   partial_failure: { tone: "danger", dot: "danger" },
   failed: { tone: "danger", dot: "danger" },
@@ -37,6 +37,7 @@ export function JobStatusChip({ job }: Readonly<{ job: ChipJob }>) {
   const labels: Record<JobOutcome, string> = {
     queued: t("joblist.queued"),
     running: t("topmenu.running"),
+    paused: t("joblist.paused"),
     completed: t("joblist.completed"),
     partial_failure: t("joblist.failedcount", { count: errorCount }),
     failed: t("joblist.failed"),

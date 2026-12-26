@@ -3,7 +3,6 @@ import { Badge, Box, Button, Code, Stack, Table, Text, Title } from "@mantine/co
 import { IconArrowLeft, IconListDetails } from "@tabler/icons-react";
 import { useNavigate } from "@tanstack/react-router";
 import { DateTime } from "luxon";
-import React from "react";
 import { useTranslation } from "react-i18next";
 import { useJobQuery } from "../../api_client/jobs/hooks";
 import { PAGE_GUTTER } from "../../uiConstants";
@@ -21,6 +20,7 @@ import { formatJobDuration } from "./JobDuration";
 import { JobProgress } from "./JobProgress";
 import { JOB_OUTCOME_COLOR, jobOutcome } from "./jobStatus";
 import { jobTypeLabel } from "./jobTypeLabel";
+import { PauseResumeJobButton } from "./PauseResumeJobButton";
 import { SCAN_ERROR_KIND_KEYS, scanErrorCounts } from "./scanErrorKinds";
 
 type IJobDetailView = Readonly<{
@@ -92,6 +92,7 @@ export function JobDetailView({ jobId, backTo }: IJobDetailView) {
   const statusLabels = {
     queued: t("joblist.queued"),
     running: t("topmenu.running"),
+    paused: t("joblist.paused"),
     failed: t("joblist.failed"),
     cancelled: t("joblist.cancelled"),
     partial_failure: t("joblist.partialfailurebadge"),
@@ -118,6 +119,7 @@ export function JobDetailView({ jobId, backTo }: IJobDetailView) {
             // Cancel hides itself once the job has finished.
             actions={
               <>
+                <PauseResumeJobButton job={job} />
                 <CancelJobButton job={job} />
                 <DeleteJobButton job={job} onDeleted={() => void navigate({ to: backTo })} />
               </>
@@ -181,6 +183,7 @@ export function JobDetailView({ jobId, backTo }: IJobDetailView) {
                   current={job.progress_current}
                   failed={job.failed}
                   cancelled={job.cancelled}
+                  paused={job.paused}
                   finished={job.finished}
                   result={job.result}
                   progressStep={job.progress_step}
@@ -261,7 +264,7 @@ export function JobDetailView({ jobId, backTo }: IJobDetailView) {
       )}
 
       {/* A cancelled job's result is only {"status": "cancelled"}, which the status already says */}
-      {(outcome === "completed" || outcome === "running" || outcome === "queued") &&
+      {(outcome === "completed" || outcome === "running" || outcome === "paused" || outcome === "queued") &&
         job.result &&
         Object.keys(job.result).length > 0 && (
           <SettingsCard>

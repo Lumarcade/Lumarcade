@@ -10,6 +10,14 @@ function jobCancelled() {
   toast.warning(i18n.t("toasts.jobcancelled"), { title: i18n.t("toasts.jobcancelledtitle") });
 }
 
+function jobPaused() {
+  toast.info(i18n.t("toasts.jobpaused"), { title: i18n.t("toasts.jobpausedtitle") });
+}
+
+function jobResumed() {
+  toast.success(i18n.t("toasts.jobresumed"), { title: i18n.t("toasts.jobresumedtitle") });
+}
+
 /** A job trigger found a job of its kind already queued or running (HTTP 409), and follows that one. */
 function jobAlreadyRunning() {
   toast.warning(i18n.t("toasts.jobalreadyrunning"), { title: i18n.t("toasts.jobalreadyrunningtitle") });
@@ -121,6 +129,8 @@ export const worker = {
   jobCancelled,
   jobFinished,
   jobLost,
+  jobPaused,
+  jobResumed,
   notWrittenToFile,
   parseError,
   requestFailed,

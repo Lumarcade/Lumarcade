@@ -6,6 +6,7 @@ from django.utils import timezone
 WAITING = "waiting"
 QUEUED = "queued"
 RUNNING = "running"
+PAUSED = "paused"
 FAILED = "failed"
 CANCELLED = "cancelled"
 OPEN_STATUSES = (WAITING, QUEUED, RUNNING)
@@ -39,6 +40,7 @@ class QueuedTask(models.Model):
         (WAITING, "Waiting"),
         (QUEUED, "Queued"),
         (RUNNING, "Running"),
+        (PAUSED, "Paused"),
         (FAILED, "Failed"),
         (CANCELLED, "Cancelled"),
     )

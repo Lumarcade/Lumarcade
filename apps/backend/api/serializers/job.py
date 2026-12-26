@@ -27,6 +27,8 @@ class LongRunningJobSerializer(serializers.ModelSerializer):
         help_text="The starter's newest complete library scan: the next incremental "
         "scan only rereads files changed since it, so it cannot be removed"
     )
+    can_pause = serializers.SerializerMethodField()
+    can_resume = serializers.SerializerMethodField()
 
     class Meta:
         model = LongRunningJob
@@ -38,6 +40,10 @@ class LongRunningJobSerializer(serializers.ModelSerializer):
             "started_at",
             "failed",
             "cancelled",
+            "paused",
+            "paused_at",
+            "can_pause",
+            "can_resume",
             "job_type_str",
             "job_type",
             "started_by",
@@ -57,9 +63,39 @@ class LongRunningJobSerializer(serializers.ModelSerializer):
     def get_is_scan_baseline(self, obj: LongRunningJob) -> bool:
         return bool(loaded(obj, "is_scan_baseline"))
 
+    def get_can_pause(self, obj: LongRunningJob) -> bool:
+        return (
+            not obj.finished
+            and not obj.cancelled
+            and not obj.paused
+            and obj.job_type in LongRunningJob.PAUSABLE_JOB_TYPES
+        )
+
+    def get_can_resume(self, obj: LongRunningJob) -> bool:
+        return (
+            not obj.finished
+            and not obj.cancelled
+            and obj.paused
+            and obj.job_type in LongRunningJob.PAUSABLE_JOB_TYPES
+        )
+
 
 class CancelJobResponseSerializer(serializers.Serializer[None]):
     """The answer of POST /api/jobs/{id}/cancel/: the cancelled job, nested."""
+
+    status = serializers.BooleanField()
+    job = LongRunningJobSerializer()
+
+
+class PauseJobResponseSerializer(serializers.Serializer[None]):
+    """The answer of POST /api/jobs/{id}/pause/: the paused job, nested."""
+
+    status = serializers.BooleanField()
+    job = LongRunningJobSerializer()
+
+
+class ResumeJobResponseSerializer(serializers.Serializer[None]):
+    """The answer of POST /api/jobs/{id}/resume/: the resumed job, nested."""
 
     status = serializers.BooleanField()
     job = LongRunningJobSerializer()

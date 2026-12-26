@@ -15,10 +15,17 @@
  */
 import { ApiError } from "@librephotos/api-client";
 import { MantineProvider } from "@mantine/core";
-import React, { act } from "react";
+import type React from "react";
+import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import type { useCancelJobMutation, useDeleteJobMutation, useRemoveJobsMutation } from "../../api_client/jobs/hooks";
+import type {
+  useCancelJobMutation,
+  useDeleteJobMutation,
+  usePauseJobMutation,
+  useRemoveJobsMutation,
+  useResumeJobMutation,
+} from "../../api_client/jobs/hooks";
 import i18n from "../../i18n";
 import { defined } from "../../util/defined.test-utils";
 import { JobList } from "./JobList";
@@ -43,7 +50,31 @@ vi.mock("@tanstack/react-router", () => ({
   ),
 }));
 
-const job = {
+const pauseMutate = vi.fn<ReturnType<typeof usePauseJobMutation>["mutate"]>();
+const resumeMutate = vi.fn<ReturnType<typeof useResumeJobMutation>["mutate"]>();
+
+const job: {
+  id: number;
+  job_id: string;
+  queued_at: string;
+  started_at: string | null;
+  finished_at: string | null;
+  finished: boolean;
+  failed: boolean;
+  cancelled: boolean;
+  paused?: boolean;
+  paused_at?: string | null;
+  can_pause?: boolean;
+  can_resume?: boolean;
+  job_type_str: string;
+  job_type: number;
+  progress_current: number;
+  progress_target: number;
+  progress_step: string | null;
+  result: Record<string, unknown>;
+  error: null;
+  started_by: { id: number; username: string; first_name: string; last_name: string };
+} = {
   id: 42,
   job_id: "b7b0e0f2-0000-4000-8000-000000000000",
   queued_at: "2026-07-20T10:00:00Z",
@@ -52,6 +83,10 @@ const job = {
   finished: true,
   failed: false,
   cancelled: false,
+  paused: false,
+  paused_at: null,
+  can_pause: false,
+  can_resume: false,
   job_type_str: "Scan photos",
   job_type: 1,
   progress_current: 10,
@@ -86,6 +121,14 @@ vi.mock("../../api_client/jobs/hooks", () => ({
   },
   useCancelJobMutation: () => ({
     mutate: vi.fn<ReturnType<typeof useCancelJobMutation>["mutate"]>(),
+    isPending: false,
+  }),
+  usePauseJobMutation: () => ({
+    mutate: pauseMutate,
+    isPending: false,
+  }),
+  useResumeJobMutation: () => ({
+    mutate: resumeMutate,
     isPending: false,
   }),
   useDeleteJobMutation: () => ({
@@ -326,6 +369,48 @@ describe("JobList", () => {
     expect(useJobsQuery.mock.calls.at(-1)?.[0]).toMatchObject({ page: 1 });
     const current = container.querySelector("button[data-active]");
     expect(current?.textContent).toBe("1");
+    await unmount();
+  });
+
+  it("shows Pause and Resume buttons and paused progress/status in JobList", async () => {
+    pauseMutate.mockReset();
+    resumeMutate.mockReset();
+    jobsData.results = [
+      {
+        ...job,
+        id: 77,
+        finished: false,
+        finished_at: null,
+        paused: false,
+        can_pause: true,
+        can_resume: false,
+        progress_current: 3,
+        progress_target: 10,
+      },
+      {
+        ...job,
+        id: 78,
+        job_id: "b7b0e0f2-0000-4000-8000-000000000078",
+        finished: false,
+        finished_at: null,
+        paused: true,
+        can_pause: false,
+        can_resume: true,
+        progress_current: 6,
+        progress_target: 10,
+      },
+    ];
+    const { container, unmount } = await render(<JobList variant="mine" />);
+
+    expect(container.textContent).toContain(i18n.t("joblist.paused"));
+    expect(container.querySelectorAll("[role='progressbar']").length).toBe(2);
+
+    const pauseBtn = container.querySelector('[data-testid="pause-job-btn"]');
+    const resumeBtn = container.querySelector('[data-testid="resume-job-btn"]');
+    await click(defined(pauseBtn));
+    expect(pauseMutate).toHaveBeenCalledWith(77);
+    await click(defined(resumeBtn));
+    expect(resumeMutate).toHaveBeenCalledWith(78);
     await unmount();
   });
 });

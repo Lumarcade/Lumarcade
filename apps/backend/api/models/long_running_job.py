@@ -57,6 +57,14 @@ class JobCancelledError(Exception):
         self.job_id = job_id
 
 
+class JobPausedError(Exception):
+    """The job's row was paused while its task ran."""
+
+    def __init__(self, job_id: str) -> None:
+        super().__init__(f"job {job_id} was paused")
+        self.job_id = str(job_id)
+
+
 class JobSupersededError(Exception):
     pass
 
@@ -80,8 +88,12 @@ class LongRunningJobQuerySet(OwnedQuerySet["LongRunningJob"]):
         """
         cutoff = timezone.now() - timedelta(hours=stuck_job_hours())
         return self.filter(GreaterThanOrEqual(_last_sign_of_life(), cutoff)).filter(
-            finished=False
+            finished=False, paused=False
         )
+
+    def paused(self) -> LongRunningJobQuerySet:
+        """Jobs that are currently paused and unfinished."""
+        return self.filter(finished=False, cancelled=False, paused=True)
 
     def holding_the_queue(self) -> LongRunningJobQuerySet:
         """Running jobs that make the shared queue busy (``/api/rqavailable/``).
@@ -108,7 +120,7 @@ class LongRunningJobQuerySet(OwnedQuerySet["LongRunningJob"]):
             hours = stuck_job_hours()
         cutoff = timezone.now() - timedelta(hours=hours)
         return self.filter(LessThan(_last_sign_of_life(), cutoff)).filter(
-            finished=False
+            finished=False, paused=False
         )
 
     def silent(self, hours: int) -> LongRunningJobQuerySet:
@@ -117,7 +129,9 @@ class LongRunningJobQuerySet(OwnedQuerySet["LongRunningJob"]):
         What the stuck-job cleanup looks for in the queue (``queue_seen_at``).
         """
         cutoff = timezone.now() - timedelta(hours=hours)
-        return self.filter(LessThan(_last_report(), cutoff)).filter(finished=False)
+        return self.filter(LessThan(_last_report(), cutoff)).filter(
+            finished=False, paused=False
+        )
 
     def baselines(self, job_type: int) -> LongRunningJobQuerySet:
         """Runs of ``job_type`` an incremental run may start after, newest first.
@@ -299,6 +313,17 @@ class LongRunningJob(models.Model):
         }
     )
 
+    PAUSABLE_JOB_TYPES = frozenset(
+        {
+            JOB_SCAN_PHOTOS,
+            JOB_TRAIN_FACES,
+            JOB_SCAN_FACES,
+            JOB_CLUSTER_ALL_FACES,
+            JOB_GENERATE_FACE_EMBEDDINGS,
+            JOB_GENERATE_OCR,
+        }
+    )
+
     # The ``result`` key a photo scan of the user's whole scan directory sets.
     LIBRARY_SCAN = "library_scan"
 
@@ -317,6 +342,8 @@ class LongRunningJob(models.Model):
     finished = models.BooleanField(default=False, blank=False, null=False)
     failed = models.BooleanField(default=False, blank=False, null=False)
     cancelled = models.BooleanField(default=False, blank=False, null=False)
+    paused = models.BooleanField(default=False, blank=False, null=False)
+    paused_at = models.DateTimeField(null=True, blank=True)
     job_id = models.CharField(max_length=36, unique=True, db_index=True)
     queued_at = models.DateTimeField(default=datetime.now, null=False)
     started_at = models.DateTimeField(null=True)
@@ -377,6 +404,8 @@ class LongRunningJob(models.Model):
             else (
                 "finished"
                 if self.finished
+                else "paused"
+                if self.paused
                 else "running"
                 if self.started_at
                 else "queued"
@@ -389,6 +418,8 @@ class LongRunningJob(models.Model):
         "cancelled",
         "failed",
         "finished",
+        "paused",
+        "paused_at",
         "started_at",
         "finished_at",
         "result",
@@ -453,6 +484,8 @@ class LongRunningJob(models.Model):
             .update(
                 finished=True,
                 finished_at=now,
+                paused=False,
+                paused_at=None,
                 started_at=Coalesce(
                     "started_at", models.Value(now, models.DateTimeField())
                 ),
@@ -509,6 +542,61 @@ class LongRunningJob(models.Model):
         job: False when the job completed or failed first.
         """
         return self._end({"cancelled": True, "failed": False}, status="cancelled")
+
+    def pause(self) -> bool:
+        """Mark the job paused, unless it has ended or is already paused."""
+        now = timezone.now()
+        updated = (
+            type(self)
+            .objects.filter(pk=self.pk, finished=False, cancelled=False, paused=False)
+            .update(paused=True, paused_at=now)
+        )
+        if updated:
+            self._merge_result({"status": "paused"})
+        self.refresh_from_db(fields=list(self._FINISH_FIELDS))
+        return bool(updated)
+
+    def resume(self, *, mark_resuming: bool = False) -> bool:
+        """Mark a paused job active again."""
+        now = timezone.now()
+        updated = (
+            type(self)
+            .objects.filter(pk=self.pk, finished=False, cancelled=False, paused=True)
+            .update(paused=False, paused_at=None, last_progress_at=now)
+        )
+        if updated:
+            rows = type(self).objects.filter(pk=self.pk)
+            with transaction.atomic():
+                read = rows.select_for_update().values_list("result", flat=True).first()
+                base = dict(read) if isinstance(read, dict) else {}
+                if base.get("status") == "paused":
+                    base.pop("status", None)
+                if mark_resuming:
+                    base["resuming"] = True
+                rows.update(result=base or None)
+        self.refresh_from_db(fields=list(self._FINISH_FIELDS))
+        return bool(updated)
+
+    def get_checkpoint(self) -> dict[str, Any]:
+        """Return the saved checkpoint dict from ``result``, if any."""
+        if isinstance(self.result, dict):
+            cp = self.result.get("checkpoint")
+            if isinstance(cp, dict):
+                return dict(cp)
+        return {}
+
+    def save_checkpoint(self, checkpoint: dict[str, Any]) -> None:
+        """Persist a batch/page checkpoint into ``result['checkpoint']``."""
+        self._merge_result({"checkpoint": checkpoint})
+        self.refresh_from_db(fields=["result"])
+
+    def stop_if_paused(self) -> None:
+        """Raise ``JobPausedError`` when the job was paused while it ran."""
+        if self.paused and not self.finished:
+            raise JobPausedError(self.job_id)
+        if type(self).objects.filter(pk=self.pk, paused=True, finished=False).exists():
+            self.refresh_from_db(fields=["paused", "paused_at"])
+            raise JobPausedError(self.job_id)
 
     def stop_if_cancelled(self) -> None:
         """Raise ``JobCancelledError`` when the job was cancelled while it ran.
@@ -615,11 +703,34 @@ class LongRunningJob(models.Model):
         """
         if job_id is None:
             return cls.create_job(user=user, job_type=job_type, start_now=True)
+        if cls.objects.filter(job_id=str(job_id), finished=False, paused=True).exists():
+            raise JobPausedError(str(job_id))
         claimed = cls.objects.filter(
-            job_id=str(job_id), finished=False, started_at__isnull=True
+            job_id=str(job_id), finished=False, paused=False, started_at__isnull=True
         ).update(started_at=timezone.now())
         if claimed:
             return cls.objects.get(job_id=str(job_id))
+        with transaction.atomic():
+            resumed = (
+                cls.objects.select_for_update()
+                .filter(
+                    job_id=str(job_id),
+                    finished=False,
+                    paused=False,
+                    started_at__isnull=False,
+                )
+                .first()
+            )
+            if (
+                resumed is not None
+                and isinstance(resumed.result, dict)
+                and resumed.result.get("resuming")
+            ):
+                updated_result = dict(resumed.result)
+                updated_result.pop("resuming", None)
+                cls.objects.filter(pk=resumed.pk).update(result=updated_result or None)
+                resumed.result = updated_result or None
+                return resumed
         if cls.objects.filter(job_id=str(job_id)).exists():
             logger.info(
                 "job %s was cancelled, timed out or already started before "
@@ -648,7 +759,10 @@ class LongRunningJob(models.Model):
             return
         now = timezone.now()
         cls.objects.filter(
-            job_id=str(job_id), finished=False, started_at__isnull=True
+            job_id=str(job_id),
+            finished=False,
+            paused=False,
+            started_at__isnull=True,
         ).update(started_at=now, finished=True, finished_at=now)
 
     @classmethod

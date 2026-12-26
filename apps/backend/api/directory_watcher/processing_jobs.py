@@ -22,6 +22,7 @@ from api.classification.documents import classify_document
 from api.directory_watcher.utils import (
     CANCELLATION_CHECK_INTERVAL,
     is_job_cancelled,
+    is_job_paused,
     item_key,
     update_batch_counter,
     update_job_result,
@@ -50,7 +51,11 @@ from api.jobs.worker import LeaseLostError, WorkerStoppingError, checkpoint
 from api.mime import CV2_DECODABLE_EXTENSIONS, extension
 from api.models import CountedJobItem, Face, LongRunningJob, Photo, User
 from api.models.album_thing import AlbumThing
-from api.models.long_running_job import JobCancelledError, JobSupersededError
+from api.models.long_running_job import (
+    JobCancelledError,
+    JobPausedError,
+    JobSupersededError,
+)
 from api.models.photo import CategorySource
 from api.models.photo_caption import PhotoCaption
 from api.models.photo_ocr import PhotoOcr
@@ -153,11 +158,22 @@ def generate_face_embeddings(
 
     try:
         faces = faces_missing_encoding(user)
-        face_ids = list(faces.values_list("pk", flat=True))
-        lrj.update_progress(current=0, target=len(face_ids))
+        checkpoint_data = lrj.get_checkpoint()
+        saved_ids = checkpoint_data.get("face_ids")
+        if isinstance(saved_ids, list) and saved_ids:
+            remaining_set = set(faces.filter(pk__in=saved_ids).values_list("pk", flat=True))
+            face_ids = [pk for pk in saved_ids if pk in remaining_set]
+        else:
+            face_ids = list(faces.values_list("pk", flat=True))
+            lrj.update_progress(current=0, target=len(face_ids))
         db.connections.close_all()
 
         for idx, face in enumerate(_listed(face_ids, faces, job_id)):
+            if is_job_paused(job_id):
+                lrj.save_checkpoint(
+                    {"face_ids": face_ids[idx:], "target": lrj.progress_target}
+                )
+                raise JobPausedError(str(job_id))
             cancelled = _scan_cancelled(
                 idx, job_id, "Generate face embeddings job cancelled"
             )
@@ -171,6 +187,8 @@ def generate_face_embeddings(
 
         lrj.complete()
 
+    except JobPausedError:
+        raise
     except JobSupersededError:
         lrj.cancel()
         raise
@@ -669,6 +687,8 @@ def generate_ocr(
             generate_ocr_job, photo_ids, job_id, "Generate OCR job cancelled"
         )
 
+    except JobPausedError:
+        raise
     except Exception as err:
         logger.exception("An error occurred: ")
         lrj.fail(error=err)
@@ -690,6 +710,8 @@ def generate_ocr_job(photo_id: UUID | Photo, job_id: str) -> None:
         photo_id: Primary key of the photo to process
         job_id: Job ID for tracking progress
     """
+    if is_job_paused(job_id):
+        raise JobPausedError(str(job_id))
     photo = _photo_for_task(photo_id, job_id)
     if photo is None:
         return
@@ -1252,6 +1274,8 @@ def scan_faces(
             then=Task(finish_face_scan, (user, lrj.job_id)),
             queue=HEAVY_QUEUE,
         )
+    except JobPausedError:
+        raise
     except Exception as err:
         logger.exception("An error occurred: ")
         lrj.fail(error=err)
@@ -1284,6 +1308,8 @@ def scan_faces_chunk(
         checkpoint()
         if _scan_cancelled(idx, job_id, "Scan faces job cancelled"):
             return
+        if is_job_paused(job_id):
+            raise JobPausedError(str(job_id))
         photo = photos.get(pk)
         if photo is None:
             update_scan_counter(job_id, item=items[pk])

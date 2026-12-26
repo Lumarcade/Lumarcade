@@ -1353,6 +1353,18 @@ export async function cancelJob(client: ApiClient, jobId: number): Promise<S.Can
   return parseResponse(S.CancelJobResponse, res, "cancel job");
 }
 
+/** Pause a queued or running job at its next batch/item boundary. */
+export async function pauseJob(client: ApiClient, jobId: number): Promise<S.PauseJobResponse> {
+  const res = await client.post<unknown>(`/jobs/${jobId}/pause/`, {});
+  return parseResponse(S.PauseJobResponse, res, "pause job");
+}
+
+/** Resume a paused job from its saved checkpoint or remaining tasks. */
+export async function resumeJob(client: ApiClient, jobId: number): Promise<S.ResumeJobResponse> {
+  const res = await client.post<unknown>(`/jobs/${jobId}/resume/`, {});
+  return parseResponse(S.ResumeJobResponse, res, "resume job");
+}
+
 /** Delete a job from the list. Answers 204. */
 export async function deleteJob(client: ApiClient, jobId: number): Promise<void> {
   await client.delete(`/jobs/${jobId}/`);
@@ -4266,41 +4278,39 @@ export async function fetchOrderedLibrary(client: ApiClient, query: S.LibraryOrd
   return parseResponse(S.OrderedPhotoPage, res, "the ordered library");
 }
 
-export async function fetchVideoDatePreview(
-  client: ApiClient,
-): Promise<S.VideoDateResult> {
+export async function fetchVideoDatePreview(client: ApiClient): Promise<S.VideoDateResult> {
   return parseResponse(
     S.VideoDateResult,
     await client.get<unknown>("/photos/video-date-repair/"),
-    "video date preview",
+    "video date preview"
   );
 }
-export async function repairVideoDates(
-  client: ApiClient,
-): Promise<S.VideoDateResult> {
+export async function repairVideoDates(client: ApiClient): Promise<S.VideoDateResult> {
   return parseResponse(
     S.VideoDateResult,
     await client.post<unknown>("/photos/video-date-repair/"),
-    "video date repair",
+    "video date repair"
   );
 }
 export async function fetchOcrDrawer(
   client: ApiClient,
   kind: string,
   q: string,
-  page: number,
+  page: number
 ): Promise<S.OcrDrawerPage> {
   return parseResponse(
     S.OcrDrawerPage,
-    await client.get<unknown>(
-      `/photos/ocr-drawer/?${new URLSearchParams({ kind, q, page: String(page) })}`,
-    ),
-    "OCR drawer",
+    await client.get<unknown>(`/photos/ocr-drawer/?${new URLSearchParams({ kind, q, page: String(page) })}`),
+    "OCR drawer"
   );
 }
 
 export async function fetchSimilarImages(client: ApiClient, hash: string): Promise<S.SimilarPage> {
-  return parseResponse(S.SimilarPage, await client.get<unknown>(`/windows/photos/${encodeURIComponent(hash)}/similar/`), "similar images");
+  return parseResponse(
+    S.SimilarPage,
+    await client.get<unknown>(`/windows/photos/${encodeURIComponent(hash)}/similar/`),
+    "similar images"
+  );
 }
 
 export async function fetchEventRecaps(client: ApiClient): Promise<S.EventRecaps> {
@@ -4312,7 +4322,11 @@ export async function createStory(client: ApiClient, source: object): Promise<S.
 }
 
 export async function fetchCleanupPool(client: ApiClient, pool: string): Promise<S.CleanupPage> {
-  return parseResponse(S.CleanupPage, await client.get<unknown>(`/windows/cleanup/?pool=${encodeURIComponent(pool)}`), "cleanup pool");
+  return parseResponse(
+    S.CleanupPage,
+    await client.get<unknown>(`/windows/cleanup/?pool=${encodeURIComponent(pool)}`),
+    "cleanup pool"
+  );
 }
 
 export async function drawBlindBox(client: ApiClient, restart = false): Promise<S.BlindBoxResponse> {
@@ -4328,11 +4342,15 @@ export async function fetchBlindBox(client: ApiClient, exclude: string[] = []): 
 export async function fetchYearCompare(
   client: ApiClient,
   mode: S.YearCompareMode = "auto",
-  exclude: string[] = [],
+  exclude: string[] = []
 ): Promise<S.YearCompareResponse> {
   const params = new URLSearchParams({ mode });
   if (exclude.length > 0) {
     params.set("exclude", exclude.join(","));
   }
-  return parseResponse(S.YearCompareResponse, await client.get<unknown>(`/windows/year-compare/?${params}`), "year compare");
+  return parseResponse(
+    S.YearCompareResponse,
+    await client.get<unknown>(`/windows/year-compare/?${params}`),
+    "year compare"
+  );
 }

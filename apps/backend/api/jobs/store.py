@@ -11,7 +11,7 @@ from datetime import datetime, timedelta
 
 from django.db import IntegrityError, connection, transaction
 from django.db.backends.utils import CursorWrapper
-from django.db.models import Count, Exists, F, OuterRef, QuerySet
+from django.db.models import Case, Count, Exists, F, OuterRef, QuerySet, When
 from django.utils import timezone
 
 from api.jobs import payload
@@ -23,6 +23,7 @@ from api.models.task_queue import (
     FAILED,
     GEOCODE_QUEUE,
     OPEN_STATUSES,
+    PAUSED,
     QUEUED,
     RUNNING,
     WAITING,
@@ -170,10 +171,10 @@ def _stage_pieces(cursor: CursorWrapper, calls: Iterable[Call]) -> int:
     return staged
 
 
-def _queue_staged(cursor: CursorWrapper, job_id: str) -> None:
+def _queue_staged(cursor: CursorWrapper, job_id: str, status: str = QUEUED) -> None:
     same_for_all = {
         field.column: field.get_db_prep_save(
-            field.pre_save(QueuedTask(job_id=job_id), True), connection
+            field.pre_save(QueuedTask(job_id=job_id, status=status), True), connection
         )
         for field in QueuedTask._meta.local_concrete_fields
         if field.name not in {"id", "func", "queue", "args", "kwargs"}
@@ -197,10 +198,12 @@ def add_pieces(job_id: str, calls: Iterable[Call]) -> int:
         staged = _stage_pieces(cursor, calls)
         with transaction.atomic():
             job = LongRunningJob.objects.filter(job_id=job_id)
-            if True in job.select_for_update().values_list("finished", flat=True):
+            row = job.select_for_update().values_list("finished", "paused").first()
+            if row is not None and row[0]:
                 staged = 0
             if staged:
-                _queue_staged(cursor, job_id)
+                target_status = PAUSED if (row is not None and row[1]) else QUEUED
+                _queue_staged(cursor, job_id, status=target_status)
                 leave_to_pieces(job_id)
         cursor.execute(f"DROP TABLE {STAGED}")
     return staged
@@ -406,7 +409,7 @@ def leave_to_another_release(task: QueuedTask, error: str) -> None:
 
 
 def _end(task: QueuedTask, status: str, error: str = "") -> None:
-    rows = QueuedTask.objects.filter(pk=task.pk, status__in=OPEN_STATUSES)
+    rows = QueuedTask.objects.filter(pk=task.pk, status__in=(*OPEN_STATUSES, PAUSED))
     _end_rows(rows, task, status, error)
 
 
@@ -429,8 +432,14 @@ def _end_rows(
 def _release_successors(task: QueuedTask, ok: bool) -> None:
     for successor in QueuedTask.objects.filter(after_id=task.pk, status=WAITING):
         if ok or successor.continue_on_error:
+            paused = bool(
+                successor.job_id
+                and LongRunningJob.objects.filter(
+                    job_id=successor.job_id, paused=True, finished=False
+                ).exists()
+            )
             QueuedTask.objects.filter(pk=successor.pk, status=WAITING).update(
-                status=QUEUED, run_after=timezone.now()
+                status=PAUSED if paused else QUEUED, run_after=timezone.now()
             )
         else:
             _cancel(successor)
@@ -477,6 +486,24 @@ def _lost(
     delay: timedelta = RETRY_DELAY,
 ) -> bool:
     with transaction.atomic():
+        if (
+            task.job_id
+            and LongRunningJob.objects.filter(
+                job_id=task.job_id, paused=True, finished=False
+            ).exists()
+        ):
+            parked = rows.update(
+                status=PAUSED,
+                worker="",
+                lease_until=None,
+                error=reason,
+                attempts=Case(When(attempts__gt=0, then=F("attempts") - 1), default=0),
+            )
+            if not parked:
+                return False
+            _let_go_of_job(task)
+            logger.info("task %s (%s): parked paused (%s)", task.pk, task.func, reason)
+            return True
         if task.attempts >= task.max_attempts:
             error = f"{reason} after {task.attempts} attempts"
             if not _end_rows(rows, task, FAILED, error):
@@ -553,10 +580,37 @@ def requeue_worker(worker: str, reason: str) -> list[QueuedTask]:
     ]
 
 
+def pause_job_tasks(job_id: str) -> int:
+    return QueuedTask.objects.of_job(job_id).filter(
+        status=QUEUED, is_group_followup=False
+    ).update(status=PAUSED)
+
+
+def pause_running_task(task: QueuedTask) -> bool:
+    with transaction.atomic():
+        updated = _held(task).update(
+            status=PAUSED,
+            worker="",
+            lease_until=None,
+            attempts=Case(When(attempts__gt=0, then=F("attempts") - 1), default=0),
+        )
+        if not updated:
+            return False
+        if task.job_id:
+            _let_go_of_job(task)
+    return True
+
+
+def resume_job_tasks(job_id: str) -> int:
+    return QueuedTask.objects.of_job(job_id).filter(status=PAUSED).update(
+        status=QUEUED, run_after=timezone.now()
+    )
+
+
 def cancel_job_tasks(job_id: str) -> int:
     with transaction.atomic():
         waiting = QueuedTask.objects.of_job(job_id).filter(
-            status__in=(WAITING, QUEUED), is_group_followup=False
+            status__in=(WAITING, QUEUED, PAUSED), is_group_followup=False
         )
         simple = waiting.filter(group__isnull=True).exclude(
             Exists(QueuedTask.objects.filter(after_id=OuterRef("pk"), status=WAITING))
@@ -564,7 +618,7 @@ def cancel_job_tasks(job_id: str) -> int:
         removed = simple.update(
             status=CANCELLED, finished_at=timezone.now(), error="cancelled"
         )
-        for task in waiting.filter(status__in=(WAITING, QUEUED)):
+        for task in waiting.filter(status__in=(WAITING, QUEUED, PAUSED)):
             _end(task, CANCELLED, "cancelled")
             removed += 1
         joined = QueuedTask.objects.of_job(job_id).filter(

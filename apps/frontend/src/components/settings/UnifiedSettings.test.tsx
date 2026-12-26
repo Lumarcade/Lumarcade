@@ -1,5 +1,6 @@
 import { MantineProvider } from "@mantine/core";
-import React, { act } from "react";
+import type React from "react";
+import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { TopBarJobPill } from "../menubars/TopBarJobPill";
@@ -16,11 +17,24 @@ beforeAll(() => {
 const stubs = vi.hoisted(() => ({
   isAdmin: false,
   busy: false,
-  job: null as { id: number; job_type: number; job_type_str: string; progress_current: number; progress_target: number; finished: boolean; cancelled: boolean } | null,
+  pauseMutate: vi.fn<(id: number) => void>(),
+  resumeMutate: vi.fn<(id: number) => void>(),
+  job: null as {
+    id: number;
+    job_type: number;
+    job_type_str: string;
+    progress_current: number;
+    progress_target: number;
+    finished: boolean;
+    cancelled: boolean;
+    paused?: boolean;
+    can_pause?: boolean;
+    can_resume?: boolean;
+  } | null,
 }));
 
 vi.mock("@tanstack/react-router", () => ({
-  useNavigate: () => vi.fn(),
+  useNavigate: () => vi.fn<() => void>(),
   Link: ({ children, to }: { children: React.ReactNode; to: string }) => <a href={to}>{children}</a>,
 }));
 
@@ -39,7 +53,9 @@ vi.mock("../../hooks/useJobQueue", () => ({
 }));
 
 vi.mock("../../api_client/jobs/hooks", () => ({
-  useCancelJobMutation: () => ({ mutate: vi.fn(), isPending: false }),
+  useCancelJobMutation: () => ({ mutate: vi.fn<(id: number) => void>(), isPending: false }),
+  usePauseJobMutation: () => ({ mutate: stubs.pauseMutate, isPending: false }),
+  useResumeJobMutation: () => ({ mutate: stubs.resumeMutate, isPending: false }),
 }));
 
 vi.mock("../upload", () => ({
@@ -64,6 +80,8 @@ afterEach(() => {
   stubs.isAdmin = false;
   stubs.busy = false;
   stubs.job = null;
+  stubs.pauseMutate.mockReset();
+  stubs.resumeMutate.mockReset();
 });
 
 describe("UnifiedSettings & TopBarJobPill (#14)", () => {
@@ -128,5 +146,77 @@ describe("UnifiedSettings & TopBarJobPill (#14)", () => {
     const pill = container.querySelector('[data-testid="topbar-job-pill"]');
     expect(pill).not.toBeNull();
     expect(pill?.textContent).toContain("50%");
+  });
+
+  it("shows paused status, preserved progress, and pause/resume actions in TopBarJobPill", async () => {
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    const root = createRoot(container);
+
+    stubs.busy = true;
+    stubs.job = {
+      id: 11,
+      job_type: 1,
+      job_type_str: "Scan Photos",
+      progress_current: 4,
+      progress_target: 10,
+      finished: false,
+      cancelled: false,
+      paused: false,
+      can_pause: true,
+      can_resume: false,
+    };
+    await act(async () => {
+      root.render(
+        <MantineProvider>
+          <TopBarJobPill />
+        </MantineProvider>
+      );
+    });
+    const pill = container.querySelector('[data-testid="topbar-job-pill"]');
+    if (!(pill instanceof HTMLButtonElement)) throw new Error("missing pill");
+    expect(pill.getAttribute("data-paused")).toBe("false");
+    await act(async () => {
+      pill.click();
+    });
+    const pauseBtn = document.body.querySelector('[data-testid="pause-job-btn"]');
+    if (!(pauseBtn instanceof HTMLButtonElement)) throw new Error("missing pause button");
+    await act(async () => {
+      pauseBtn.click();
+    });
+    expect(stubs.pauseMutate).toHaveBeenCalledWith(11);
+
+    stubs.busy = false;
+    stubs.job = {
+      id: 11,
+      job_type: 1,
+      job_type_str: "Scan Photos",
+      progress_current: 4,
+      progress_target: 10,
+      finished: false,
+      cancelled: false,
+      paused: true,
+      can_pause: false,
+      can_resume: true,
+    };
+    await act(async () => {
+      root.render(
+        <MantineProvider>
+          <TopBarJobPill />
+        </MantineProvider>
+      );
+    });
+    const pausedPill = container.querySelector('[data-testid="topbar-job-pill"]');
+    if (!(pausedPill instanceof HTMLButtonElement)) throw new Error("missing paused pill");
+    expect(pausedPill.getAttribute("data-paused")).toBe("true");
+    expect(pausedPill.textContent).toContain("40%");
+    const pausedHint = document.body.querySelector('[data-testid="topbar-job-paused-hint"]');
+    expect(pausedHint).not.toBeNull();
+    const resumeBtn = document.body.querySelector('[data-testid="resume-job-btn"]');
+    if (!(resumeBtn instanceof HTMLButtonElement)) throw new Error("missing resume button");
+    await act(async () => {
+      resumeBtn.click();
+    });
+    expect(stubs.resumeMutate).toHaveBeenCalledWith(11);
   });
 });

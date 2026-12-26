@@ -17,6 +17,7 @@ from api.jobs.payload import Queueable
 from api.models.long_running_job import LongRunningJob
 from api.models.task_queue import (
     DEFAULT_QUEUE,
+    PAUSED,
     QUEUED,
     WAITING,
     QueuedTask,
@@ -85,13 +86,17 @@ def lock_all_starts() -> None:
     list(User.objects.select_for_update().order_by("pk").values_list("pk"))
 
 
-def _refuse_running(user: User, job_types: Sequence[int]) -> None:
+def _refuse_running(
+    user: User, job_types: Sequence[int], *, exclude_job_id: str | None = None
+) -> None:
     types = _refused_types(job_types)
     instance_wide = types & LongRunningJob.INSTANCE_WIDE_JOB_TYPES
     jobs = LongRunningJob.objects
+    active = jobs.running() | jobs.paused()
+    if exclude_job_id is not None:
+        active = active.exclude(job_id=exclude_job_id)
     running = (
-        jobs.running()
-        .filter(
+        active.filter(
             (jobs.owner_q(user) & Q(job_type__in=types - instance_wide))
             | Q(job_type__in=instance_wide)
         )
@@ -215,13 +220,17 @@ def enqueue_group(
     queue: str = DEFAULT_QUEUE,
 ) -> None:
     with transaction.atomic():
+        paused = LongRunningJob.objects.filter(
+            job_id=str(job_id), paused=True, finished=False
+        ).exists()
+        task_status = PAUSED if paused else QUEUED
         group = store.new_group(len(tasks))
         for task in tasks:
             store.add(
                 task.func,
                 task.args,
                 task.kwargs,
-                store.Placement(queue=queue, group=group),
+                store.Placement(queue=queue, status=task_status, group=group),
             )
         store.add(
             then.func,
@@ -440,6 +449,14 @@ def queue_depth() -> QueueDepth:
 
 def remove_queued_tasks(job_id: str) -> int:
     return store.cancel_job_tasks(job_id)
+
+
+def pause_queued_tasks(job_id: str) -> int:
+    return store.pause_job_tasks(job_id)
+
+
+def resume_queued_tasks(job_id: str) -> int:
+    return store.resume_job_tasks(job_id)
 
 
 def held_job_ids() -> set[str]:

@@ -1,5 +1,4 @@
 import { Progress, Text, Tooltip } from "@mantine/core";
-import React from "react";
 import { useTranslation } from "react-i18next";
 import { useFormatLocale } from "../../hooks/useFormatLocale";
 import { formatCount, formatPercent } from "../../util/formatCount";
@@ -12,6 +11,7 @@ type IJobProgress = Readonly<{
   finished: boolean;
   failed?: boolean;
   cancelled?: boolean;
+  paused?: boolean;
   result?: Record<string, unknown> | null;
   progressStep?: string | null;
 }>;
@@ -45,6 +45,7 @@ function progression({
 const BAR_COLOR: Record<JobOutcome, string | undefined> = {
   queued: undefined,
   running: undefined,
+  paused: "orange",
   completed: "gray",
   partial_failure: "gray",
   failed: "red",
@@ -58,7 +59,7 @@ const isQuiet = (outcome: JobOutcome) =>
 /** How full the bar is: a finished job's is full, unless it was cancelled part way. */
 function barValue(outcome: JobOutcome, { current, target }: Progression): number {
   if (outcome === "queued") return 0;
-  if (outcome === "running" || outcome === "cancelled") {
+  if (outcome === "running" || outcome === "paused" || outcome === "cancelled") {
     return target ? Math.min(100, (current / target) * 100) : 0;
   }
   return 100;
@@ -68,7 +69,14 @@ function barValue(outcome: JobOutcome, { current, target }: Progression): number
  * A job's progress: a 4px bar (2px and dimmed once it ended well) with "current / target" after it, and the job's own step under it
  * while it runs. The count's tooltip says it as a sentence, with the percentage while it runs.
  */
-export function JobProgress({ finished, failed = false, cancelled = false, result, ...props }: IJobProgress) {
+export function JobProgress({
+  finished,
+  failed = false,
+  cancelled = false,
+  paused = false,
+  result,
+  ...props
+}: IJobProgress) {
   const { t } = useTranslation();
   const locale = useFormatLocale();
   const progress = progression({ ...props, result });
@@ -76,10 +84,12 @@ export function JobProgress({ finished, failed = false, cancelled = false, resul
   // Unfinished, a job with a target is under way: the list has no start time to go by here
   const outcome: JobOutcome = finished
     ? jobOutcome({ finished, failed, cancelled, result })
-    : target > 0
-      ? "running"
-      : "queued";
-  const running = outcome === "running" && target > 0;
+    : paused || result?.status === "paused"
+      ? "paused"
+      : target > 0
+        ? "running"
+        : "queued";
+  const running = (outcome === "running" || outcome === "paused") && target > 0;
   const sentence = running
     ? t("joblist.itemsprocessedpercent", { count: current, percent: formatPercent(current / target, locale) })
     : t("joblist.itemsprocessed", { count: current });

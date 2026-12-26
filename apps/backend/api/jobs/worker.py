@@ -21,6 +21,7 @@ from django.utils import timezone
 from api.jobs import payload, store
 from api.jobs.release_guard import ReleaseGuard
 from api.jobs.worker_settings import WorkerSettings
+from api.models.long_running_job import JobPausedError, LongRunningJob
 from api.models.task_queue import HEAVY_QUEUE, QUEUES, QueuedTask, WorkerProcess
 from api.runtime import heap
 
@@ -124,8 +125,21 @@ def run_task(task: QueuedTask) -> None:
         )
         store.fail(task, traceback.format_exc())
         return
+    if (
+        task.job_id
+        and LongRunningJob.objects.filter(
+            job_id=task.job_id, paused=True, finished=False
+        ).exists()
+    ):
+        logger.info("Paused '%s' (task %s) before start", task.func, task.pk)
+        store.pause_running_task(task)
+        return
     try:
         func(*args, **kwargs)
+    except JobPausedError:
+        logger.info("Paused '%s' (task %s)", task.func, task.pk)
+        store.pause_running_task(task)
+        return
     except WorkerStoppingError:
         raise
     except Exception:

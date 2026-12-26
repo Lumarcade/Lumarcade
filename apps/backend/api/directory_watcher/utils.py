@@ -383,6 +383,13 @@ def is_job_cancelled(job_id: UUID | str) -> bool:
     return LongRunningJob.objects.filter(job_id=job_id, cancelled=True).exists()
 
 
+def is_job_paused(job_id: UUID | str) -> bool:
+    """Check if a long-running job is currently paused."""
+    return LongRunningJob.objects.filter(
+        job_id=job_id, paused=True, finished=False
+    ).exists()
+
+
 def update_job_result(
     job_id: UUID | str,
     mutate: Callable[[dict[str, Any], LongRunningJob], dict[str, Any] | None],
@@ -494,7 +501,12 @@ def finish_job_if_complete(job_id: UUID | str) -> bool:
             cancelled=False,
             sealed=True,
             progress_current__gte=F("progress_target"),
-        ).update(finished=True, finished_at=timezone.now())
+        ).update(
+            finished=True,
+            finished_at=timezone.now(),
+            paused=False,
+            paused_at=None,
+        )
         if finished:
             _on_job_finished(job_id, _FINISH_HOOKS_IN_TRANSACTION)
     if not finished:

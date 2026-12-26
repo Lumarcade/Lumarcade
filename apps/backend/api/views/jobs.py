@@ -1,5 +1,6 @@
 import logging
 
+from django.db import transaction
 from django.db.models import F, QuerySet
 from drf_spectacular.utils import extend_schema
 from rest_framework import mixins, viewsets
@@ -14,18 +15,46 @@ from api.drf.exceptions import Conflict
 from api.drf.pagination import DefaultPagination
 from api.drf.params import parse_query
 from api.drf.request_user import request_user
-from api.jobs.queue import queue_depth, remove_queued_tasks
+from api.jobs import store
+from api.jobs.queue import (
+    _lock_starts,
+    _refuse_running,
+    pause_queued_tasks,
+    queue_depth,
+    remove_queued_tasks,
+    resume_queued_tasks,
+)
 from api.models import LongRunningJob
+from api.models.task_queue import PAUSED, QueuedTask
 from api.serializers.fields import loaded
 from api.serializers.job import (
     CancelJobResponseSerializer,
     JobListQuery,
     LongRunningJobSerializer,
+    PauseJobResponseSerializer,
     QueueAvailabilitySerializer,
+    ResumeJobResponseSerializer,
     with_job_relations,
 )
 
 logger = logging.getLogger(__name__)
+
+
+def _resume_entrypoint(job_type: int):
+    from api.directory_watcher.processing_jobs import (
+        generate_face_embeddings,
+        generate_ocr,
+        scan_faces,
+    )
+    from api.faces.classify import cluster_all_faces, train_faces
+
+    return {
+        LongRunningJob.JOB_TRAIN_FACES: train_faces,
+        LongRunningJob.JOB_CLUSTER_ALL_FACES: cluster_all_faces,
+        LongRunningJob.JOB_GENERATE_FACE_EMBEDDINGS: generate_face_embeddings,
+        LongRunningJob.JOB_GENERATE_OCR: generate_ocr,
+        LongRunningJob.JOB_SCAN_FACES: scan_faces,
+    }.get(job_type)
 
 
 def _refuse_unfinished_import(job: LongRunningJob) -> None:
@@ -135,6 +164,101 @@ class LongRunningJobViewSet(
             }
         )
 
+    @extend_schema(request=None, responses=PauseJobResponseSerializer)
+    @action(detail=True, methods=["post"])
+    def pause(self, request: Request, pk: str | None = None) -> Response:
+        """Pause a running or queued job at its next batch/item boundary."""
+        job = self.get_object()
+        if job.finished:
+            raise ValidationError("Job is already finished", code="job_finished")
+        _refuse_unfinished_import(job)
+        if job.job_type not in LongRunningJob.PAUSABLE_JOB_TYPES:
+            raise ValidationError("Job type cannot be paused", code="job_not_pausable")
+
+        with transaction.atomic():
+            locked = LongRunningJob.objects.select_for_update().get(pk=job.pk)
+            if locked.finished:
+                raise ValidationError("Job is already finished", code="job_finished")
+            if locked.paused:
+                raise Conflict("Job is already paused", code="job_already_paused")
+            if not locked.pause():
+                raise ValidationError("Job is already finished", code="job_finished")
+            pause_queued_tasks(locked.job_id)
+
+        refreshed = (
+            with_job_relations(LongRunningJob.objects.filter(pk=job.pk)).first()
+            or locked
+        )
+        return Response(
+            {
+                "status": True,
+                "job": LongRunningJobSerializer(refreshed).data,
+            }
+        )
+
+    @extend_schema(request=None, responses=ResumeJobResponseSerializer)
+    @action(detail=True, methods=["post"])
+    def resume(self, request: Request, pk: str | None = None) -> Response:
+        """Resume a paused job from its saved checkpoint or remaining tasks."""
+        job = self.get_object()
+        if job.finished:
+            raise ValidationError("Job is already finished", code="job_finished")
+        if job.job_type not in LongRunningJob.PAUSABLE_JOB_TYPES:
+            raise ValidationError("Job type cannot be paused", code="job_not_pausable")
+
+        with transaction.atomic():
+            locked = LongRunningJob.objects.select_for_update().get(pk=job.pk)
+            _lock_starts(locked.started_by, [locked.job_type])
+            if locked.finished:
+                raise ValidationError("Job is already finished", code="job_finished")
+            if not locked.paused:
+                raise Conflict("Job is not paused", code="job_not_paused")
+            _refuse_running(
+                locked.started_by,
+                [locked.job_type],
+                exclude_job_id=locked.job_id,
+            )
+
+            paused_tasks = QueuedTask.objects.of_job(locked.job_id).filter(
+                status=PAUSED
+            )
+            open_tasks = QueuedTask.objects.of_job(locked.job_id).open()
+            if paused_tasks.exists() or open_tasks.exists():
+                locked.resume(mark_resuming=locked.started_at is not None)
+                resume_queued_tasks(locked.job_id)
+            elif (
+                locked.progress_target > 0
+                and locked.progress_current >= locked.progress_target
+            ):
+                locked.complete()
+            else:
+                entrypoint = _resume_entrypoint(locked.job_type)
+                if entrypoint is None:
+                    locked.fail(
+                        error="Paused job has no remaining queued tasks to resume"
+                    )
+                    raise Conflict(
+                        "Paused job has no remaining queued tasks and was closed.",
+                        code="job_resume_unavailable",
+                    )
+                locked.resume(mark_resuming=locked.started_at is not None)
+                store.add(
+                    entrypoint,
+                    (locked.started_by,),
+                    {"job_id": locked.job_id},
+                )
+
+        refreshed = (
+            with_job_relations(LongRunningJob.objects.filter(pk=job.pk)).first()
+            or locked
+        )
+        return Response(
+            {
+                "status": True,
+                "job": LongRunningJobSerializer(refreshed).data,
+            }
+        )
+
 
 class QueueAvailabilityView(APIView):
     permission_classes = (IsAuthenticated,)
@@ -157,10 +281,20 @@ class QueueAvailabilityView(APIView):
         # rule above: its starter and staff see it, nobody else does.
         busy = running_job is not None
         user = request_user(request)
-        if running_job is not None and (
-            running_job.started_by_id == user.id or user.is_staff or user.is_superuser
+        shown_job = running_job
+        if shown_job is None:
+            paused_qs = with_job_relations(
+                LongRunningJob.objects.paused().exclude(
+                    job_type=LongRunningJob.JOB_IMPORT_UPLOADS
+                )
+            )
+            if not (user.is_staff or user.is_superuser):
+                paused_qs = paused_qs.owned_by(user)
+            shown_job = paused_qs.order_by("-paused_at", "-queued_at").first()
+        if shown_job is not None and (
+            shown_job.started_by_id == user.id or user.is_staff or user.is_superuser
         ):
-            job_detail = LongRunningJobSerializer(running_job).data
+            job_detail = LongRunningJobSerializer(shown_job).data
 
         depth = queue_depth()
         return Response(

@@ -41,6 +41,7 @@ from api.directory_watcher.other_drives import swapped_meanwhile
 from api.directory_watcher.utils import (
     count_left_library,
     is_job_cancelled,
+    is_job_paused,
     item_key,
     update_scan_counter,
 )
@@ -57,6 +58,7 @@ from api.metadata.datetime_rules import CaptureTime
 from api.metadata.photo_datetime import dated_by_file_time, extract_date_time
 from api.metadata.reader import MetadataReadError
 from api.models import File, LongRunningJob, Person, Photo, Thumbnail, User
+from api.models.long_running_job import JobPausedError
 from api.models.file import (
     content_hash,
     hash_for_owner,
@@ -1034,6 +1036,8 @@ def handle_new_image(
     Note:
         This function is used when uploading a picture, because rescanning does not perform machine learning tasks.
     """
+    if is_job_paused(job_id):
+        raise JobPausedError(str(job_id))
     error = None
     try:
         if is_job_cancelled(job_id):
@@ -1168,6 +1172,8 @@ def handle_file_group(
         rebuild_thumbnails: Render the photo's thumbnails again, also the
             ones that exist (a rescan of chosen photos, #2214)
     """
+    if is_job_paused(job_id):
+        raise JobPausedError(str(job_id))
     takeout_names = [
         os.path.basename(path)
         for path in file_paths
