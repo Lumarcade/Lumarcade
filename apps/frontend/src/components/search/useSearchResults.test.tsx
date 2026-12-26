@@ -133,6 +133,36 @@ async function renderView(term: string) {
 }
 
 describe("SearchResultsView", () => {
+  it("removes just one parsed chip and restores the original words", async () => {
+    const term = "去年夏天在上海拍的视频";
+    const host = document.createElement("div");
+    const root = createRoot(host);
+    function Results() {
+      return useSearchResults(term).filterBar;
+    }
+    await act(async () =>
+      root.render(
+        <QueryClientProvider client={new QueryClient()}>
+          <MantineProvider>
+            <Results />
+          </MantineProvider>
+        </QueryClientProvider>
+      )
+    );
+    const click = async (label: string) => {
+      const button = Array.from(host.querySelectorAll("button")).find(item => item.textContent?.includes(label));
+      expect(button).toBeDefined();
+      await act(async () => button?.click());
+    };
+    expect(stubs.asked.at(-1)?.[2]).toMatchObject({ location_text: "上海" });
+    await click("Place：上海");
+    expect(stubs.asked.at(-1)?.[2]).not.toHaveProperty("location_text");
+    expect(stubs.asked.at(-1)?.[1]).toBe("videos");
+    await click(i18n.t("recall.plain"));
+    expect(stubs.asked.at(-1)).toEqual([term, "all", {}, "newest"]);
+    await act(async () => root.unmount());
+  });
+
   it("searches by filters alone and selects all of them on the server", async () => {
     stubs.search = { media: "photos", camera: "X-T5", person: [3, 7], iso_min: "bad" };
     const { props, unmount } = await renderView("");

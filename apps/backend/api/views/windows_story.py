@@ -2,7 +2,8 @@ from collections import Counter
 from itertools import groupby
 from pathlib import PureWindowsPath
 
-from django.db.models import F
+from django.db.models import Count, F, Prefetch, Q
+from api.models.album_auto import AlbumAuto
 from django.db.models.functions import Coalesce
 from drf_spectacular.utils import extend_schema
 from rest_framework.permissions import IsAuthenticated
@@ -31,6 +32,59 @@ def describe(row):
 
 class WindowsStoryView(APIView):
     permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        visible = (
+            library_photos(request)
+            .filter(thumbnail__aspect_ratio__isnull=False)
+            .exclude(image_hash="")
+        )
+        events = (
+            AlbumAuto.objects.filter(owner=request_user(request))
+            .annotate(
+                total=Count("photos", filter=Q(photos__in=visible)),
+                foreign=Count("photos", filter=~Q(photos__owner=request_user(request))),
+            )
+            .filter(total__gte=2, foreign=0)
+            .order_by("-timestamp", "-pk")
+            .prefetch_related(
+                Prefetch(
+                    "photos",
+                    queryset=visible.only(
+                        "image_hash", "town", "exif_timestamp", "video"
+                    ).order_by("video", F("exif_timestamp").asc(nulls_last=True), "pk")[
+                        :LIMIT
+                    ],
+                    to_attr="draft",
+                )
+            )[:4]
+        )
+        cards = []
+        for event in events:
+            if not event.draft:
+                continue
+            towns = Counter(p.town for p in event.draft if p.town)
+            cover = next(
+                (
+                    p
+                    for p in event.draft
+                    if p.pk == event.cover_photo_id and not p.video
+                ),
+                event.draft[0],
+            )
+            cards.append(
+                {
+                    "id": event.pk,
+                    "cover": cover.image_hash,
+                    "date": (cover.exif_timestamp or event.timestamp)
+                    .date()
+                    .isoformat(),
+                    "town": towns.most_common(1)[0][0] if towns else "",
+                    "hashes": [p.image_hash for p in event.draft],
+                    "total": event.total,
+                }
+            )
+        return Response(cards)
 
     @extend_schema(request=StoryRequest, responses={200: StoryDraft})
     def post(self, request):

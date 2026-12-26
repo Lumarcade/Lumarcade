@@ -236,6 +236,9 @@ class MetadataFilterQuery(serializers.Serializer[None]):
         help_text="Repeat for several people: only photos showing all of them"
     )
     album = CollectionIdField(help_text="Only photos in this album of mine")
+    location_text = serializers.CharField(required=False, max_length=100)
+    ocr_text = serializers.CharField(required=False, max_length=100)
+    person_text = serializers.CharField(required=False, max_length=100)
     event = CollectionIdField(help_text="Only photos of this event album")
     place = CollectionIdField(help_text="Only photos in this place album")
     thing = CollectionIdField(help_text="Only photos in this thing album")
@@ -417,6 +420,27 @@ def metadata_filter_q(
         for param, lookup in TEXT_FILTERS
         if param in filters
     ]
+    if "location_text" in filters:
+        place = filters["location_text"]
+        found.append(
+            Q(town__icontains=place)
+            | Q(search_instance__search_location__icontains=place)
+        )
+    if "ocr_text" in filters:
+        found.append(Q(ocr__text__icontains=filters["ocr_text"]))
+    if "person_text" in filters:
+        found.append(
+            Q(
+                Exists(
+                    Face.objects.filter(
+                        photo_id=OuterRef("pk"),
+                        deleted=False,
+                        person__cluster_owner=user,
+                        person__name__icontains=filters["person_text"],
+                    )
+                )
+            )
+        )
     found += _range_q(filters)
     if "rating_min" in filters:
         found.append(Q(rating__gte=filters["rating_min"]))

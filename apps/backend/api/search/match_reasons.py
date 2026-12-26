@@ -20,7 +20,7 @@ from api.models.photo_ocr import PhotoOcr
 from api.models.photo_search import PhotoSearch, fold
 from api.models.scopes import private_door_open
 from api.search.semantic import OPENCLIP
-from api.sharing.grants import LibraryGrant
+from api.sharing.grants import LibraryGrant, LibraryViewLookup
 
 REASON_ORDER: tuple[str, ...] = (
     "filename",
@@ -72,14 +72,18 @@ def _is_eligible(photo: Photo, user: User, private_open: bool) -> bool:
 def _grant_allows(
     owner_id: int,
     user: User,
-    grants: Mapping[int, LibraryGrant] | None,
+    grants: Mapping[int, LibraryGrant] | LibraryViewLookup | None,
     switch: str,
 ) -> bool:
     if owner_id == user.id:
         return True
     if not grants:
         return False
-    grant = grants.get(owner_id)
+    grant = (
+        grants.for_owner(owner_id)
+        if isinstance(grants, LibraryViewLookup)
+        else grants.get(owner_id)
+    )
     if grant is None:
         return False
     return grant.allows(switch)
@@ -90,7 +94,7 @@ def compute_match_reasons(
     query_text: str,
     user: User,
     *,
-    grants: Mapping[int, LibraryGrant] | None = None,
+    grants: Mapping[int, LibraryGrant] | LibraryViewLookup | None = None,
 ) -> dict[str, list[str]]:
     """Return ``{str(photo.pk): [reason, ...]}`` for eligible photos matching ``query_text``."""
     terms = _extract_terms(query_text)
@@ -107,9 +111,13 @@ def compute_match_reasons(
     reasons_by_id: dict[UUID, set[str]] = defaultdict(set)
 
     # 1. Filename (basename only, matching build_filename_q semantics)
-    for pk, path in Photo.objects.filter(pk__in=photo_ids).values_list(
-        "pk", "main_file__path"
+    for pk, path, town in Photo.objects.filter(pk__in=photo_ids).values_list(
+        "pk", "main_file__path", "town"
     ):
+        if _grant_allows(owner_by_id[pk], user, grants, "location") and _contains_any(
+            town, terms
+        ):
+            reasons_by_id[pk].add("location")
         if not path:
             continue
         basename = os.path.basename(str(path).replace("\\", "/"))
@@ -147,9 +155,9 @@ def compute_match_reasons(
     ).values_list("photo_id", "search_location", "search_captions"):
         if search_captions:
             search_captions_by_id[pk] = str(search_captions)
-        if _grant_allows(
-            owner_by_id[pk], user, grants, "location"
-        ) and _contains_any(search_location, terms):
+        if _grant_allows(owner_by_id[pk], user, grants, "location") and _contains_any(
+            search_location, terms
+        ):
             reasons_by_id[pk].add("location")
 
     for pk, place_name in UserPlace.photos.through.objects.filter(

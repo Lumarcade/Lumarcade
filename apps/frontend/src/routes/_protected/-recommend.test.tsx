@@ -8,6 +8,7 @@ import { defined } from "../../util/defined.test-utils";
 const state = vi.hoisted(() => ({
   page: undefined as ComponentType | undefined,
   door: false,
+  recaps: vi.fn(() => ({ data: [] as import("../../api_client/integrity/hooks").EventRecap[] })),
   memories: vi.fn(() => ({ data: { results: [] }, isLoading: false })),
   roam: vi.fn(() => ({ data: [] as { image_hash: string }[], isLoading: false })),
 }));
@@ -25,6 +26,7 @@ vi.mock("../../components/PageBody", () => ({
   PageBody: ({ children }: { children: ReactNode }) => <main>{children}</main>,
 }));
 vi.mock("../../util/privateDoor", () => ({ isPrivateDoor: () => state.door }));
+vi.mock("../../api_client/integrity/hooks", () => ({ useEventRecaps: state.recaps }));
 vi.mock("../../api_client/memories", () => ({ useFetchMemoriesQuery: state.memories }));
 vi.mock("../../api_client/photos/hooks/useRoamPhotosQuery", () => ({ useRoamPhotosQuery: state.roam }));
 vi.mock("../../api_client/media/mediaUrl", () => ({ mediaUrl: { bigThumbnail: (hash: string) => "/thumb/" + hash } }));
@@ -48,11 +50,22 @@ function render(door: boolean) {
 }
 describe("recommendations", () => {
   it("does not mount either library query through the private door", () => {
+    state.recaps.mockClear();
     state.memories.mockClear();
     state.roam.mockClear();
     expect(render(true)).toContain(i18n.t("hub.private"));
+    expect(state.recaps).not.toHaveBeenCalled();
     expect(state.memories).not.toHaveBeenCalled();
     expect(state.roam).not.toHaveBeenCalled();
+  });
+  it("uses the event cover independently of roam", () => {
+    state.recaps.mockReturnValueOnce({
+      data: [{ id: 7, date: "2024-08-01", town: "Shanghai", cover: "event7", hashes: ["event7", "other"], total: 2 }],
+    });
+    const html = render(false);
+    expect(html).toContain("/thumb/event7");
+    expect(html).toContain("Trip to Shanghai");
+    expect(html).toContain("/album/events/");
   });
   it("keeps all five entries accessible with no history", () => {
     state.roam.mockReturnValue({ data: [], isLoading: false });

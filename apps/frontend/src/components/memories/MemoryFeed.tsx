@@ -1,10 +1,12 @@
-import { SimpleGrid, Stack, Text, UnstyledButton } from "@mantine/core";
+import { Button, SimpleGrid, Stack, Text, UnstyledButton } from "@mantine/core";
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useEventRecaps } from "../../api_client/integrity/hooks";
 import { mediaUrl } from "../../api_client/media/mediaUrl";
 import { useFetchMemoriesQuery } from "../../api_client/memories";
 import { useRoamPhotosQuery } from "../../api_client/photos/hooks/useRoamPhotosQuery";
+import { parseCalendarDay } from "../../util/dateUtils";
 import { BlindBoxModal } from "../album/BlindBoxCard";
 import { useStory } from "../album/StoryDrawer";
 import { StoryPickerModal } from "../album/StoryPickerModal";
@@ -13,6 +15,7 @@ import classes from "./MemoryFeed.module.css";
 
 export function MemoryFeed() {
   const { t } = useTranslation();
+  const recaps = useEventRecaps();
   const day = useFetchMemoriesQuery();
   const roam = useRoamPhotosQuery([], false);
   const story = useStory();
@@ -37,6 +40,39 @@ export function MemoryFeed() {
   }
   return (
     <Stack gap="md">
+      {!!recaps.data?.length && (
+        <SimpleGrid cols={{ base: 1, sm: 2 }}>
+          {recaps.data.map(card => {
+            const date = parseCalendarDay(card.date);
+            const y = date.year;
+            const age = new Date().getFullYear() - y;
+            const year = age === 1 ? t("recall.last") : age === 0 ? t("recall.current") : t("recall.year", { year: y });
+            const month = date.month;
+            const season =
+              month < 3 || month === 12
+                ? t("recall.winter")
+                : month < 6
+                  ? t("recall.spring")
+                  : month < 9
+                    ? t("recall.summer")
+                    : t("recall.autumn");
+            const title = t(card.town ? "recall.trip" : "recall.memory", { year, season, town: card.town });
+            return (
+              <Stack key={card.id} gap="xs">
+                <Link style={{ textDecoration: "none" }} to="/album/events/$id" params={{ id: String(card.id) }}>
+                  <span className={classes.face} data-hero>
+                    <img src={mediaUrl.bigThumbnail(card.cover)} alt="" />
+                    <span className={classes.caption}>{title}</span>
+                  </span>
+                </Link>
+                <Button variant="light" onClick={() => story.open({ image_hashes: card.hashes })}>
+                  {t(card.total > card.hashes.length ? "recall.sample" : "recall.story", { n: card.total })}
+                </Button>
+              </Stack>
+            );
+          })}
+        </SimpleGrid>
+      )}
       <SimpleGrid cols={{ base: 1, sm: 2 }}>
         <UnstyledButton aria-label={t("hub.today")} component={Link} to="/memories">
           {face(t("hub.today"), 0, true)}

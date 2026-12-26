@@ -10,7 +10,12 @@ from api.models import Face, File, Person, Photo, PhotoOcr, Tag, UserPlace
 from api.models.photo_caption import PhotoCaption
 from api.models.photo_search import PhotoSearch, fold
 from api.search.match_reasons import compute_match_reasons
-from api.tests.utils import create_test_photo, create_test_user
+from api.tests.utils import (
+    create_test_face,
+    create_test_person,
+    create_test_photo,
+    create_test_user,
+)
 
 PRIVATE_PORT = 8001
 PASSPHRASE = "correct horse battery"
@@ -27,9 +32,7 @@ def _attach_file(photo: Photo, path: str) -> None:
     photo.save(update_fields=["main_file"])
 
 
-def _set_search_row(
-    photo: Photo, *, captions: str = "", location: str = ""
-) -> None:
+def _set_search_row(photo: Photo, *, captions: str = "", location: str = "") -> None:
     PhotoSearch.objects.update_or_create(
         photo=photo,
         defaults={
@@ -63,6 +66,44 @@ class SearchMatchReasonsTest(APITestCase):
         resp = self.client.get("/api/photos/searchlist/", params, **extra)
         self.assertEqual(resp.status_code, 200, resp.content)
         return {item["id"]: item for item in resp.json()["results"]}
+
+    def test_combined_fields(self):
+        person = create_test_person(cluster_owner=self.user, name="小明")
+
+        def add(**kwargs):
+            photo = create_test_photo(
+                owner=self.user, exif_timestamp=AT, is_screenshot=True, **kwargs
+            )
+            create_test_face(photo=photo, person=person)
+            _set_search_row(photo, location="上海")
+            PhotoOcr.objects.create(photo=photo, text="火车票", engine="ppocr")
+            return photo
+
+        photo = add()
+        add(hidden=True)
+        add(out_of_library=True)
+        add(in_trashcan=True)
+        params = dict(
+            location_text="上海",
+            ocr_text="火车票",
+            person_text="小明",
+            taken_after="2026-06-01",
+            taken_before="2026-08-31",
+            is_screenshot="true",
+        )
+        items = self._grouped_items(params)
+        self.assertEqual(list(items), [str(photo.pk)])
+        self.assertEqual(
+            items[str(photo.pk)]["match_reasons"], ["ocr", "person", "location"]
+        )
+        for key, value in dict(
+            location_text="北京",
+            ocr_text="发票",
+            person_text="小红",
+            taken_after="2026-07-01",
+            video="true",
+        ).items():
+            self.assertFalse(self._grouped_items({**params, key: value}), key)
 
     def test_individual_match_reasons_in_grouped_search(self) -> None:
         p_file = create_test_photo(owner=self.user, exif_timestamp=AT)
@@ -134,17 +175,19 @@ class SearchMatchReasonsTest(APITestCase):
         _attach_file(p, "/library/receipt_2026.jpg")
         PhotoOcr.objects.create(photo=p, text="receipt total 99", engine="ppocr")
 
-        with patch("api.search.ranked.calculate_query_embeddings", side_effect=ValueError("no ml")):
+        with patch(
+            "api.search.ranked.calculate_query_embeddings",
+            side_effect=ValueError("no ml"),
+        ):
             ranked_items = self._flat_items({"search": "receipt"})
-        self.assertEqual(
-            ranked_items[str(p.pk)]["match_reasons"], ["filename", "ocr"]
-        )
+        self.assertEqual(ranked_items[str(p.pk)]["match_reasons"], ["filename", "ocr"])
 
-        with patch("api.search.ranked.calculate_query_embeddings", side_effect=ValueError("no ml")):
+        with patch(
+            "api.search.ranked.calculate_query_embeddings",
+            side_effect=ValueError("no ml"),
+        ):
             size_items = self._flat_items({"search": "receipt", "sort": "largest"})
-        self.assertEqual(
-            size_items[str(p.pk)]["match_reasons"], ["filename", "ocr"]
-        )
+        self.assertEqual(size_items[str(p.pk)]["match_reasons"], ["filename", "ocr"])
 
     def test_empty_search_does_not_attach_match_reasons(self) -> None:
         p = create_test_photo(owner=self.user, exif_timestamp=AT, rating=5)

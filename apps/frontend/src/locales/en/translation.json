@@ -1,4 +1,24 @@
 {
+  "recall": {
+    "time": "Time",
+    "location": "Place",
+    "media": "Type",
+    "ocr": "Text",
+    "person": "Person",
+    "keyword": "Keyword",
+    "plain": "Search as plain text",
+    "last": "last year",
+    "current": "this year",
+    "year": "{{year}}",
+    "spring": "Spring",
+    "summer": "Summer",
+    "autumn": "Autumn",
+    "winter": "Winter",
+    "trip": "Trip to {{town}} · {{season}} {{year}}",
+    "memory": "{{season}} {{year}} memories",
+    "story": "{{n}} items · Create story",
+    "sample": "{{n}} items · Create story with 60"
+  },
   "diagnosticsReport": {
     "again": "Check again",
     "reuse": "Exports reuse the last full check from {{time}}."

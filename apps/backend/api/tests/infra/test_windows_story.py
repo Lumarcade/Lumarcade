@@ -5,7 +5,7 @@ from django.urls import resolve
 from rest_framework.test import APIClient
 
 from api.models.album_user import AlbumUser
-from api.tests.utils import create_test_photo, create_test_user
+from api.tests.utils import create_test_album_auto, create_test_photo, create_test_user
 from api.views.windows_story import WindowsStoryView
 
 
@@ -38,6 +38,11 @@ class StoryTest(TestCase):
                 owner=self.user, out_of_library=True, hidden=True
             )
 
+            create_test_album_auto(self.user).photos.add(
+                normal, create_test_photo(owner=self.user)
+            )
+            self.assertEqual(len(self.client.get(self.url).json()), 1)
+
             def request():
                 return self.client.post(
                     self.url,
@@ -54,6 +59,33 @@ class StoryTest(TestCase):
             )
             self.client.cookies["vault_grant"] = grant.json()["token"]
             self.assertEqual(request().json()["days"], [])
+
+            self.assertEqual(self.client.get(self.url, SERVER_PORT="8001").json(), [])
+
+    def test_recaps(self):
+        self.assertEqual(self.client.get(self.url).json(), [])
+        other = create_test_user()
+        create_test_album_auto(other).photos.add(
+            *[create_test_photo(owner=other) for _ in range(2)]
+        )
+        expected = {}
+        for _ in range(2):
+            hidden = create_test_photo(owner=self.user, hidden=True)
+            event = create_test_album_auto(self.user, cover_photo=hidden)
+            pair = [create_test_photo(owner=self.user) for _ in range(2)]
+            event.photos.add(
+                *pair,
+                hidden,
+                create_test_photo(owner=self.user, in_trashcan=True),
+                create_test_photo(owner=self.user, out_of_library=True),
+            )
+            expected[event.pk] = {p.image_hash for p in pair}
+        cards = self.client.get(self.url).json()
+        self.assertEqual(len(cards), 2)
+        for card in cards:
+            self.assertIn(card["cover"], expected[card["id"]])
+            self.assertEqual(set(card["hashes"]), expected[card["id"]])
+            self.assertEqual(card["total"], 2)
 
     def test_dates(self):
         first = datetime(2024, 3, 1, tzinfo=UTC)

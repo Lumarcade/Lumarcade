@@ -1,6 +1,6 @@
 import { MantineProvider } from "@mantine/core";
 import { RouterProvider } from "@tanstack/react-router";
-import React, { act } from "react";
+import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import i18n from "../../i18n";
@@ -219,11 +219,11 @@ describe("the More drawer", () => {
     await open("/search?camera=X-T5&iso_min=800&iso_max=3200&rating_min=3");
     expect(nameOf(button("More,"))).toBe("More, 2");
     await click("More,");
-    expect(button("Show 12 photos")).toBeDefined();
+    expect(button("Show 12 items")).toBeDefined();
 
     await click("Reset");
     expect(router.state.location.search).toEqual({ camera: "X-T5" });
-    await click("Show 12 photos");
+    await click("Show 12 items");
     expect(document.querySelector('[role="dialog"]')).toBeNull();
   });
 });

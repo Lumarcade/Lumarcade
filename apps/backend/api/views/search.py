@@ -102,7 +102,10 @@ def _size_answer(
     data = list(serializer.data)
     if text and user is not None:
         reasons = compute_match_reasons(
-            items, text, user, grants=context.get(LIBRARY_GRANTS)  # type: ignore[arg-type]
+            items,
+            text,
+            user,
+            grants=context.get(LIBRARY_GRANTS),  # type: ignore[arg-type]
         )
         attach_match_reasons(data, reasons, grouped=False)
     return Response({"results": data, "count": queryset.count()})
@@ -177,9 +180,18 @@ class SearchListViewSet(ListViewSet):
         }
         similar: Photo | None = query["similar_to"]
         text = query["search"].strip()
+        evidence = " ".join(
+            [
+                text,
+                *(
+                    request.query_params.get(k, "")
+                    for k in ("location_text", "ocr_text", "person_text")
+                ),
+            ]
+        ).strip()
         if user.semantic_search_topk == 0 and similar is None:
             return self._grouped(
-                photos, sort, context, libraries, text=text, user=user
+                photos, sort, context, libraries, text=evidence, user=user
             )
         own = search_filter.structured_queryset(request, photos)
         search = RankedSearch(
@@ -189,7 +201,7 @@ class SearchListViewSet(ListViewSet):
         )
         ranked, matches = _ranked_search(search, own, text, query["language"], similar)
         if sort in SIZE_SORT_ORDERINGS:
-            return _size_answer(matches, sort, context, text=text, user=user)
+            return _size_answer(matches, sort, context, text=evidence, user=user)
         if sort in ("newest", "oldest") or not (text or similar):
             taken = F("exif_timestamp")
             by_date = (
@@ -202,9 +214,12 @@ class SearchListViewSet(ListViewSet):
             ordered = _in_rank_order(matches, ranked)
         serializer = PhotoSummarySerializer(ordered, many=True, context=context)
         data = list(serializer.data)
-        if text:
+        if evidence:
             reasons = compute_match_reasons(
-                ordered, text, user, grants=context.get(LIBRARY_GRANTS)  # type: ignore[arg-type]
+                ordered,
+                evidence,
+                user,
+                grants=context.get(LIBRARY_GRANTS),  # type: ignore[arg-type]
             )
             attach_match_reasons(data, reasons, grouped=False)
         answer: dict[str, object] = {"results": data}
@@ -236,11 +251,12 @@ class SearchListViewSet(ListViewSet):
         serializer = GroupedPhotosSerializer(grouped_photos, many=True, context=context)
         data = list(serializer.data)
         if text and user is not None:
-            all_photos = [
-                photo for group in grouped_photos for photo in group.photos
-            ]
+            all_photos = [photo for group in grouped_photos for photo in group.photos]
             reasons = compute_match_reasons(
-                all_photos, text, user, grants=context.get(LIBRARY_GRANTS)  # type: ignore[arg-type]
+                all_photos,
+                text,
+                user,
+                grants=context.get(LIBRARY_GRANTS),  # type: ignore[arg-type]
             )
             attach_match_reasons(data, reasons, grouped=True)
         return Response({"results": data})

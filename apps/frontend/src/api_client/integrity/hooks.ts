@@ -34,6 +34,14 @@ export const useSimilarImages = (hash: string, enabled: boolean) =>
     staleTime: 0,
   });
 
+export type EventRecap = Awaited<ReturnType<typeof endpoints.fetchEventRecaps>>[number];
+export const useEventRecaps = () =>
+  useQuery({
+    queryKey: integrityKeys.recaps(),
+    queryFn: () => endpoints.fetchEventRecaps(apiClient),
+    retry: false,
+  });
+
 export const createStory = (source: object) => endpoints.createStory(apiClient, source);
 
 export const fetchCleanupPool = (pool: string) => endpoints.fetchCleanupPool(apiClient, pool);

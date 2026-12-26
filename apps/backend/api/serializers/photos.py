@@ -462,6 +462,7 @@ def with_photo_summary_relations(queryset: QuerySet[Photo]) -> QuerySet[Photo]:
             "public",
             "rating",
             "hidden",
+            "out_of_library",
             "exif_timestamp",
             "owner",
             "video_length",

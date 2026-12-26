@@ -1163,11 +1163,13 @@ export function isDefaultSearchSort(sort: S.SearchSort | undefined, semantic: bo
   return sort === undefined || sort === "relevance" || (sort === "newest" && !semantic);
 }
 
+type NaturalFields = Partial<Record<"location_text" | "ocr_text" | "person_text", string>>;
+
 export async function searchPhotos(
   client: ApiClient,
   searchTerm: string,
   semantic = false,
-  filter: AlbumMediaFilter & SearchFilters = {},
+  filter: AlbumMediaFilter & SearchFilters & NaturalFields = {},
   sort?: S.SearchSort,
   language?: string
 ): Promise<S.SearchPhotosResult> {
@@ -1177,6 +1179,9 @@ export async function searchPhotos(
     language: language || undefined,
     ...albumMediaQuery(filter),
     ...searchFiltersQuery(filter),
+    location_text: filter.location_text,
+    ocr_text: filter.ocr_text,
+    person_text: filter.person_text,
     sort: isDefaultSearchSort(sort, ranked) ? undefined : sort,
   });
   const res = await client.get<unknown>(`/photos/searchlist/${query}`);
@@ -4296,6 +4301,10 @@ export async function fetchOcrDrawer(
 
 export async function fetchSimilarImages(client: ApiClient, hash: string): Promise<S.SimilarPage> {
   return parseResponse(S.SimilarPage, await client.get<unknown>(`/windows/photos/${encodeURIComponent(hash)}/similar/`), "similar images");
+}
+
+export async function fetchEventRecaps(client: ApiClient): Promise<S.EventRecaps> {
+  return parseResponse(S.EventRecaps, await client.get<unknown>("/windows/story/"), "event recaps");
 }
 
 export async function createStory(client: ApiClient, source: object): Promise<S.StoryDraft> {

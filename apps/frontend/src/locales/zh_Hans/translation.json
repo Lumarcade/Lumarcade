@@ -1,4 +1,24 @@
 {
+  "recall": {
+    "time": "时间",
+    "location": "地点",
+    "media": "类型",
+    "ocr": "文字",
+    "person": "人物",
+    "keyword": "关键词",
+    "plain": "纯关键词搜索",
+    "last": "去年",
+    "current": "今年",
+    "year": "{{year}} 年",
+    "spring": "春天",
+    "summer": "夏天",
+    "autumn": "秋天",
+    "winter": "冬天",
+    "trip": "{{year}}{{season}}的{{town}}之行",
+    "memory": "{{year}}{{season}}的回忆",
+    "story": "{{n}} 张 · 生成游记",
+    "sample": "{{n}} 张 · 用其中 60 张生成游记"
+  },
   "diagnosticsReport": {
     "again": "重新检查",
     "reuse": "导出将复用 {{time}} 的完整检查结果。"

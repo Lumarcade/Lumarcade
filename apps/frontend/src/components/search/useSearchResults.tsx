@@ -1,5 +1,5 @@
 import { ApiError, type SearchPhotosResult } from "@librephotos/api-client";
-import { Box } from "@mantine/core";
+import { Box, Button, Group } from "@mantine/core";
 import { IconAlertTriangle, IconFilter, IconHourglass, IconSearch } from "@tabler/icons-react";
 import type { TFunction } from "i18next";
 import React, { useMemo } from "react";
@@ -17,6 +17,7 @@ import { PhotoSortMenu } from "../photolist/PhotoSortMenu";
 import { usePhotoSort } from "../photolist/usePhotoSort";
 import { PreparationNotice } from "../preparation/PreparationNotice";
 import { useSearchPreparation, type PendingSearch } from "../preparation/useSearchPreparation";
+import { naturalSearch } from "./naturalSearch";
 import { narrowsSearch, searchSelectAllQuery } from "./searchFilter";
 import { SearchFilterBar } from "./SearchFilterBar";
 import { SearchMatchChips } from "./SearchMatchChips";
@@ -95,10 +96,13 @@ export function useSearchResults(term: string): PhotoListViewProps {
   const { t } = useTranslation();
   const { data: currentUser } = useCurrentUserSelfDetailsQuery();
   const { filters: pageFilters, change, clear } = useSearchNarrowing();
+  const [dismissed, setDismissed] = React.useState<{ term: string; keys: string[] }>({ term: "", keys: [] });
+  const removed = dismissed.term === term ? dismissed.keys : [];
+  const parsed = useMemo(() => naturalSearch(term, dismissed.term === term ? dismissed.keys : []), [term, dismissed]);
   const { mediaType, filters } = useMemo(() => {
     const { media = DEFAULT_MEDIA_TYPE, ...others } = pageFilters;
-    return { mediaType: media, filters: others };
-  }, [pageFilters]);
+    return { mediaType: parsed.media ?? media, filters: { ...others, ...parsed.fields } };
+  }, [pageFilters, parsed]);
   const favoriteRating = useFavoriteRating();
   const filtered = narrowsSearch(pageFilters);
 
@@ -109,10 +113,10 @@ export function useSearchResults(term: string): PhotoListViewProps {
   // filter-only page without filters asks nothing, so it is not loading.
   const { order: photoOrder } = usePhotoOrder();
   const byPhoto = filters.similar_to !== undefined;
-  const ranked = (Boolean(currentUser?.semantic_search_topk) && term.length > 0) || byPhoto;
+  const ranked = (Boolean(currentUser?.semantic_search_topk) && parsed.term.length > 0) || byPhoto;
   const photoSort = usePhotoSort(STORAGE_KEYS.photoSortSearch, ranked ? "relevance" : photoOrder);
   const sort = photoSort.sort === "relevance" && !ranked ? photoOrder : photoSort.sort;
-  const searchResult = useSearchPhotosQuery(term, mediaType, filters, sort);
+  const searchResult = useSearchPhotosQuery(parsed.term, mediaType, filters, sort);
   const { data: { photosGroupedByDate, photosFlat, count } = DEFAULTS, isPending, error } = searchResult;
   const listFailure = useListFailure(searchResult);
   const rejection = rejectionOf(error);
@@ -151,6 +155,23 @@ export function useSearchResults(term: string): PhotoListViewProps {
     // On the page's content edge: PhotoListView puts the bar under the header as it is.
     filterBar: (
       <Box px={PAGE_GUTTER_PX}>
+        {parsed.conditions.length > 0 && (
+          <Group gap="xs" mb="xs">
+            {parsed.conditions.map(({ kind, label }) => (
+              <Button
+                key={kind}
+                variant="light"
+                size="compact-sm"
+                onClick={() => setDismissed({ term, keys: [...removed, kind] })}
+              >
+                {t(`recall.${kind}` as const)}：{label} ×
+              </Button>
+            ))}
+            <Button variant="subtle" size="compact-sm" onClick={() => setDismissed({ term, keys: ["all"] })}>
+              {t("recall.plain")}
+            </Button>
+          </Group>
+        )}
         <SearchFilterBar
           filters={pageFilters}
           onChange={change}
@@ -158,7 +179,9 @@ export function useSearchResults(term: string): PhotoListViewProps {
           favoriteRating={favoriteRating}
           resultCount={isPending ? undefined : (count ?? photosFlat.length)}
         />
-        {term && <SearchMatchChips term={term} />}
+        {term && (
+          <SearchMatchChips term={parsed.fields.person_text ?? parsed.fields.location_text ?? (parsed.term || term)} />
+        )}
         {pending !== undefined && (filtered || photosFlat.length > 0) ? <PreparationNotice {...pending} /> : null}
       </Box>
     ),
