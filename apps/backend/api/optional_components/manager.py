@@ -29,7 +29,8 @@ class _DownloadState:
     cancel_event: threading.Event = field(default_factory=threading.Event)
 
 
-_lock = threading.Lock()
+# A repeated install reads the current status while holding the state lock.
+_lock = threading.RLock()
 _states: dict[str, _DownloadState] = {}
 
 
@@ -112,6 +113,10 @@ def _resolve_download_url(spec: ComponentSpec, override: str | None) -> str:
 
 
 def _resolve_expected_sha256(spec: ComponentSpec, override: str | None) -> str | None:
+    if spec.id == "portrait_landmarks":
+        from .registry import LANDMARK_SHA256
+
+        return LANDMARK_SHA256
     if override:
         return override.lower().strip()
     env_key = f"LUMARCADE_COMPONENT_SHA256_{spec.id.upper()}"

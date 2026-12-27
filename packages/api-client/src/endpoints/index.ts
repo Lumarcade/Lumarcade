@@ -4321,10 +4321,24 @@ export async function createStory(client: ApiClient, source: object): Promise<S.
   return parseResponse(S.StoryDraft, await client.post<unknown>("/windows/story/", source), "story draft");
 }
 
-export async function fetchCleanupPool(client: ApiClient, pool: string): Promise<S.CleanupPage> {
+const smartPickUrl = "/windows/smart-pick/";
+
+export async function fetchSmartPick(client: ApiClient, kind: "burst" | "duplicate", group: string) {
+  const result = await client.get<unknown>(smartPickUrl + "?" + new URLSearchParams({ kind, group }));
+  return result ? parseResponse(S.SmartPickResult, result, "smart pick") : null;
+}
+
+export function keepSmartPick(client: ApiClient, kind: "burst" | "duplicate", group: string, pick: S.SmartPickResult) {
+  return client.request<void>(smartPickUrl, {
+    method: "POST",
+    body: { kind, group, members: pick.members, best: pick.best },
+  });
+}
+
+export async function fetchCleanupPool(client: ApiClient, pool: string, cursor?: string): Promise<S.CleanupPage> {
   return parseResponse(
     S.CleanupPage,
-    await client.get<unknown>(`/windows/cleanup/?pool=${encodeURIComponent(pool)}`),
+    await client.get<unknown>(`/windows/cleanup/?pool=${encodeURIComponent(pool)}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`),
     "cleanup pool"
   );
 }

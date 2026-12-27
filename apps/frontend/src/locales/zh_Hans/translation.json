@@ -6629,7 +6629,24 @@
     "checkConfirmBody": "ComfyUI 及视频修复模型（约 11 GB）不会由软件自动下载。请先按安装说明在本机部署并启动 ComfyUI（默认 127.0.0.1:8188），再点击下方按钮检测连接状态。"
   },
   "defaulttimezone": "默认时区",
+  "smartPick": {
+    "best": "智能推荐最佳",
+    "keep": "保留最优，其余移入回收站",
+    "restore": "可从回收站恢复。",
+    "sharp": "画面更清晰",
+    "portrait": "人像更清楚",
+    "open": "未检测到闭眼",
+    "straight": "脸部更正",
+    "overall": "综合清晰度更好",
+    "tie": "清晰度接近或暂无评分",
+    "component": "人像闭眼与歪脸检测",
+    "hint": "可在设置中按需下载人像闭眼检测组件，连拍挑片更准。",
+    "active": "已启用闭眼和大角度歪脸检测。",
+    "failed": "未能留优，请重新打开本组后再试。"
+  },
   "windowsCleanup": {
+    "blurry": "疑似模糊图",
+    "nextBatch": "继续筛查下一批",
     "privateUndoHint": "已移入私密空间，如需移回图库，请打开私密空间操作。",
     "similar": "找相似画面",
     "noVector": "这张图还没有可搜索的特征，请先建立语义索引再试。",

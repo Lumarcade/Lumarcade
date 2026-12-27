@@ -36,7 +36,9 @@ export function OptionalComponentModal({ opened, onClose, component }: Props) {
       title={
         isServiceCheck
           ? t("optionalComponents.checkConfirmTitle")
-          : t("optionalComponents.confirmTitle", { name: component.name })
+          : t("optionalComponents.confirmTitle", {
+              name: component.id === "portrait_landmarks" ? t("smartPick.component") : component.name,
+            })
       }
       centered
     >

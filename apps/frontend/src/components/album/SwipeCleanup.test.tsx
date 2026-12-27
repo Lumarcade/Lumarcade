@@ -21,6 +21,26 @@ vi.mock("../../api_client/vault/hooks", () => ({ useVaultStatusQuery: () => ({ d
 vi.mock("../vault/MoveToVaultModal", () => ({ MoveToVaultModal: () => null }));
 vi.mock("../../api_client/media/mediaUrl", () => ({ mediaUrl: { bigThumbnail: (hash: string) => hash } }));
 
+it("opens blurry candidates for review without any automatic trash action", async () => {
+  setUpMantineDom();
+  await i18n.changeLanguage("en");
+  const root = createRoot(document.createElement("div"));
+  const before = mutateAsync.mock.calls.length;
+  try {
+    await act(async () => {
+      root.render(
+        <MantineProvider env="test">
+          <SwipeCleanup initialPool="blurry" onClose={() => {}} />
+        </MantineProvider>
+      );
+    });
+    expect(get).toHaveBeenCalledWith("/windows/cleanup/?pool=blurry");
+    expect(mutateAsync.mock.calls).toHaveLength(before);
+  } finally {
+    await act(async () => root.unmount());
+  }
+});
+
 it("moves an item to trash, restores it on undo and keeps it on the right action", async () => {
   setUpMantineDom();
   await i18n.changeLanguage("en");

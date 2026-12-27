@@ -1,6 +1,7 @@
-import { endpoints, integrityKeys } from "@librephotos/api-client";
+import { duplicateKeys, endpoints, integrityKeys, photoKeys, stackKeys, statsKeys } from "@librephotos/api-client";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiClient } from "../api";
+import { invalidatePhotoLists } from "../photos/invalidatePhotoLists";
 
 /** The library's integrity report (1.6.0.41): counts of what is missing, and the first photos. */
 export const useIntegrityReportQuery = () =>
@@ -44,9 +45,33 @@ export const useEventRecaps = () =>
 
 export const createStory = (source: object) => endpoints.createStory(apiClient, source);
 
-export const fetchCleanupPool = (pool: string) => endpoints.fetchCleanupPool(apiClient, pool);
+export const fetchCleanupPool = (pool: string, cursor?: string) => endpoints.fetchCleanupPool(apiClient, pool, cursor);
 
 export const drawBlindBox = (restart = false) => endpoints.drawBlindBox(apiClient, restart);
 
 export const fetchYearCompare = (mode: "auto" | "date" | "person" | "place" = "auto", exclude: string[] = []) =>
   endpoints.fetchYearCompare(apiClient, mode, exclude);
+
+export function useSmartPick(kind: "burst" | "duplicate", group: string, enabled: boolean, onClose: () => void) {
+  const client = useQueryClient();
+  const { data } = useQuery({
+    queryKey: integrityKeys.smartPick(kind, group),
+    queryFn: () => endpoints.fetchSmartPick(apiClient, kind, group),
+    enabled,
+    gcTime: 0,
+    retry: false,
+  });
+  const keep = useMutation({
+    mutationFn: (pick: NonNullable<typeof data>) => endpoints.keepSmartPick(apiClient, kind, group, pick),
+    onSuccess: () => {
+      onClose();
+      invalidatePhotoLists(client);
+      void client.invalidateQueries({ queryKey: photoKeys.details() });
+      void client.invalidateQueries({ queryKey: statsKeys.counts() });
+      void client.invalidateQueries({ queryKey: statsKeys.photoMonthCounts() });
+      void client.invalidateQueries({ queryKey: duplicateKeys.all });
+      void client.invalidateQueries({ queryKey: stackKeys.all });
+    },
+  });
+  return { data, keep };
+}

@@ -102,6 +102,13 @@ class PrivateDoorTest(APITestCase):
 
     def test_windows_cleanup_and_similarity_do_not_cross_the_door(self):
         self.open_door()
+        from api.models.duplicate import Duplicate
+
+        group = Duplicate.objects.create(owner=self.library.owner)
+        group.photos.add(self.library, self.private)
+        response = self.private_get(f"/api/windows/smart-pick/?kind=duplicate&group={group.pk}")
+        self.assertEqual(response.status_code, 204)
+        self.assertEqual(self.private_get("/api/windows/cleanup/?pool=blurry").json()["items"], [])
         response = self.private_get("/api/windows/cleanup/")
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()["items"], [])

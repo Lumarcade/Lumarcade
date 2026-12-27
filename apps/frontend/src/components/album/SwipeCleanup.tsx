@@ -12,41 +12,35 @@ import { MoveToVaultModal } from "../vault/MoveToVaultModal";
 type Card = { image_hash: string; video: boolean };
 type Action = "trash" | "keep" | "private";
 
-export function SwipeCleanupEntry() {
+export function SwipeCleanupEntry({ blurry = false }: { blurry?: boolean } = {}) {
   const { t } = useTranslation();
   const [opened, { open, close }] = useDisclosure(false);
   if (isPrivateDoor()) return null;
   return (
     <>
       <Button variant="light" onClick={open}>
-        {t("windowsCleanup.title")}
+        {blurry ? t("windowsCleanup.blurry") : t("windowsCleanup.title")}
       </Button>
-      {opened && <SwipeCleanup onClose={close} />}
+      {opened && <SwipeCleanup initialPool={blurry ? "blurry" : "recent"} onClose={close} />}
     </>
   );
 }
 
-export function SwipeCleanup({ onClose }: { onClose: () => void }) {
-  const { t } = useTranslation();
-  const [pool, setPool] = useState("recent");
+function useCleanupBatch(initialPool: string) {
+  const [pool, setPool] = useState(initialPool);
+  const [cursor, setCursor] = useState<string>();
+  const [next, setNext] = useState<string>();
   const [cards, setCards] = useState<Card[]>([]);
   const [index, setIndex] = useState(0);
   const [last, setLast] = useState<Action | null>(null);
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState(false);
-  const [move, setMove] = useState(false);
-  const [setup, setSetup] = useState(false);
-  const [drag, setDrag] = useState({ x: 0, y: 0 });
-  const start = useRef<{ x: number; y: number } | null>(null);
-  const deleted = useMarkPhotosDeletedMutation();
-  const vault = useVaultStatusQuery("", true);
-  const card = cards[index];
-
   useEffect(() => {
     let active = true;
-    void fetchCleanupPool(pool).then(
+    void fetchCleanupPool(pool, cursor).then(
       data => {
         if (active) {
+          setNext(data.next_cursor ?? undefined);
           setCards(data.items);
           setIndex(0);
           setLast(null);
@@ -56,6 +50,7 @@ export function SwipeCleanup({ onClose }: { onClose: () => void }) {
       () => {
         if (active) {
           setError(true);
+          setNext(undefined);
           setCards([]);
           setIndex(0);
           setLast(null);
@@ -66,7 +61,30 @@ export function SwipeCleanup({ onClose }: { onClose: () => void }) {
     return () => {
       active = false;
     };
-  }, [pool]);
+  }, [pool, cursor]);
+
+  function loadBatch(value: string, after?: string) {
+    setBusy(true);
+    setError(false);
+    setNext(undefined);
+    setCursor(after);
+    setPool(value);
+  }
+
+  return { pool, next, cards, index, setIndex, last, setLast, busy, setBusy, error, setError, loadBatch };
+}
+
+export function SwipeCleanup({ onClose, initialPool = "recent" }: { onClose: () => void; initialPool?: string }) {
+  const { t } = useTranslation();
+  const { pool, next, cards, index, setIndex, last, setLast, busy, setBusy, error, setError, loadBatch } =
+    useCleanupBatch(initialPool);
+  const [move, setMove] = useState(false);
+  const [setup, setSetup] = useState(false);
+  const [drag, setDrag] = useState({ x: 0, y: 0 });
+  const start = useRef<{ x: number; y: number } | null>(null);
+  const deleted = useMarkPhotosDeletedMutation();
+  const vault = useVaultStatusQuery("", true);
+  const card = cards[index];
 
   useEffect(() => {
     for (const next of cards.slice(index + 1, index + 3)) {
@@ -176,14 +194,13 @@ export function SwipeCleanup({ onClose }: { onClose: () => void }) {
           data={[
             { value: "recent", label: t("windowsCleanup.recent") },
             { value: "duplicates", label: t("windowsCleanup.duplicates") },
+            { value: "blurry", label: t("windowsCleanup.blurry") },
             { value: "unrated", label: t("windowsCleanup.unrated") },
           ]}
           onChange={value => {
             if (value && value !== pool) {
-              setBusy(true);
-              setError(false);
               setSetup(false);
-              setPool(value);
+              loadBatch(value);
             }
           }}
         />
@@ -203,7 +220,10 @@ export function SwipeCleanup({ onClose }: { onClose: () => void }) {
           </Alert>
         )}
         {busy && <Text>{t("windowsLibrary.loading")}</Text>}
-        {!busy && !card && <Text>{t("windowsCleanup.done")}</Text>}
+        {!busy && !card && next && (
+          <Button onClick={() => loadBatch(pool, next)}>{t("windowsCleanup.nextBatch")}</Button>
+        )}
+        {!busy && !card && !next && !error && <Text>{t("windowsCleanup.done")}</Text>}
         {card && (
           <div
             style={{

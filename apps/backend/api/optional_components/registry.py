@@ -16,7 +16,18 @@ class ComponentSpec:
     kind: str  # "binary" | "archive" | "service"
 
 
+LANDMARK_SHA256 = "7d6e82dee82a1dca5fbddb282b3cc74571833a530de317fc22ae325c3358beeb"
+
 COMPONENTS: dict[str, ComponentSpec] = {
+    "portrait_landmarks": ComponentSpec(
+        id="portrait_landmarks",
+        name="Portrait eye and pose detection",
+        description="Optional eye closure and head pose checks for burst selection.",
+        source_url="https://huggingface.co/senty-au/face_landmarks_detector-ONNX/resolve/main/onnx/model.onnx",
+        estimated_size_mb=5,
+        binary_relpath="landmarks.onnx",
+        kind="binary",
+    ),
     "cloudflared": ComponentSpec(
         id="cloudflared",
         name="Cloudflare Tunnel (cloudflared)",

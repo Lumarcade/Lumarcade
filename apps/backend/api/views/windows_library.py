@@ -1,8 +1,9 @@
 """Owner-scoped Windows library utilities."""
 import datetime
+from uuid import UUID
 
 from django.db import transaction
-from django.db.models import Case, F, Max, Min, Q, When, Window
+from django.db.models import Case, F, Max, Min, Prefetch, Q, When, Window
 from django.db.models.functions import Coalesce, ExtractDay, ExtractMonth, ExtractYear, Random, RowNumber, Trim
 from django.shortcuts import get_object_or_404
 from drf_spectacular.utils import extend_schema
@@ -18,11 +19,17 @@ from api.models.duplicate import Duplicate
 from api.models.face import Face
 from api.models.person import Person
 from api.models.photo import BlindBoxVisit
+from api.models.photo_stack import PhotoStack
+from api.models.stack_locks import lock_stacks
+from api.photos import smart_pick
 from api.models.scopes import private_door_open
 from api.search.similarity import photo_embedding, search_ranked_embedding
 from api.serializers.windows import (
     BlindBoxResponse,
     CleanupPage,
+    KeepPick,
+    PickGroup,
+    PickResult,
     OcrDrawerPage,
     SimilarPage,
     VideoDateResult,
@@ -140,6 +147,84 @@ class SimilarWindowsView(APIView):
         return Response({"status": "ok" if items else "empty", "items": items})
 
 
+class SmartPickView(APIView):
+    permission_classes = (IsAuthenticated,)
+
+    def candidates(self, request, data, lock=False):
+        user = request_user(request)
+        if data["kind"] == "burst":
+            groups = PhotoStack.objects.owned_by(user).filter(stack_type="burst")
+            relation = "stacks"
+        else:
+            groups = Duplicate.objects.owned_by(user).filter(review_status=Duplicate.ReviewStatus.PENDING)
+            relation = "duplicates"
+        group = get_object_or_404(groups, pk=data["group"])
+        if lock:
+            lock_stacks(
+                PhotoStack.objects.filter(photos__in=group.photos.all()),
+                group.photos.all(),
+                groups=groups.filter(pk=group.pk) if relation == "duplicates" else None,
+            )
+            group = get_object_or_404(groups, pk=group.pk)
+        live = library_photos(request).filter(**{relation: group}, video=False)
+        # Resolve operates on the whole live group. Never expand a partial review.
+        if group.photos.filter(in_trashcan=False).exclude(pk__in=live.values("pk")).exists():
+            return group, live.none()
+        return group, live.order_by("pk")
+
+    @extend_schema(parameters=[PickGroup], responses=PickResult)
+    def get(self, request):
+        params = PickGroup(data=request.query_params)
+        params.is_valid(raise_exception=True)
+        _, photos = self.candidates(request, params.validated_data)
+        faces = Face.objects.filter(deleted=False).only("photo_id", "image", "sharpness")
+        rows = list(photos.select_related("thumbnail").prefetch_related(Prefetch("faces", queryset=faces)))
+        if len(rows) < 2:
+            return Response(status=204)
+        return Response(smart_pick.recommend(rows))
+
+    @extend_schema(request=KeepPick, responses={204: None})
+    @transaction.atomic
+    def post(self, request):
+        from api.models.duplicate import _counted_on, _refresh_counts
+        from api.models.photo import trash_photos
+
+        params = KeepPick(data=request.data)
+        params.is_valid(raise_exception=True)
+        data = params.validated_data
+        group, photos = self.candidates(request, data, lock=True)
+        members = {photo.pk: photo for photo in photos}
+        if list(members) != data["members"] or data["best"] not in members:
+            return Response(status=409)
+        best = members[data["best"]]
+        if isinstance(group, Duplicate):
+            group.resolve(best, trash_others=True)
+        else:
+            group.primary_photo = best
+            group.save(update_fields=["primary_photo", "updated_at"])
+            others = photos.exclude(pk=best.pk)
+            counted = _counted_on(others)
+            trash_photos(others)
+            _refresh_counts(counted)
+        return Response(status=204)
+
+
+def blurry_page(photos, cursor):
+    if cursor:
+        try:
+            photos = photos.filter(pk__gt=UUID(cursor))
+        except ValueError:
+            return Response(status=400)
+    rows = list(photos.filter(video=False).select_related("thumbnail").order_by("pk")[:101])
+    items = []
+    for photo in rows[:100]:
+        value = smart_pick.sharpness(photo)
+        # Conservative candidate threshold on the normalized 112px preview.
+        if value is not None and value < 80:
+            items.append({"image_hash": photo.image_hash, "video": False})
+    return Response({"items": items, "next_cursor": rows[99].pk if len(rows) > 100 else None})
+
+
 class CleanupWindowsView(APIView):
     permission_classes = (IsAuthenticated,)
 
@@ -147,11 +232,13 @@ class CleanupWindowsView(APIView):
     def get(self, request):
         photos = library_photos(request)
         pool = request.query_params.get("pool", "recent")
+        if pool == "blurry":
+            return blurry_page(photos, request.query_params.get("cursor"))
         if pool == "duplicates":
             photos = photos.filter(
-            duplicates__owner=request_user(request),
-            duplicates__review_status=Duplicate.ReviewStatus.PENDING,
-        ).distinct()
+                duplicates__owner=request_user(request),
+                duplicates__review_status=Duplicate.ReviewStatus.PENDING,
+            ).distinct()
         elif pool == "unrated":
             photos = photos.filter(rating__lt=request_user(request).favorite_min_rating)
         rows = photos.order_by("-added_on", "pk").values("image_hash", "video")[:100]

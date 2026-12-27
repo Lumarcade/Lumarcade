@@ -117,6 +117,24 @@ class CleanupItem(s.Serializer):
 
 class CleanupPage(s.Serializer):
     items = CleanupItem(many=True)
+    next_cursor = s.UUIDField(required=False, allow_null=True)
+
+
+class PickGroup(s.Serializer):
+    kind = s.ChoiceField(choices=["burst", "duplicate"])
+    group = s.UUIDField()
+
+
+class KeepPick(PickGroup):
+    best = s.UUIDField()
+    members = s.ListField(child=s.UUIDField(), min_length=2)
+
+
+class PickResult(s.Serializer):
+    best = s.UUIDField()
+    members = s.ListField(child=s.UUIDField())
+    reasons = s.ListField(child=s.CharField())
+    enhanced = s.BooleanField()
 
 
 class StoryRequest(s.Serializer):

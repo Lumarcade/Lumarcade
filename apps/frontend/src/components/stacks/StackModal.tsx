@@ -20,7 +20,7 @@ import { useDisclosure } from "@mantine/hooks";
 import { IconBolt, IconLayersSubtract, IconMaximize, IconPhoto, IconStack2, IconSun } from "@tabler/icons-react";
 import type { TFunction } from "i18next";
 import { DateTime } from "luxon";
-import React, { useState } from "react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useSetCoverPhotoMutation, useStackQuery } from "../../api_client/stacks";
 import { serverAddress } from "../../api_client/urls";
@@ -30,6 +30,7 @@ import { formatFileSize } from "../../util/fileSize";
 import { PLACEHOLDER_IMAGE } from "../../util/placeholderImage";
 import { PageLoader } from "../common/PageLoader";
 import { MediaCard } from "../common/surfaces/MediaCard";
+import { SmartPick } from "../stacks-duplicates/SmartPick";
 import { StackLightbox } from "./StackLightbox";
 import classes from "./StackModal.module.css";
 
@@ -312,6 +313,18 @@ export function StackModal({ stackId, opened, onClose }: StackModalProps) {
           <PageLoader label={t("stacks.loading")} />
         ) : stack ? (
           <Stack gap="md">
+            {opened && stack.stack_type === "burst" && stack.photos.length > 1 && (
+              <SmartPick
+                kind="burst"
+                group={stackId}
+                photos={stack.photos}
+                onClose={onClose}
+                onPreview={id => {
+                  const photo = stack.photos.find(item => item.id === id);
+                  if (photo) handleViewFull(photo);
+                }}
+              />
+            )}
             <Text size="sm" c="dimmed">
               {t(`stacks.typedescriptions.${stack.stack_type}`)}
             </Text>

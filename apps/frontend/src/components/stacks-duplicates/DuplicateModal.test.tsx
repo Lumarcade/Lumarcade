@@ -13,6 +13,7 @@ const stubs = vi.hoisted(() => ({
   revert: vi.fn<(id: string, options?: unknown) => void>(),
 }));
 
+vi.mock("./SmartPick", () => ({ SmartPick: () => null }));
 vi.mock("../lightbox", () => ({ Lightbox: () => null }));
 vi.mock("../../api_client/duplicates", () => ({
   useDuplicateQuery: () => ({ data: stubs.duplicate, isLoading: false }),
@@ -146,7 +147,8 @@ describe("DuplicateModal", () => {
   });
 
   it("paginates large duplicate groups and reveals more items on click", async () => {
-    const basePhoto = group.photos[0]!;
+    const basePhoto = group.photos[0];
+    if (!basePhoto) throw new Error("Missing fixture");
     const manyPhotos: DuplicatePhoto[] = Array.from({ length: 30 }, (_, index) => ({
       ...basePhoto,
       id: `photo-${index}`,

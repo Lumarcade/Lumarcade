@@ -15,6 +15,7 @@ import { Lightbox } from "../lightbox";
 import { DuplicatePhotoCard } from "./DuplicatePhotoCard";
 import classes from "./DuplicatesPageContent.module.css";
 import { getDuplicateTypeIcon } from "./duplicateTypeDisplay";
+import { SmartPick } from "./SmartPick";
 
 const PAGE_SIZE = 24;
 
@@ -159,6 +160,18 @@ export function DuplicateModal({
           <PageLoader label={t("duplicates.loading")} />
         ) : duplicate ? (
           <Stack flex={1} mih="0">
+            {opened && !isReviewed && duplicate.photos.length > 1 && (
+              <SmartPick
+                kind="duplicate"
+                group={duplicateId}
+                photos={duplicate.photos}
+                onClose={onClose}
+                onPreview={id => {
+                  const photo = duplicate.photos.find(item => item.id === id);
+                  if (photo) handleViewFull(photo);
+                }}
+              />
+            )}
             <Text size="sm" c="dimmed">
               {getDuplicateDescription()}
               {/* !! so a score of 0 does not render a stray "0" */}
@@ -208,15 +221,10 @@ export function DuplicateModal({
               </SimpleGrid>
               {duplicate.photos.length > visibleCount && (
                 <Group justify="center" mt="md" mb="xs">
-                  <Button
-                    variant="light"
-                    size="xs"
-                    onClick={() => setVisibleCount(count => count + PAGE_SIZE)}
-                  >
+                  <Button variant="light" size="xs" onClick={() => setVisibleCount(count => count + PAGE_SIZE)}>
                     {t("duplicates.showMore", {
                       shown: Math.min(visibleCount, duplicate.photos.length),
                       total: duplicate.photos.length,
-                      defaultValue: "Show more ({{shown}} / {{total}})",
                     })}
                   </Button>
                 </Group>

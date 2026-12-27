@@ -48,14 +48,16 @@ export function OptionalComponentsCard() {
                 <Stack gap={2} flex="1 1 240px">
                   <Group gap="xs">
                     <Text fw={600} size="sm">
-                      {comp.name}
+                      {comp.id === "portrait_landmarks" ? t("smartPick.component") : comp.name}
                     </Text>
                     <Badge size="sm" variant="light" color={STATUS_COLOR[comp.status]}>
                       {t(`optionalComponents.status.${comp.status}`)}
                     </Badge>
                   </Group>
                   <Text size="xs" c="dimmed">
-                    {comp.description}
+                    {comp.id === "portrait_landmarks"
+                      ? t(comp.status === "installed" ? "smartPick.active" : "smartPick.hint")
+                      : comp.description}
                   </Text>
                 </Stack>
                 <Group gap="xs">

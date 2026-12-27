@@ -22,6 +22,7 @@ from api.views import (
 LOCAL_TOOLS = [
     path('api/windows/photos/<str:image_hash>/similar/', windows_library.SimilarWindowsView.as_view()),
     path('api/windows/story/', windows_story.WindowsStoryView.as_view()),
+    path('api/windows/smart-pick/', windows_library.SmartPickView.as_view()),
     path('api/windows/cleanup/', windows_library.CleanupWindowsView.as_view()),
     path('api/windows/blind-box/', windows_library.BlindBoxWindowsView.as_view()),
     path('api/windows/year-compare/', windows_library.YearCompareWindowsView.as_view()),

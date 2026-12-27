@@ -48,7 +48,16 @@ export const SimilarPage = z.object({
 });
 export type SimilarPage = z.infer<typeof SimilarPage>;
 
+export const SmartPickResult = z.object({
+  best: z.string(),
+  members: z.array(z.string()),
+  reasons: z.array(z.enum(["sharp", "portrait", "open", "straight", "overall", "tie"])),
+  enhanced: z.boolean(),
+});
+export type SmartPickResult = z.infer<typeof SmartPickResult>;
+
 export const CleanupPage = z.object({
+  next_cursor: z.string().nullable().optional(),
   items: z.array(z.object({ image_hash: z.string(), video: z.boolean() })),
 });
 export const EventRecaps = z.array(z.object({

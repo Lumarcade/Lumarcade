@@ -18,6 +18,9 @@ export function HubCleanupSection() {
             <div className={classes.swipeTile}>
               <SwipeCleanupEntry />
             </div>
+            <div className={classes.swipeTile}>
+              <SwipeCleanupEntry blurry />
+            </div>
             <HubLink to="/organizing/duplicates" label={t("hub.duplicates")} icon={IconCopy} />
             <HubLink to="/large-files" label={t("hub.large")} icon={IconFile} />
             <HubLink to="/organizing/integrity" label={t("hub.integrity")} icon={IconReport} />

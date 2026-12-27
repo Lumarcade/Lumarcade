@@ -6500,7 +6500,24 @@
     "checkConfirmTitle": "Check local ComfyUI?",
     "checkConfirmBody": "ComfyUI and video restoration models (~11 GB) are not downloaded automatically. Install and start ComfyUI locally (default 127.0.0.1:8188) following the guide, then click below to check its status."
   },
+  "smartPick": {
+    "best": "Smart pick",
+    "keep": "Keep the best and move the rest to trash",
+    "restore": "You can restore these photos from trash.",
+    "sharp": "Sharper image",
+    "portrait": "Clearer faces",
+    "open": "No closed eyes detected",
+    "straight": "Facing the camera",
+    "overall": "Best overall clarity",
+    "tie": "Similar or unavailable clarity scores",
+    "component": "Portrait eye and pose detection",
+    "hint": "Download optional eye detection in Settings for better burst picks.",
+    "active": "Eye and head pose checks are enabled.",
+    "failed": "Could not apply this pick. Reopen the group and try again."
+  },
   "windowsCleanup": {
+    "blurry": "Possibly blurry",
+    "nextBatch": "Check the next batch",
     "privateUndoHint": "To move this item back, open your private space.",
     "similar": "Find similar images",
     "noVector": "This image has no searchable vector yet. Build the semantic index and try again.",

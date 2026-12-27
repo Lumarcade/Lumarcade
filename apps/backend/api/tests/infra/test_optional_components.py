@@ -66,6 +66,7 @@ class OptionalComponentsTests(APITestCase):
             res = self.client.get("/api/optional-components/")
             self.assertEqual(res.status_code, status.HTTP_200_OK)
             by_id = {c["id"]: c for c in res.data["components"]}
+            self.assertEqual(by_id["portrait_landmarks"]["status"], "not_installed")
             self.assertEqual(by_id["cloudflared"]["status"], "not_installed")
             self.assertEqual(by_id["comfyui"]["status"], "not_installed")
 
@@ -77,7 +78,12 @@ class OptionalComponentsTests(APITestCase):
                     expected_sha256=digest,
                     sync=True,
                 )
-                self.assertEqual(state["status"], "installed")
+                self.assertEqual(state["status"], "installed", state["error"])
+                invalid = manager.start_install(
+                    "portrait_landmarks", source_url_override=url, expected_sha256=digest, sync=True
+                )
+                self.assertEqual(invalid["status"], "error")
+                self.assertIn("Checksum mismatch", invalid["error"])
                 self.assertTrue(
                     (Path(tmpdir) / "components" / "cloudflared" / "cloudflared.exe").is_file()
                 )
