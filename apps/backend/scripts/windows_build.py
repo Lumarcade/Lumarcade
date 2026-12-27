@@ -1,5 +1,6 @@
 """Windows standalone compilation cache and conservative runtime packaging."""
 import hashlib
+import importlib
 import importlib.metadata as metadata
 import json
 import os
@@ -18,6 +19,17 @@ OWNER = "Lumarcade native cache v1"
 def sha(path):
     with path.open("rb") as stream:
         return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def check_watchdog():
+    """Fail before compilation or a cache hit if the Windows backend cannot load."""
+    try:
+        events = importlib.import_module("watchdog.events")
+        observer = importlib.import_module("watchdog.observers.read_directory_changes")
+        getattr(events, "EventsLostEvent")
+        getattr(observer, "WindowsApiEmitter")
+    except (ImportError, AttributeError, OSError) as error:
+        raise RuntimeError("Windows folder watch unavailable. Install backend requirements.txt before building.") from error
 
 
 def environment():

@@ -82,6 +82,25 @@
     "error": "Unable to complete this request. Check the saved location and server status.",
     "legacy": "Database-only copies (cannot restore private files)"
   },
+  "phoneSync": {
+    "title": "Automatic phone sync",
+    "intro": "For automatic transfers, use a sync app such as PhotoSync. Some features may require a paid plan. For a one-time upload, use the QR code.",
+    "setup": "1. Share a dedicated subfolder of a local library folder over SMB on your home network. Grant a dedicated account write access there only. In PhotoSync, choose SMB and test a transfer. Never share the data or private folders.",
+    "vivo": "2. On vivo Android, select the camera album, allow background activity and start Autotransfer on home Wi-Fi. Send new items only, at original quality, including videos. Keep motion photos in their original format.",
+    "iphone": "2. On iPhone, allow Photos and Local Network access. Schedule new items while charging on home Wi-Fi. Choose original quality and Apple (2 Files) for Live Photos. Keep the HEIC/JPEG and MOV names paired. iOS may delay background transfers.",
+    "finish": "3. Enable folder watching below. Once files finish copying, live folders queue an import. Folder numbers follow library order. A network drive on the server is checked periodically. Test a photo and a Live Photo before clearing any originals.",
+    "enabled": "Folder watching is on",
+    "disabled": "Folder watching is off",
+    "folder": "Folder {{index}}",
+    "empty": "Add a library folder first.",
+    "live": "Receiving events",
+    "periodic": "Periodic scans only",
+    "away": "Folder offline",
+    "pending": "Waiting for the watcher",
+    "off": "Off",
+    "missing": "Watcher dependency unavailable. Repair the server installation.",
+    "error": "Watcher temporarily unavailable. Retrying automatically."
+  },
   "settings": {
     "header": "Settings",
     "profile": "Profile",

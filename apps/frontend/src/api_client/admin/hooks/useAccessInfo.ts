@@ -1,4 +1,4 @@
-import { accessKeys, endpoints } from "@librephotos/api-client";
+import { accessKeys, endpoints, POLL_IDLE_MS } from "@librephotos/api-client";
 import { useQuery } from "@tanstack/react-query";
 import { apiClient } from "../../api";
 
@@ -7,5 +7,6 @@ export const useAccessInfoQuery = () =>
   useQuery({
     queryKey: accessKeys.info(),
     queryFn: () => endpoints.fetchAccessInfo(apiClient),
-    staleTime: 60_000,
+    staleTime: 10_000,
+    refetchInterval: query => (query.state.data?.watch ? POLL_IDLE_MS : false),
   });

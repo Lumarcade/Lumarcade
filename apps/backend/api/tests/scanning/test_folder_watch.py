@@ -44,6 +44,11 @@ class FakeEvents:
 class FolderWatchCase(WatchedLibraryCase):
     def setUp(self):
         super().setUp()
+        # The simulated local disk should not inherit the host TEMP drive's
+        # removable-drive policy. Drive-change tests opt in explicitly below.
+        local = patch.object(folder_watch, "on_another_drive", return_value=False)
+        local.start()
+        self.addCleanup(local.stop)
         self.time = 0.0
         self.places = {}
         self.drives = ("C",)

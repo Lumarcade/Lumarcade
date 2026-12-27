@@ -69,7 +69,9 @@ export const DatabaseBackupResponse = z.object({
 export type DatabaseBackupResponse = z.infer<typeof DatabaseBackupResponse>;
 
 /** `GET /access/` (1.6.0.63): where this install answers, from the request's view. */
+const WatchMode = z.enum(["live", "periodic", "away", "pending", "off", "missing", "error"]);
 export const AccessInfo = z.object({
+  watch: z.object({ enabled: z.boolean(), mode: WatchMode, folders: z.array(WatchMode) }).optional(),
   scheme: z.string(),
   host: z.string(),
   is_secure: z.boolean(),

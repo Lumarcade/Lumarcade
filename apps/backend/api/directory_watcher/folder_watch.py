@@ -14,6 +14,7 @@ from constance import config as site_config
 from django.db import connection
 from django.utils import timezone
 
+from api.directory_watcher import watch_status
 from api.directory_watcher.event_batch import Batch, FolderHints
 from api.directory_watcher.event_places import Place, place_of
 from api.directory_watcher.library_check import (
@@ -116,6 +117,17 @@ class FolderWatch:
                 self._look_when_due(library, path, root, idle)
             self._hand_over(library)
 
+    def publish(self) -> None:
+        states = {}
+        for owner, library in self._libraries.items():
+            for path, root in library.roots.items():
+                if root.events is not None and root.events.alive():
+                    mode = "live"
+                else:
+                    mode = "away" if root.place == Place.AWAY else "periodic"
+                states[watch_status.identity(owner, path)] = mode
+        watch_status.publish("live" if self._on else "off", states)
+
     def stop(self) -> None:
         for library in self._libraries.values():
             for root in library.roots.values():
@@ -208,7 +220,7 @@ class FolderWatch:
             )
             return Place.LIMITED
         except Exception:
-            logger.exception("Could not watch a library folder")
+            logger.warning("Could not watch a library folder")
             return Place.VIRTUAL
         return place
 
@@ -294,10 +306,13 @@ def run(stopping: threading.Event, watch: FolderWatch | None = None) -> None:
         while not stopping.wait(watch.tick()):
             try:
                 watch.look()
+                watch.publish()
             except Exception:
-                logger.exception("Could not look after the watched folders")
+                watch_status.publish("error")
+                logger.warning("Could not look after the watched folders")
             finally:
                 connection.close_if_unusable_or_obsolete()
     finally:
+        watch_status.publish("pending")
         watch.stop()
         connection.close()

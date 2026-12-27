@@ -13,9 +13,18 @@ from api.runtime.supervisor import check_services
 
 
 def watch_folders(stopping: threading.Event) -> None:
-    from api.directory_watcher import folder_watch
+    from api.directory_watcher import watch_status
 
-    folder_watch.run(stopping)
+    try:
+        from api.directory_watcher import folder_watch
+
+        folder_watch.run(stopping)
+    except ImportError:
+        watch_status.publish("missing")
+        stopping.wait(60)
+    except Exception:
+        watch_status.publish("error")
+        stopping.wait(30)
 
 
 class Command(BaseCommand):

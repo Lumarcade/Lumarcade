@@ -17,6 +17,7 @@ import { Panel } from "../common/surfaces/Panel";
 import { QrCode } from "../sharing/QrCode";
 import { qrSquares } from "../sharing/qrMatrix";
 import { OptionalComponentModal } from "./OptionalComponentModal";
+import { PhoneSyncGuide } from "./PhoneSyncGuide";
 import { SettingsCard } from "./SettingsCard";
 
 const LAN_QR_SIZE = 160;
@@ -170,6 +171,7 @@ export function AccessCard() {
             </Stack>
           </Panel>
         )}
+        {data.watch && !isPrivateDoor() && <PhoneSyncGuide watch={data.watch} />}
         {cloudflared && (
           <>
             <Divider my={4} />

@@ -2,10 +2,13 @@
 
 from rest_framework import serializers
 
+from api.serializers.windows import WatchStatus
+
 
 class AccessResponse(serializers.Serializer[None]):
     """Where this install answers, as the request that asked sees it."""
 
+    watch = WatchStatus(required=False)
     scheme = serializers.CharField(help_text='"http" or "https"')
     host = serializers.CharField(help_text="The host and port the request came to")
     is_secure = serializers.BooleanField(

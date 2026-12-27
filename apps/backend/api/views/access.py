@@ -17,8 +17,10 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from api.directory_watcher import watch_status
 from api.drf.request_user import request_user
 from api.serializers.access import AccessResponse
+from api.views.recovery import LibraryAdmin
 from librephotos import lan
 
 # Tailscale, WireGuard and the other overlays hand out addresses out of the
@@ -51,12 +53,14 @@ class AccessView(APIView):
 
     @extend_schema(responses=AccessResponse)
     def get(self, request: Request, format: str | None = None) -> Response:
-        request_user(request)
+        user = request_user(request)
+        extra = {"watch": watch_status.report(user)} if LibraryAdmin().has_permission(request, self) else {}
         scheme = "https" if request.is_secure() else "http"
         port = request.get_port()
         lan_urls, tunnel_urls = access_addresses(int(port), scheme)
         return Response(
             {
+                **extra,
                 "scheme": scheme,
                 "host": request.get_host(),
                 "is_secure": request.is_secure(),

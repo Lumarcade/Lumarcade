@@ -108,14 +108,21 @@ class FolderEvents:
         self._emitter = emitter
         self._healthy = healthy
         self._ended = ended
+        self._stop_lock = threading.Lock()
+        self._stopped = False
 
     def alive(self) -> bool:
         return self._emitter.is_alive() and self._healthy()
 
     def stop(self) -> None:
-        self._emitter.stop()
-        self._emitter.join(STOP_SECONDS)
-        self._ended()
+        # Unregistering a Windows notification twice can crash the process.
+        with self._stop_lock:
+            if self._stopped:
+                return
+            self._emitter.stop()
+            self._emitter.join(STOP_SECONDS)
+            self._stopped = True
+            self._ended()
 
 
 def watch_folder(root: str, hints: Hints) -> FolderEvents:

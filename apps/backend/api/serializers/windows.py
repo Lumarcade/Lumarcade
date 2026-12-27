@@ -4,6 +4,12 @@ from rest_framework import serializers as s
 from api.drf.params import JsonBooleanField, JsonIntegerField, JsonStringField
 
 
+class WatchStatus(s.Serializer):
+    enabled = s.BooleanField()
+    mode = s.CharField()
+    folders = s.ListField(child=s.CharField())
+
+
 class RecoveryRequest(s.Serializer):
     action = s.ChoiceField(choices=("save", "backup", "restore", "list"))
     enabled = s.BooleanField(required=False)

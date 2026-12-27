@@ -54,6 +54,7 @@ SIDECAR_DIRS = [
 INCLUDE_PACKAGES = [
     "api",
     "librephotos",
+    "watchdog",
     "nextcloud",
     "chunked_upload",
     "django",
@@ -646,6 +647,8 @@ def main():
         parser.error("--slim requires Windows")
     import windows_build as win
 
+    if sys.platform == "win32":
+        win.check_watchdog()
     output_dir = args.output_dir.resolve()
     output_dir.mkdir(parents=True, exist_ok=True)
     started = time.perf_counter()

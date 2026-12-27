@@ -884,3 +884,7 @@ librephotos/recovery.py, recover_at_start. Verify stops serving after staging. R
 ### ServiceStop (Windows 1.9.0.11)
 
 windows_service.supervise and standalone._serve with one worker. Signal requests shutdown. Drain and Flush precede release of the instance lock. A crash models OS lock release and failure reporting.
+
+### WatchHeartbeat (Windows 1.9.0.11)
+
+folder_watch.run and FolderEvents.stop. Start and Retry publish fresh worker state. Fail and Expire invalidate the live indicator. Stop and Repeat cover one notification registration with repeated shutdown requests.
