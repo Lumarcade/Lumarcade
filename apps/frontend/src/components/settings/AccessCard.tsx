@@ -5,11 +5,13 @@
  * 100.64.0.0/10）。这张卡把两者列出来（可复制），并在局域网地址旁直接生成二维码，手机扫一扫即可打开。
  */
 import { Badge, Button, Code, CopyButton, Divider, Group, Stack, Text, Tooltip } from "@mantine/core";
+import { useDisclosure } from "@mantine/hooks";
 import { IconCheck, IconCopy, IconDownload, IconQrcode, IconWorldWww } from "@tabler/icons-react";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useAccessInfoQuery } from "../../api_client/admin/hooks";
 import { useOptionalComponentsQuery } from "../../api_client/admin/hooks/useOptionalComponents";
+import { isPrivateDoor, privateAlbumPort } from "../../util/privateDoor";
 import { GuideLink } from "../common/GuideLink";
 import { Panel } from "../common/surfaces/Panel";
 import { QrCode } from "../sharing/QrCode";
@@ -64,7 +66,7 @@ export function AccessCard() {
   const { data } = useAccessInfoQuery();
   const { data: components } = useOptionalComponentsQuery();
   const [selectedUrl, setSelectedUrl] = useState<string | null>(null);
-  const [tunnelModalOpen, setTunnelModalOpen] = useState(false);
+  const [tunnelModalOpen, tunnel] = useDisclosure(false);
 
   const cloudflared = components?.find(c => c.id === "cloudflared") ?? null;
 
@@ -72,6 +74,24 @@ export function AccessCard() {
   const activeLanUrl = selectedUrl && lanUrls.includes(selectedUrl) ? selectedUrl : (lanUrls[0] ?? null);
   const squares = useMemo(() => (activeLanUrl ? qrSquares(activeLanUrl) : null), [activeLanUrl]);
 
+  const uploadUrl = useMemo(() => {
+    if (!activeLanUrl || isPrivateDoor()) return null;
+    try {
+      const base = new URL(activeLanUrl);
+      if (
+        !["http:", "https:"].includes(base.protocol) ||
+        base.port === "8001" ||
+        Number(base.port) === privateAlbumPort() ||
+        base.username ||
+        base.password
+      )
+        return null;
+      return base.origin + "/upload/backup";
+    } catch {
+      return null;
+    }
+  }, [activeLanUrl]);
+  const uploadQr = useMemo(() => (uploadUrl ? qrSquares(uploadUrl) : null), [uploadUrl]);
   if (!data) return null;
 
   return (
@@ -138,6 +158,18 @@ export function AccessCard() {
           )}
         </Group>
 
+        {uploadUrl && uploadQr && (
+          <Panel>
+            <Stack align="center" gap="xs">
+              <Text fw={600}>{t("wave.qr")}</Text>
+              <QrCode squares={uploadQr} label={t("wave.qr")} size={uploadQr.side * 4} />
+              <Text size="sm" ta="center">
+                {t("wave.hint")}
+              </Text>
+              <AddressRow url={uploadUrl} />
+            </Stack>
+          </Panel>
+        )}
         {cloudflared && (
           <>
             <Divider my={4} />
@@ -147,11 +179,7 @@ export function AccessCard() {
                   <Text size="sm" fw={500}>
                     {t("optionalComponents.tunnelTitle")}
                   </Text>
-                  <Badge
-                    size="sm"
-                    variant="light"
-                    color={cloudflared.status === "installed" ? "green" : "gray"}
-                  >
+                  <Badge size="sm" variant="light" color={cloudflared.status === "installed" ? "green" : "gray"}>
                     {t(`optionalComponents.status.${cloudflared.status}`)}
                   </Badge>
                 </Group>
@@ -164,18 +192,14 @@ export function AccessCard() {
                   size="xs"
                   variant="light"
                   leftSection={<IconDownload size={14} />}
-                  onClick={() => setTunnelModalOpen(true)}
+                  onClick={tunnel.open}
                   data-testid="enable-tunnel-btn"
                 >
                   {t("optionalComponents.enableTunnel")}
                 </Button>
               )}
             </Group>
-            <OptionalComponentModal
-              opened={tunnelModalOpen}
-              onClose={() => setTunnelModalOpen(false)}
-              component={cloudflared}
-            />
+            <OptionalComponentModal opened={tunnelModalOpen} onClose={tunnel.close} component={cloudflared} />
           </>
         )}
       </Stack>

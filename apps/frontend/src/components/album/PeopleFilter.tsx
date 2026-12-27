@@ -1,9 +1,11 @@
 import { ActionIcon, Button, Indicator, NumberInput, Popover, SegmentedControl, Stack, Tooltip } from "@mantine/core";
-import { useDebouncedCallback } from "@mantine/hooks";
+import { useDebouncedCallback, useDisclosure, useMediaQuery } from "@mantine/hooks";
 import { IconFilter } from "@tabler/icons-react";
-import React, { useState } from "react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { SHEET_QUERY } from "../../theme/menuTheme";
 import { ICON_SIZE, TOOLBAR_ACTION_SIZE, TOOLBAR_CONTROL_HEIGHT } from "../../uiConstants";
+import { BottomSheet } from "../common/BottomSheet";
 import { toolbarLook } from "../common/toolbarLook";
 import { useCompactToolbar } from "../common/useCompactToolbar";
 import { isPeopleFiltered, type PeopleFilterValue } from "./peopleFilterState";
@@ -65,23 +67,44 @@ function FilterTarget({ active }: Readonly<{ active: boolean }>) {
 
 export function PeopleFilter({ value, onChange }: Props) {
   const { t } = useTranslation();
+  const phone = useMediaQuery(SHEET_QUERY);
+  const [opened, sheet] = useDisclosure(false);
+  const controls = (
+    <Stack gap="sm">
+      <SegmentedControl
+        fullWidth
+        value={value.hidden ? "hidden" : "shown"}
+        onChange={next => onChange({ ...value, hidden: next === "hidden" })}
+        data={[
+          { value: "shown", label: t("personalbum.filtershown") },
+          { value: "hidden", label: t("personalbum.filterhidden") },
+        ]}
+      />
+      <MinPhotosInput value={value} onChange={onChange} />
+    </Stack>
+  );
+  if (phone)
+    return (
+      <>
+        <Indicator size={8} disabled={!isPeopleFiltered(value)}>
+          <ActionIcon
+            {...toolbarLook(isPeopleFiltered(value))}
+            size={TOOLBAR_ACTION_SIZE}
+            aria-label={t("personalbum.filter")}
+            onClick={sheet.open}
+          >
+            <IconFilter size={ICON_SIZE.toolbar} />
+          </ActionIcon>
+        </Indicator>
+        <BottomSheet title={t("personalbum.filter")} opened={opened} onClose={sheet.close}>
+          <Stack p="md">{controls}</Stack>
+        </BottomSheet>
+      </>
+    );
   return (
     <Popover position="bottom-end" shadow="md" width={240}>
       <FilterTarget active={isPeopleFiltered(value)} />
-      <Popover.Dropdown>
-        <Stack gap="sm">
-          <SegmentedControl
-            fullWidth
-            value={value.hidden ? "hidden" : "shown"}
-            onChange={next => onChange({ ...value, hidden: next === "hidden" })}
-            data={[
-              { value: "shown", label: t("personalbum.filtershown") },
-              { value: "hidden", label: t("personalbum.filterhidden") },
-            ]}
-          />
-          <MinPhotosInput value={value} onChange={onChange} />
-        </Stack>
-      </Popover.Dropdown>
+      <Popover.Dropdown>{controls}</Popover.Dropdown>
     </Popover>
   );
 }

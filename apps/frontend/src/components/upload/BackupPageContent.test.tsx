@@ -2,7 +2,8 @@
  * 增量备份页（1.6.0.55）：选完照片先给结论，只把新的交给上传队列。
  */
 import { MantineProvider } from "@mantine/core";
-import React, { act } from "react";
+import type React from "react";
+import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import i18n from "../../i18n";
@@ -10,7 +11,8 @@ import { BackupPageContent } from "./BackupPageContent";
 
 const stubs = vi.hoisted(() => ({
   start: vi.fn<(files: File[], album?: { id: number; title: string }, folder?: string) => void>(),
-  items: [] as Array<{ status: string }>,
+  retry: vi.fn<(ids: readonly string[]) => void>(),
+  items: [] as Array<{ status: string; id: string; file: File }>,
   isUploading: false,
   result: { fresh: [] as File[], existing: [] as File[], failed: [] as File[] },
 }));
@@ -20,7 +22,12 @@ vi.mock("@tanstack/react-router", () => ({
   Link: (props: { children?: React.ReactNode }) => <a href="#photos">{props.children}</a>,
 }));
 vi.mock("./useUploadQueue", () => ({
-  useUploadQueue: () => ({ start: stubs.start, items: stubs.items, isUploading: stubs.isUploading }),
+  useUploadQueue: () => ({
+    start: stubs.start,
+    retry: stubs.retry,
+    items: stubs.items,
+    isUploading: stubs.isUploading,
+  }),
 }));
 vi.mock("../../api_client/albums/hooks", () => ({
   useFetchUserAlbumsQuery: () => ({ data: [{ id: 3, title: "Porto" }] }),
@@ -58,6 +65,7 @@ beforeAll(async () => {
 
 async function render() {
   // A detached root is invisible to document.querySelector, which the picker is found through.
+  document.body.replaceChildren();
   const container = document.createElement("div");
   document.body.appendChild(container);
   const root = createRoot(container);
@@ -89,7 +97,7 @@ describe("the back-up page", () => {
 
     const body = document.body.textContent ?? "";
     expect(body).toContain("1 of 3 are new");
-    expect(body).toContain("2 are already in the library");
+    expect(body).toContain("Skipping 2 duplicates");
 
     const upload = Array.from(document.querySelectorAll("button")).find(button =>
       button.textContent?.includes("Upload 1 new")
@@ -113,4 +121,38 @@ describe("the back-up page", () => {
     expect(document.body.textContent).toContain("nothing to upload");
     expect(stubs.start).not.toHaveBeenCalled();
   });
+});
+
+it("counts late duplicates and retries just the selected failed video", async () => {
+  stubs.result = { fresh: [file("a.jpg"), file("b.mov")], existing: [file("old.jpg")], failed: [] };
+  stubs.items = [
+    { status: "duplicate", id: "a", file: file("a.jpg") },
+    { status: "error", id: "b", file: file("b.mov") },
+  ];
+  await render();
+  await chooseFiles(["a.jpg", "b.mov", "old.jpg"]);
+  const click = async (label: string) =>
+    act(async () =>
+      document.querySelectorAll("button").forEach(button => {
+        if (button.textContent === label) button.click();
+      })
+    );
+  await click(i18n.t("backup.upload", { count: 2 }));
+  expect(document.body.textContent).toContain("2 skipped");
+  await click(i18n.t("upload.retry"));
+  expect(stubs.retry).toHaveBeenCalledWith(["b"]);
+});
+
+it("rechecks a single unreadable file while keeping the other new files", async () => {
+  stubs.result = { fresh: [file("ok.jpg")], existing: [], failed: [file("retry.mov")] };
+  stubs.items = [];
+  await render();
+  await chooseFiles(["ok.jpg", "retry.mov"]);
+  stubs.result = { fresh: [file("retry.mov")], existing: [], failed: [] };
+  await act(async () =>
+    document.querySelectorAll("button").forEach(button => {
+      if (button.textContent === i18n.t("upload.retry")) button.click();
+    })
+  );
+  expect(document.body.textContent).toContain("Upload 2 new");
 });

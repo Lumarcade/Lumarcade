@@ -1,9 +1,11 @@
-import { ActionIcon, Menu, Popover, Tooltip } from "@mantine/core";
-import { useDisclosure } from "@mantine/hooks";
+import { ActionIcon, Menu, Popover, Stack, Text, Tooltip } from "@mantine/core";
+import { useDisclosure, useMediaQuery } from "@mantine/hooks";
 import { IconAdjustmentsHorizontal, IconDotsVertical, IconFilter } from "@tabler/icons-react";
 import React, { useContext } from "react";
 import { useTranslation } from "react-i18next";
+import { SHEET_QUERY } from "../../theme/menuTheme";
 import { ICON_SIZE, TOOLBAR_ACTION_SIZE } from "../../uiConstants";
+import { BottomSheet } from "../common/BottomSheet";
 import { toolbarLook } from "../common/toolbarLook";
 import classes from "./HeaderActionsMenu.module.css";
 import { FilterSortContext, ViewOptionsContext } from "./viewOptionsContext";
@@ -35,11 +37,54 @@ export function HeaderActionsMenu({ label, children, triggerRef }: Props) {
   const [opened, { open, close }] = useDisclosure(false);
   const [viewOpened, view] = useDisclosure(false);
   const hasItems = React.Children.toArray(children).length > 0;
-  if (!hasItems && !viewOptions) return null;
+  const phone = useMediaQuery(SHEET_QUERY);
+  if (!hasItems && !viewOptions && !(phone && filterSort)) return null;
   // Neutral while open, like the toolbar's other buttons; tinted only for a state that is on.
   const neutral = toolbarLook();
   const look = { ...neutral, className: `${neutral.className} ${classes.trigger}` };
 
+  if (phone && (filterSort || viewOptions)) {
+    const title = hasItems || filterSort ? label : t("photodisplay.viewoptionsbutton");
+    return (
+      <>
+        <ActionIcon
+          ref={triggerRef}
+          {...look}
+          size={TOOLBAR_ACTION_SIZE}
+          aria-label={title}
+          aria-expanded={opened}
+          onClick={open}
+        >
+          <IconDotsVertical size={ICON_SIZE.toolbar} />
+        </ActionIcon>
+        <BottomSheet opened={opened} onClose={close} title={title}>
+          <Stack p="md">
+            {filterSort && (
+              <div>
+                <Text fw={600} mb="xs">
+                  {t("hub.filterSort")}
+                </Text>
+                {filterSort}
+              </div>
+            )}
+            {viewOptions && (
+              <div>
+                <Text fw={600} mb="xs">
+                  {t("photodisplay.settings")}
+                </Text>
+                {viewOptions}
+              </div>
+            )}
+            {hasItems && (
+              <Menu opened={opened} onClose={close} returnFocus={false} withOverlay={false}>
+                <div>{children}</div>
+              </Menu>
+            )}
+          </Stack>
+        </BottomSheet>
+      </>
+    );
+  }
   // The display options open under the button: they hold sliders and segmented controls, which a
   // menu's arrow-key navigation would fight, so from the menu they open once it has closed.
   const withViewOptions = (button: React.ReactNode) => (

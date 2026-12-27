@@ -4,7 +4,7 @@
   flex-direction: column;
   max-height: 90dvh;
   border-radius: 16px 16px 0 0;
-  padding-bottom: env(safe-area-inset-bottom);
+  padding-bottom: max(12px, env(safe-area-inset-bottom, 0px));
   overflow: hidden;
   /* Raised over the dimmed page in dark mode too, with a hairline on top (the page is dark-7). */
   background-color: light-dark(var(--mantine-color-white), var(--mantine-color-dark-6));
@@ -22,6 +22,7 @@
   flex: none;
   touch-action: none;
   cursor: grab;
+  min-height: 28px;
 }
 
 .handle {

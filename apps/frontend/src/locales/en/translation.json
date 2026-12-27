@@ -5963,14 +5963,22 @@
     "doneicon": "✓",
     "donedescription": "Nothing left to name here. New clusters appear after the next scan or clustering run."
   },
+  "wave": {
+    "actions": "Private space actions",
+    "qr": "Scan to upload photos and videos",
+    "hint": "Connect to the same network, scan with your phone and sign in. Only new files are uploaded.",
+    "progress": "{{total}} selected · {{done}} uploaded · {{skipped}} skipped · {{failed}} failed",
+    "skipped": "Skipping {{number}} duplicate files.",
+    "checkFailed": "Could not check {{number}} files. Retry them before uploading."
+  },
   "backup": {
-    "title": "Back up from the gallery",
-    "subtitle": "Pick photos on this phone; only the new ones are uploaded",
-    "hint": "Choose the photos to back up. Each one is checked against the library first, and the ones it already holds are not uploaded again.",
-    "choose": "Choose photos",
+    "title": "Upload from your phone",
+    "subtitle": "Choose photos and videos to upload only new files",
+    "hint": "Review your selection before uploading. Duplicate files are skipped automatically.",
+    "choose": "Choose photos and videos",
     "checking": "Checking {{done}} of {{total}}…",
-    "summary": "{{fresh}} of {{total}} are new ({{size}} MB); {{existing}} are already in the library.",
-    "nonew": "All {{total}} are already in the library, so there is nothing to upload.",
+    "summary": "{{fresh}} of {{total}} are new ({{size}} MB). Skipping {{existing}} duplicates.",
+    "nonew": "All {{total}} files are duplicates. There is nothing to upload.",
     "unreadable_one": "{{count}} file could not be read and was left out.",
     "unreadable_other": "{{count}} files could not be read and were left out.",
     "upload": "Upload {{count}} new",

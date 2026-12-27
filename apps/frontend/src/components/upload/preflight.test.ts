@@ -68,3 +68,12 @@ describe("preflight", () => {
     expect(result.failed).toEqual([]);
   });
 });
+
+it("sends one copy when names differ but hashes match in a concurrent selection", async () => {
+  stubs.md5.mockResolvedValue("same");
+  stubs.exists.mockResolvedValue({ exists: false });
+  const result = await preflight([file("a.mov"), file("b.mov")], 7);
+  expect(result.fresh).toHaveLength(1);
+  expect(result.existing).toHaveLength(1);
+  expect(stubs.exists).toHaveBeenLastCalledWith("same", 7, { owner: 7 });
+});

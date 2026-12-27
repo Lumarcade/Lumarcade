@@ -4,9 +4,10 @@
  * bottom of the window instead (review s0 #1).
  */
 import { createTheme, MantineProvider, Menu } from "@mantine/core";
-import React, { act } from "react";
+import type React from "react";
+import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { setUpMantineDom } from "../components/modals/confirmModal.test-utils";
 import { defined } from "../util/defined.test-utils";
 import { capToWindow, fitWindow, menuThemeComponents, placeAsSheet } from "./menuTheme";
@@ -155,4 +156,36 @@ describe("menuThemeComponents", () => {
     expect(submenu.dataset.fixed).toBe("true");
     expect(submenu.style.overflowY).toBe("auto");
   });
+});
+
+it("dismisses a phone menu by its handle but leaves its items scrollable", async () => {
+  const closed = vi.fn<() => void>();
+  await renderMenu(
+    <Menu defaultOpened onClose={closed}>
+      <Menu.Target>
+        <button type="button">Open</button>
+      </Menu.Target>
+      <Menu.Dropdown>
+        <Menu.Item>Sort</Menu.Item>
+      </Menu.Dropdown>
+    </Menu>
+  );
+  const sheet = dropdownOf("Sort");
+  placeAsSheet({ x: 0, y: 0, elements: { floating: sheet } });
+  const swipe = async (target: Element) =>
+    act(async () => {
+      for (const [type, y] of [
+        ["touchstart", 10],
+        ["touchmove", 120],
+        ["touchend", 120],
+      ] as const) {
+        const event = new Event(type, { bubbles: true, cancelable: true });
+        Object.defineProperty(event, "touches", { value: [{ clientY: y }] });
+        target.dispatchEvent(event);
+      }
+    });
+  await swipe(defined(sheet.querySelector("button")));
+  expect(closed).not.toHaveBeenCalled();
+  await swipe(sheet);
+  expect(closed).toHaveBeenCalledOnce();
 });

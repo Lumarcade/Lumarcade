@@ -127,3 +127,15 @@ describe("calculateMD5 in a worker", () => {
     await expect(calculateMD5(new File(["abc"], "abc.txt"))).resolves.toBe(ABC);
   });
 });
+
+it("reuses a file digest across preflight and transfer without caching by filename", async () => {
+  const file = new File(["abc"], "same.mov");
+  const read = vi.spyOn(file, "slice");
+  expect(await calculateMD5(file)).toBe(ABC);
+  const before = read.mock.calls.length;
+  expect(before).toBeGreaterThan(0);
+  expect(await calculateMD5(file)).toBe(ABC);
+  expect(read).toHaveBeenCalledTimes(before);
+  expect(await calculateMD5(new File(["xyz"], "same.mov"))).not.toBe(ABC);
+  await expect(calculateMD5(file, () => true)).rejects.toBeInstanceOf(UploadCancelledError);
+});

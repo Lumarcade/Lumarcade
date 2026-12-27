@@ -1,5 +1,5 @@
 /** Drag-down-to-close on the phone sheets (BottomSheet, the viewer's info sheet). */
-import React, { act } from "react";
+import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { defined } from "../../util/defined.test-utils";
@@ -39,6 +39,7 @@ const handle = () => defined(container.querySelector('[data-testid="handle"]'));
 const sheet = () => defined(container.querySelector<HTMLElement>('[data-testid="sheet"]'));
 
 beforeEach(() => {
+  globalThis.IS_REACT_ACT_ENVIRONMENT = true;
   onClose.mockReset();
   HTMLElement.prototype.setPointerCapture = vi.fn<HTMLElement["setPointerCapture"]>();
   HTMLElement.prototype.animate = vi.fn<HTMLElement["animate"]>();
@@ -83,4 +84,12 @@ describe("useSheetDrag", () => {
     drag(defined(handle().querySelector("button")), 200, 300);
     expect(onClose).not.toHaveBeenCalled();
   });
+});
+
+it("springs back without dismissing when the browser cancels a drag", () => {
+  pointer("pointerdown", handle(), 10, 1);
+  pointer("pointermove", handle(), 120, 100);
+  pointer("pointercancel", handle(), 120, 101);
+  expect(onClose).not.toHaveBeenCalled();
+  expect(sheet().style.getPropertyValue("--sheet-drag")).toBe("0px");
 });

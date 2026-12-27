@@ -1,7 +1,8 @@
 import { MantineProvider } from "@mantine/core";
-import React, { act } from "react";
+import type React from "react";
+import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import i18n from "../../i18n";
 import { defined } from "../../util/defined.test-utils";
 import { expectDisabledWithReason } from "../common/disabledReason.test-utils";
@@ -42,6 +43,13 @@ const item = (name: string, status: UploadStatus, progress = 0, error?: string):
     progress,
     error,
   });
+
+// jsdom Files do not have native Blob backing. The card only needs a preview URL.
+beforeAll(() => {
+  vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:preview");
+  vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
+});
+afterAll(() => vi.restoreAllMocks());
 
 let root: Root;
 let container: HTMLDivElement;

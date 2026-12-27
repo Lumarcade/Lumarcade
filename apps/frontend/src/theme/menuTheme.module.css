@@ -108,7 +108,24 @@
 /* A phone's action sheet (placeAsSheet in menuTheme.ts places it). */
 .dropdown[data-sheet] {
   position: fixed;
-  padding: 8px 0 calc(8px + env(safe-area-inset-bottom));
+  padding: 0 0 calc(8px + env(safe-area-inset-bottom, 0px));
+  &[style*="--sheet-drag"] {
+    translate: 0 var(--sheet-drag);
+  }
+
+  &::before {
+    content: "";
+    display: block;
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    height: 32px;
+    background-color: inherit;
+    background-image: linear-gradient(var(--mantine-color-dimmed), var(--mantine-color-dimmed));
+    background-size: 36px 4px;
+    background-repeat: no-repeat;
+    background-position: center;
+  }
   border-width: 1px 0 0;
   border-radius: 16px 16px 0 0;
   box-shadow: 0 -6px 28px var(--app-scrim-black-20);

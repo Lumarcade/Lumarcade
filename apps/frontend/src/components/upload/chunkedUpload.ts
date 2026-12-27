@@ -3,6 +3,8 @@ import { isHashMessage, md5OfBlob } from "./md5Hashing";
 
 /** How much of a file is read at a time to hash it: one slice is in memory at most. */
 const HASH_SLICE_BYTES = 25 * 1024 * 1024;
+// Reuse only the digest of the same immutable File. Every attempt still checks the current owner's library.
+const digests = new WeakMap<Blob, string>();
 
 /** Thrown when the user cancels the upload of the file being hashed or sent. */
 export class UploadCancelledError extends Error {
@@ -28,7 +30,7 @@ function startHashWorker(): Worker | null {
 /** The same hash on the page's own thread, where no worker can run. */
 async function md5InPage(file: Blob, isCancelled: () => boolean, sliceBytes: number): Promise<string> {
   try {
-    const md5 = await md5OfBlob(file, sliceBytes, () => !isCancelled());
+    const md5 = await md5OfBlob(file, Math.min(sliceBytes, 1024 * 1024), () => !isCancelled());
     if (md5 === null) throw new UploadCancelledError();
     return md5;
   } catch (error) {
@@ -48,6 +50,15 @@ export function calculateMD5(
   isCancelled: () => boolean = () => false,
   sliceBytes: number = HASH_SLICE_BYTES
 ): Promise<string> {
+  const digest = digests.get(file);
+  if (digest !== undefined) return isCancelled() ? Promise.reject(new UploadCancelledError()) : Promise.resolve(digest);
+  return hashFile(file, isCancelled, sliceBytes).then(value => {
+    digests.set(file, value);
+    return value;
+  });
+}
+
+function hashFile(file: Blob, isCancelled: () => boolean, sliceBytes: number): Promise<string> {
   const worker = startHashWorker();
   if (worker === null) return md5InPage(file, isCancelled, sliceBytes);
   return new Promise<string>((resolve, reject) => {

@@ -11,12 +11,14 @@ import {
   Stack,
   Text,
 } from "@mantine/core";
-import { useDisclosure } from "@mantine/hooks";
+import { useDisclosure, useMediaQuery } from "@mantine/hooks";
 import { IconFilter as Filter, IconSettings as Settings } from "@tabler/icons-react";
-import React from "react";
+import type React from "react";
 import { useTranslation } from "react-i18next";
+import { SHEET_QUERY } from "../../theme/menuTheme";
 import { ICON_SIZE, TOOLBAR_ACTION_SIZE, TOOLBAR_CONTROL_HEIGHT } from "../../uiConstants";
 import { ManagePersonGroupsModal } from "../album/ManagePersonGroupsModal";
+import { BottomSheet } from "../common/BottomSheet";
 import { toolbarLook } from "../common/toolbarLook";
 import { FACES_SEARCH_DEFAULTS, type FacesTab } from "./facesTab";
 import classes from "./FacesToolbar.module.css";
@@ -74,6 +76,95 @@ export function FacesFilterPopover({
   const label = t("facesdashboard.filter");
   const activeLabel = active > 0 ? t("timelinefilter.activecount", { count: active }) : undefined;
 
+  const phone = useMediaQuery(SHEET_QUERY);
+  const [opened, sheet] = useDisclosure(false);
+  const controls = (
+    <Stack gap="sm">
+      {suggestions && (
+        <>
+          <SectionLabel>{t("facesdashboard.show")}</SectionLabel>
+          <SegmentedControl
+            fullWidth
+            aria-label={t("facesdashboard.show")}
+            value={method}
+            onChange={value => {
+              const next = FaceAnalysisMethod.safeParse(value);
+              if (next.success) onMethod(next.data);
+            }}
+            data={[
+              { value: FaceAnalysisMethod.enum.clustering, label: t("facesdashboard.everyone") },
+              { value: FaceAnalysisMethod.enum.classification, label: t("facesdashboard.peopleyounamed") },
+            ]}
+          />
+          {tab === "inferred" && (
+            <Text size="xs" c="dimmed">
+              {t("facesdashboard.everyonehint")}
+            </Text>
+          )}
+          <NumberInput
+            label={t("facesdashboard.minconfidence")}
+            value={minConfidence * 100}
+            onChange={value => {
+              if (typeof value === "number") onMinConfidence(value / 100);
+            }}
+            min={0}
+            max={100}
+            step={5}
+            decimalScale={0}
+            suffix={t("facesdashboard.confidentsuffix")}
+          />
+        </>
+      )}
+      {groups && (
+        <>
+          <Select
+            label={t("persongroups.title")}
+            value={groupId === undefined ? ALL_GROUPS : String(groupId)}
+            allowDeselect={false}
+            // Inside the popover, so a click on an option is not a click outside it
+            comboboxProps={{ withinPortal: false }}
+            onChange={value => onGroup(value === null || value === ALL_GROUPS ? undefined : Number(value))}
+            data={[
+              { value: ALL_GROUPS, label: t("persongroups.all") },
+              ...personGroups.map(group => ({ value: String(group.id), label: group.name })),
+            ]}
+          />
+          <Button
+            variant="subtle"
+            color="gray"
+            size="compact-sm"
+            leftSection={<Settings size={ICON_SIZE.menu} />}
+            onClick={() => {
+              sheet.close();
+              manage.open();
+            }}
+            className={classes.manage}
+          >
+            {t("persongroups.manage")}
+          </Button>
+        </>
+      )}
+    </Stack>
+  );
+  if (phone)
+    return (
+      <>
+        <Indicator label={active} size={16} disabled={active === 0}>
+          <ActionIcon
+            {...toolbarLook(active > 0)}
+            size={TOOLBAR_ACTION_SIZE}
+            aria-label={activeLabel ? `${label}, ${activeLabel}` : label}
+            onClick={sheet.open}
+          >
+            <Filter size={ICON_SIZE.toolbar} />
+          </ActionIcon>
+        </Indicator>
+        <BottomSheet title={label} opened={opened} onClose={sheet.close}>
+          <Stack p="md">{controls}</Stack>
+        </BottomSheet>
+        <ManagePersonGroupsModal opened={manageOpened} onClose={manage.close} />
+      </>
+    );
   return (
     <>
       {/* The dropdown is portaled: trap focus in it and hand it back to the button on close */}
@@ -109,69 +200,7 @@ export function FacesFilterPopover({
           </Popover.Target>
         )}
         <Popover.Dropdown aria-label={label} className={classes.dropdown}>
-          <Stack gap="sm">
-            {suggestions && (
-              <>
-                <SectionLabel>{t("facesdashboard.show")}</SectionLabel>
-                <SegmentedControl
-                  fullWidth
-                  aria-label={t("facesdashboard.show")}
-                  value={method}
-                  onChange={value => {
-                    const next = FaceAnalysisMethod.safeParse(value);
-                    if (next.success) onMethod(next.data);
-                  }}
-                  data={[
-                    { value: FaceAnalysisMethod.enum.clustering, label: t("facesdashboard.everyone") },
-                    { value: FaceAnalysisMethod.enum.classification, label: t("facesdashboard.peopleyounamed") },
-                  ]}
-                />
-                {tab === "inferred" && (
-                  <Text size="xs" c="dimmed">
-                    {t("facesdashboard.everyonehint")}
-                  </Text>
-                )}
-                <NumberInput
-                  label={t("facesdashboard.minconfidence")}
-                  value={minConfidence * 100}
-                  onChange={value => {
-                    if (typeof value === "number") onMinConfidence(value / 100);
-                  }}
-                  min={0}
-                  max={100}
-                  step={5}
-                  decimalScale={0}
-                  suffix={t("facesdashboard.confidentsuffix")}
-                />
-              </>
-            )}
-            {groups && (
-              <>
-                <Select
-                  label={t("persongroups.title")}
-                  value={groupId === undefined ? ALL_GROUPS : String(groupId)}
-                  allowDeselect={false}
-                  // Inside the popover, so a click on an option is not a click outside it
-                  comboboxProps={{ withinPortal: false }}
-                  onChange={value => onGroup(value === null || value === ALL_GROUPS ? undefined : Number(value))}
-                  data={[
-                    { value: ALL_GROUPS, label: t("persongroups.all") },
-                    ...personGroups.map(group => ({ value: String(group.id), label: group.name })),
-                  ]}
-                />
-                <Button
-                  variant="subtle"
-                  color="gray"
-                  size="compact-sm"
-                  leftSection={<Settings size={ICON_SIZE.menu} />}
-                  onClick={manage.open}
-                  className={classes.manage}
-                >
-                  {t("persongroups.manage")}
-                </Button>
-              </>
-            )}
-          </Stack>
+          {controls}
         </Popover.Dropdown>
       </Popover>
       <ManagePersonGroupsModal opened={manageOpened} onClose={manage.close} />

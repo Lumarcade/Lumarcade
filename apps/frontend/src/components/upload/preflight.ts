@@ -7,7 +7,7 @@ export type PreflightProgress = Readonly<{ done: number; total: number; existing
 export type PreflightResult = Readonly<{
   /** The library does not have these yet: the ones to upload. */
   fresh: File[];
-  /** Already in the library, by MD5 and user. */
+  /** Already in this user’s library or repeated within the selection. */
   existing: File[];
   /** Could not be read or asked about; listed rather than dropped. */
   failed: File[];
@@ -34,10 +34,11 @@ export async function preflight(
     concurrency?: number;
   }> = {}
 ): Promise<PreflightResult> {
-  const { onProgress, isCancelled = () => false, concurrency = 4 } = options;
+  const { onProgress, isCancelled = () => false, concurrency = 2 } = options;
   const fresh: File[] = [];
   const existing: File[] = [];
   const failed: File[] = [];
+  const accepted = new Set<string>();
   let done = 0;
   let next = 0;
 
@@ -45,9 +46,10 @@ export async function preflight(
     try {
       const md5 = await calculateMD5(file, isCancelled);
       const known = await uploadExists(md5, userId, { owner: userId });
-      if (known.exists) {
+      if (known.exists || accepted.has(md5)) {
         existing.push(file);
       } else {
+        accepted.add(md5);
         fresh.push(file);
       }
     } catch {

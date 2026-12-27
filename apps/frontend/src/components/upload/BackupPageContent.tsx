@@ -8,7 +8,7 @@
  */
 import { Button, Group, Progress, Select, Stack, Text, TextInput } from "@mantine/core";
 import { Link } from "@tanstack/react-router";
-import React, { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useFetchUserAlbumsQuery } from "../../api_client/albums/hooks";
 import { useCurrentUserSelfDetailsQuery } from "../../api_client/user/hooks/useCurrentUserSelfDetailsQuery";
@@ -27,6 +27,66 @@ import { useUploadQueue } from "./useUploadQueue";
 function megabytes(files: readonly File[]): number {
   const bytes = files.reduce((sum, file) => sum + file.size, 0);
   return Math.max(1, Math.round(bytes / (1024 * 1024)));
+}
+
+function BatchProgress({
+  queue,
+  already,
+  again,
+}: Readonly<{ queue: ReturnType<typeof useUploadQueue>; already: number; again: () => void }>) {
+  const { t } = useTranslation();
+  const done = queue.items.filter(item => item.status === "done").length;
+  const failed = queue.items.filter(item => item.status === "error").length;
+  const total = queue.items.length;
+  const duplicates = queue.items.filter(item => item.status === "duplicate").length;
+  const skipped = already + duplicates;
+  const active = queue.items.find(item => item.status === "uploading" || item.status === "hashing");
+  const percent = total
+    ? ((already + done + failed + duplicates + Math.min(99, active?.progress ?? 0) / 100) / (total + already)) * 100
+    : 0;
+
+  return (
+    <>
+      <Text size="sm" role="status">
+        {t("wave.progress", { done, total: total + already, skipped, failed })}
+      </Text>
+      <Progress mt="sm" size="sm" value={percent} color={failed ? "orange" : undefined} />
+      {active && (
+        <Text size="sm" truncate>
+          {active.file.name} ·{" "}
+          {active.status === "hashing"
+            ? t("upload.status.hashing")
+            : t("upload.status.uploading_percent", { percent: active.progress })}
+        </Text>
+      )}
+      {queue.items
+        .filter(item => item.status === "error")
+        .map(item => (
+          <Group key={item.id} wrap="nowrap" mt="xs">
+            <Text flex={1} truncate size="sm">
+              {item.file.name}
+            </Text>
+            <Button variant="light" onClick={() => queue.retry([item.id])}>
+              {t("upload.retry")}
+            </Button>
+          </Group>
+        ))}
+      <Group mt="md">
+        {failed > 1 && (
+          <Button
+            variant="light"
+            onClick={() => queue.retry(queue.items.filter(item => item.status === "error").map(item => item.id))}
+          >
+            {t("backup.retryfailed")}
+          </Button>
+        )}
+        {!queue.isUploading && <Button onClick={again}>{t("backup.again")}</Button>}
+        <Button component={Link} to="/photos" variant="light">
+          {t("backup.openphotos")}
+        </Button>
+      </Group>
+    </>
+  );
 }
 
 export function BackupPageContent() {
@@ -52,38 +112,49 @@ export function BackupPageContent() {
           .filter(option => option.value === albumId)
           .map(option => ({ id: Number(option.value), title: option.label }))[0];
 
-  const choose = (picked: FileList | null) => {
-    const files = Array.from(picked ?? []);
-    if (files.length === 0) return;
-    setChosen(files);
-    setResult(null);
-    setStarted(false);
-    setProgress({ done: 0, total: files.length, existing: 0 });
-    const userId = user.data?.id;
-    if (userId === undefined) return;
-    void preflight(files, userId, { onProgress: setProgress }).then(setResult);
-  };
-
+  const generation = useRef(0);
+  useEffect(
+    () => () => {
+      generation.current += 1;
+    },
+    []
+  );
   const chooseFiles = (files: File[]) => {
-    if (files.length === 0) return;
+    const userId = user.data?.id;
+    if (!files.length || userId === undefined) return;
+    const ticket = ++generation.current;
+    const isCancelled = () => ticket !== generation.current;
     setChosen(files);
     setResult(null);
     setStarted(false);
     setProgress({ done: 0, total: files.length, existing: 0 });
-    const userId = user.data?.id;
-    if (userId === undefined) return;
-    void preflight(files, userId, { onProgress: setProgress }).then(setResult);
+    void preflight(files, userId, {
+      isCancelled,
+      onProgress: next => {
+        if (!isCancelled()) setProgress(next);
+      },
+    }).then(next => {
+      if (!isCancelled()) setResult(next);
+    });
   };
-
+  const [checking, setChecking] = useState<number | null>(null);
+  const recheck = async (file: File, index: number, previous: PreflightResult) => {
+    if (!user.data) return;
+    setChecking(index);
+    const next = await preflight([file], user.data.id);
+    setChecking(null);
+    if (!next.failed.length)
+      setResult({
+        fresh: [...previous.fresh, ...next.fresh],
+        existing: [...previous.existing, ...next.existing],
+        failed: previous.failed.filter((_, i) => i !== index),
+      });
+  };
   const start = () => {
     if (result === null || result.fresh.length === 0) return;
     queue.start(result.fresh, album, folder.trim() || undefined);
     setStarted(true);
   };
-
-  const done = queue.items.filter(item => item.status === "done").length;
-  const failed = queue.items.filter(item => item.status === "error").length;
-  const total = queue.items.length;
 
   return (
     <>
@@ -98,42 +169,23 @@ export function BackupPageContent() {
               multiple
               hidden
               data-testid="backup-input"
-              onChange={event => choose(event.currentTarget.files)}
+              onChange={event => {
+                chooseFiles(Array.from(event.currentTarget.files ?? []));
+                event.currentTarget.value = "";
+              }}
             />
             {started ? (
-              <>
-                <Text size="sm">
-                  {failed > 0
-                    ? t("backup.uploadedSome", { done, total, failed })
-                    : t("backup.uploaded", { done, total })}
-                </Text>
-                <Progress
-                  mt="sm"
-                  size="sm"
-                  value={total > 0 ? ((done + failed) / total) * 100 : 0}
-                  color={failed > 0 ? "orange" : undefined}
-                />
-                {failed > 0 && (
-                  <Text size="xs" c="dimmed" mt={4}>
-                    上传中断或失败的文件可点击「重试失败项」续传，已完成的文件不会重复上传。
-                  </Text>
-                )}
-                <Group mt="md">
-                  {failed > 0 && (
-                    <Button
-                      variant="light"
-                      onClick={() =>
-                        queue.retry(queue.items.filter(item => item.status === "error").map(item => item.id))
-                      }
-                    >
-                      {t("backup.retryfailed")}
-                    </Button>
-                  )}
-                  <Button component={Link} to="/photos" variant="light">
-                    {t("backup.openphotos")}
-                  </Button>
-                </Group>
-              </>
+              <BatchProgress
+                queue={queue}
+                already={result?.existing.length ?? 0}
+                again={() => {
+                  queue.reset();
+                  setStarted(false);
+                  setChosen(null);
+                  setProgress(null);
+                  setResult(null);
+                }}
+              />
             ) : result === null ? (
               <>
                 <Text size="sm" c="dimmed">
@@ -143,7 +195,7 @@ export function BackupPageContent() {
                 </Text>
                 {chosen !== null && (progress?.existing ?? 0) > 0 && (
                   <Text size="xs" c="dimmed" mt={4}>
-                    已识别 {progress?.existing} 项重复文件，将自动跳过。
+                    {t("wave.skipped", { number: progress?.existing })}
                   </Text>
                 )}
                 {chosen !== null && (
@@ -154,14 +206,19 @@ export function BackupPageContent() {
                   />
                 )}
                 <Group mt="md">
-                  <CaptureButtons onFiles={chooseFiles} disabled={chosen !== null} />
+                  <CaptureButtons onFiles={chooseFiles} disabled={chosen !== null || !user.data} />
                 </Group>
                 <Group mt="md">
-                  <Button onClick={() => picker.current?.click()} loading={chosen !== null}>
+                  <Button onClick={() => picker.current?.click()} disabled={!user.data} loading={chosen !== null}>
                     {t("backup.choose")}
                   </Button>
                   {/* 选一个文件夹：手机/读卡器里通常是 DCIM/日期 这种嵌套目录（1.6.0.78） */}
-                  <Button variant="light" onClick={() => folderPicker.current?.click()} loading={chosen !== null}>
+                  <Button
+                    variant="light"
+                    onClick={() => folderPicker.current?.click()}
+                    disabled={!user.data}
+                    loading={chosen !== null}
+                  >
                     {t("backup.choosefolder")}
                   </Button>
                   <input
@@ -181,28 +238,40 @@ export function BackupPageContent() {
             ) : (
               <>
                 {result.fresh.length > 0 ? (
-                  <>
-                    <Text size="sm">
-                      {t("backup.summary", {
-                        total: chosen?.length ?? 0,
-                        existing: result.existing.length,
-                        fresh: result.fresh.length,
-                        size: megabytes(result.fresh),
-                      })}
-                    </Text>
-                    {result.existing.length > 0 && (
-                      <Text size="xs" c="dimmed" mt={4}>
-                        已自动跳过 {result.existing.length} 项库内已有文件，仅上传新增内容。
-                      </Text>
-                    )}
-                  </>
-                ) : (
+                  <Text size="sm">
+                    {t("backup.summary", {
+                      total: chosen?.length ?? 0,
+                      existing: result.existing.length,
+                      fresh: result.fresh.length,
+                      size: megabytes(result.fresh),
+                    })}
+                  </Text>
+                ) : result.failed.length === 0 ? (
                   <Text size="sm">{t("backup.nonew", { total: chosen?.length ?? 0 })}</Text>
+                ) : (
+                  <Text size="sm">{t("wave.skipped", { number: result.existing.length })}</Text>
                 )}
                 {result.failed.length > 0 && (
-                  <Text size="sm" c="orange" mt={4}>
-                    {t("backup.unreadable", { count: result.failed.length })}
-                  </Text>
+                  <Stack gap="xs">
+                    <Text size="sm" c="orange">
+                      {t("wave.checkFailed", { number: result.failed.length })}
+                    </Text>
+                    {result.failed.map((file, index) => (
+                      <Group key={file.name + file.size + file.lastModified + file.webkitRelativePath} wrap="nowrap">
+                        <Text truncate flex={1}>
+                          {file.name}
+                        </Text>
+                        <Button
+                          loading={checking === index}
+                          disabled={checking !== null}
+                          variant="light"
+                          onClick={() => void recheck(file, index, result)}
+                        >
+                          {t("upload.retry")}
+                        </Button>
+                      </Group>
+                    ))}
+                  </Stack>
                 )}
                 <Select
                   mt="sm"
@@ -223,10 +292,10 @@ export function BackupPageContent() {
                   onChange={event => setFolder(event.currentTarget.value)}
                 />
                 <Group mt="md">
-                  <Button onClick={start} disabled={result.fresh.length === 0}>
+                  <Button onClick={start} disabled={checking !== null || result.fresh.length === 0}>
                     {t("backup.upload", { count: result.fresh.length })}
                   </Button>
-                  <Button variant="default" onClick={() => picker.current?.click()}>
+                  <Button disabled={checking !== null} variant="default" onClick={() => picker.current?.click()}>
                     {t("backup.again")}
                   </Button>
                 </Group>

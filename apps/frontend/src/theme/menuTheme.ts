@@ -1,6 +1,7 @@
 import { Menu, type MenuProps } from "@mantine/core";
 import { IconCheck } from "@tabler/icons-react";
 import { createElement } from "react";
+import { shouldDismiss } from "../components/common/useSheetDrag";
 import classes from "./menuTheme.module.css";
 
 /** Space kept between a menu and the window edge. */
@@ -11,6 +12,64 @@ export const SHEET_QUERY = "(max-width: 47.99em)";
 
 /** The tallest a phone's action sheet gets, as a share of the window; it scrolls past that. */
 const SHEET_MAX_HEIGHT = 0.8;
+
+// Only the sticky handle accepts a drag. Items keep native scrolling, including at scrollTop zero.
+const drags = new WeakMap<HTMLElement, AbortController>();
+function attachMenuDrag(menu: HTMLElement) {
+  const controller = new AbortController();
+  drags.set(menu, controller);
+  const { signal } = controller;
+  let drag: { y: number; time: number; dy: number } | undefined;
+  const reset = () => {
+    drag = undefined;
+    menu.style.removeProperty("--sheet-drag");
+  };
+  menu.addEventListener(
+    "touchstart",
+    event => {
+      reset();
+      const touch = event.touches[0];
+      if (
+        event.target !== menu ||
+        event.touches.length !== 1 ||
+        !touch ||
+        touch.clientY - menu.getBoundingClientRect().top > 32
+      )
+        return;
+      drag = { y: touch.clientY, time: event.timeStamp, dy: 0 };
+    },
+    { signal, passive: true }
+  );
+  menu.addEventListener(
+    "touchmove",
+    event => {
+      const touch = event.touches[0];
+      if (!drag || !touch) return;
+      event.preventDefault();
+      drag.dy = Math.max(0, touch.clientY - drag.y);
+      menu.style.setProperty("--sheet-drag", drag.dy + "px");
+    },
+    { signal, passive: false }
+  );
+  menu.addEventListener(
+    "touchend",
+    event => {
+      if (!drag) return;
+      const close = shouldDismiss(drag.dy, event.timeStamp - drag.time);
+      const offset = drag.dy;
+      reset();
+      if (close) menu.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      else
+        menu.animate?.([{ translate: "0 " + offset + "px" }, { translate: "0 0" }], {
+          duration: 180,
+          easing: "ease-out",
+        });
+    },
+    { signal }
+  );
+  menu.addEventListener("touchcancel", reset, { signal });
+  signal.addEventListener("abort", reset);
+}
 
 type FloatingState = {
   availableHeight: number;
@@ -38,6 +97,7 @@ export function capToWindow({ availableHeight, elements }: Pick<FloatingState, "
  */
 export function placeAsSheet({ x, y, elements }: Pick<FloatingState, "x" | "y" | "elements">) {
   const { floating } = elements;
+  if (!floating.dataset.sheet) attachMenuDrag(floating);
   floating.dataset.sheet = "true";
   const width = `${document.documentElement.clientWidth}px`;
   Object.assign(floating.style, {
@@ -54,6 +114,7 @@ export function placeAsSheet({ x, y, elements }: Pick<FloatingState, "x" | "y" |
 /** Back to a dropdown under its button, when the window grows past a phone's. */
 function clearSheet(floating: HTMLElement) {
   if (floating.dataset.sheet === undefined) return;
+  drags.get(floating)?.abort();
   delete floating.dataset.sheet;
   Object.assign(floating.style, { minWidth: "", maxWidth: "", marginLeft: "", marginTop: "" });
 }
