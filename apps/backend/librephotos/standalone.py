@@ -88,6 +88,7 @@ CONSOLE_LOG_NAME = "console.log"
 PREVIOUS_CONSOLE_LOG_NAME = "console.previous.log"
 DEFAULT_PRIVATE_PORT = 8001
 SUBCOMMANDS = (
+    "windows-service",
     "run",
     "manage",
     "service",
@@ -751,6 +752,8 @@ class Startup:
         self.fresh = False
         self.failed = False
         self.start_again = False
+        self.silent = False
+        self.private_thread: threading.Thread | None = None
         self._page_asked_at: float | None = None
         self._open_wanted = False
         self._failure_read = threading.Event()
@@ -1112,7 +1115,8 @@ def end_failed_start(startup: Startup, error: BaseException, message: Text) -> N
     _let_go_of_console_log()
     if startup.lock is not None:
         startup.lock.release()
-    _report_failure(message)
+    if not startup.silent:
+        _report_failure(message)
 
 
 def _tell(message: Text) -> None:
@@ -1388,12 +1392,14 @@ def run_server(
 
 def _take_address(host: str, port: int | None, data_dir: str, startup: Startup) -> str:
     _capture_console_output()
-    sync_installed_version()
+    if not startup.silent:
+        sync_installed_version()
     startup.fresh = first_start.begin(data_dir)
     startup.set_waiting_phase(startup_page.STARTING)
     startup.claim = claim_port(host, port, data_dir)
     url = web_address(host, startup.claim.port)
-    listen_to_this_computer(host, startup.claim, data_dir, startup)
+    if not startup.silent:
+        listen_to_this_computer(host, startup.claim, data_dir, startup)
     if startup.lock is not None:
         startup.lock.publish(url)
     return url
@@ -1500,8 +1506,9 @@ def _start_server(url: str, startup: Startup, host: str = "127.0.0.1") -> None:
         )
     )
     startup.use_server(server)
-    offer_own_computer(url, startup)
-    offer_desktop_app(startup)
+    if not startup.silent:
+        offer_own_computer(url, startup)
+        offer_desktop_app(startup)
     Path(workers_stop_file()).unlink(missing_ok=True)
     cluster = subprocess.Popen(
         child_command(
@@ -1515,7 +1522,8 @@ def _start_server(url: str, startup: Startup, host: str = "127.0.0.1") -> None:
         _shutdown(cluster)
         raise
     _startup_timing("private-door", phase)
-    enable_updater(startup, url)
+    if not startup.silent:
+        enable_updater(startup, url)
     _serve(server, cluster, url, startup, private_server)
 
 
@@ -1539,6 +1547,7 @@ def _start_private_door(host: str, startup: Startup) -> "uvicorn.Server | None":
         )
     )
     thread = threading.Thread(target=server.run, name="private-door", daemon=True)
+    startup.private_thread = thread
     thread.start()
     try:
         while not server.started:
@@ -1698,10 +1707,15 @@ def _serve(
         stopped.set()
         if private_server is not None:
             private_server.should_exit = True
+            if startup.private_thread is not None:
+                startup.private_thread.join(CLOSING_PATIENCE_SECONDS + 2)
         startup.show_closing()
         if startup.home_network is not None:
             startup.home_network.stop()
         _shutdown(cluster)
+        if startup.silent:
+            from librephotos.windows_service import flush_database
+            flush_database(Path(os.environ["BASE_DATA"]))
         if startup.release_job_on_exit:
             _release_job()
 
@@ -1825,6 +1839,7 @@ def _stop_workers(cluster: subprocess.Popen[bytes]) -> None:
     finally:
         if cluster.poll() is None:
             kill_tree(cluster.pid)
+        Path(workers_stop_file()).unlink(missing_ok=True)
 
 
 def _shutdown(cluster: subprocess.Popen[bytes] | None) -> None:
@@ -1883,7 +1898,12 @@ def build_parser() -> argparse.ArgumentParser:
         default=DEFAULT_PRIVATE_PORT,
         help=f"port of the private album site (default: {DEFAULT_PRIVATE_PORT}; 0 turns it off)",
     )
+    run.add_argument("--silent", action="store_true", help="web management only, no desktop prompts")
+    run.add_argument("--prevent-sleep", action="store_true")
     run.add_argument("--no-browser", action="store_true")
+    from librephotos import windows_service
+
+    windows_service.add_options(sub.add_parser("windows-service"), DEFAULT_PRIVATE_PORT)
     run.add_argument(
         "--browser-tab",
         action="store_true",
@@ -1947,6 +1967,14 @@ def relaunched_data_dir(relaunch: Sequence[str], cwd: str) -> str:
 def main(argv: list[str] | None = None) -> None:
     argv = sys.argv[1:] if argv is None else argv
     args = parse_args(argv)
+    if args.command == "windows-service":
+        from librephotos import windows_service
+
+        windows_service.manage(standalone_executable(), args)
+        return
+    if args.command == "run" and args.silent:
+        args.no_browser = args.no_tray = True
+        _hide_child_consoles()
     if args.command == "finish-update":
         # Before prepare_environment: the new release starts with the
         # environment the old one had, not with this process's additions.
@@ -1975,7 +2003,7 @@ def main(argv: list[str] | None = None) -> None:
         return
     data_dir = prepare_environment(args.data_dir, args.photos)
 
-    if args.command == "run" and forward_to_installed(data_dir, launch):
+    if args.command == "run" and not args.silent and forward_to_installed(data_dir, launch):
         return
     if args.command == "manage":
         run_manage(args.argv)
@@ -1991,10 +2019,23 @@ def main(argv: list[str] | None = None) -> None:
             raise SystemExit(run_with_menu_bar(args, startup))
         if sys.platform == "linux":
             fit_the_linux_session(args, startup)
+        from librephotos import windows_service
+
+        startup.silent = args.silent
+        parent = os.environ.get("LUMARCADE_SUPERVISOR") if args.silent else None
+        finished = threading.Event()
+        if parent:
+            threading.Thread(target=windows_service.monitor_parent,
+                             args=(Path(data_dir), startup, finished, int(parent)), daemon=True).start()
         try:
-            run_app(args, startup)
+            with windows_service.awake(args.prevent_sleep):
+                run_app(args, startup)
         finally:
-            start_again_if_asked(startup)
+            finished.set()
+            if args.silent and startup.lock is not None:
+                startup.lock.release()
+            if not parent:
+                start_again_if_asked(startup)
 
 
 def desktop_commands() -> dict[str, Callable[[argparse.Namespace, Launch], int]]:

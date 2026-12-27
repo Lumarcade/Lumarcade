@@ -293,6 +293,8 @@ def nuitka_command(output_dir, jobs, version, cache=True, report=None):
         "--lto=no",
     ]
     command += platform_options(version)
+    if sys.platform == "win32":
+        command.append("--include-module=librephotos.windows_service")
     if jobs:
         command.append(f"--jobs={jobs}")
     if not cache:

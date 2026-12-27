@@ -25,3 +25,21 @@
 ## 本地候选包
 
 分别构建完整与精简包，保留版本、构建耗时、SHA256 和文件清单。解压到空目录，使用独立端口、测试数据及合成媒体运行 smoke_standalone.py。精简包加 --verify-slim。无桌面环境时 --headless 不覆盖资源管理器集成。检查压缩包排除数据、日志和个人配置。验收失败保留证据并隔离产物。
+
+## Windows 常驻服务
+
+在程序目录打开管理员终端。先确认旧实例已退出、计划任务已停用，安装程序只检测并提示冲突。请将环境变量设置为服务器上的绝对路径，并限制普通用户写入程序目录。默认仅本机可访问。家庭网络需要按需设置监听地址并限制防火墙访问范围。
+
+~~~powershell
+.\lumarcade.exe --data-dir "$env:LUMARCADE_DATA" --photos "$env:LUMARCADE_PHOTOS" windows-service install --host 127.0.0.1 --port 8000 --private-port 8001 --prevent-sleep
+.\lumarcade.exe windows-service start
+.\lumarcade.exe windows-service status
+.\lumarcade.exe windows-service stop
+.\lumarcade.exe windows-service uninstall
+~~~
+
+安装后按延迟自动启动运行，异常退出交由系统恢复。首次启动前给虚拟服务账户 NT SERVICE\Lumarcade 分配程序目录的读取与执行权限、数据目录的修改权限、图库所需读写权限及异地目录的修改权限。状态命令显示服务进程状态，网页就绪以健康检查和实际登录为准。卸载只移除服务注册，保留程序和数据。
+
+共享目录使用 UNC 路径。需要独立网络身份时，在服务管理器的“登录”选项卡配置专用服务账户，授予作为服务登录的权限，在共享和文件系统两处按需授权，并在本机重新分配上述目录权限。勿依赖桌面用户的映射盘或在启动参数中写入密码。切换账户后分别测试读取图库和写入备份目录。
+
+独立运行可使用 run --silent --prevent-sleep。静默模式关闭托盘、浏览器和弹窗，防自动睡眠为可选项，退出后释放。服务停止时先等待双端口与任务队列收尾，再关闭数据库连接。切换版本前等服务状态变成 STOPPED。完整恢复点只接受相同程序版本和迁移集合。将数据目录中的 recovery.key 另存于受控离线介质，换机时需在首次备份前恢复此密钥。应急快照不参与自动清理。

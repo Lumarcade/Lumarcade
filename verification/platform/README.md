@@ -880,3 +880,7 @@ The commands `clear_cache`, `createadmin` and `createuser` are one statement eac
 ### RecoverySwitch (Windows 1.9.0.11)
 
 librephotos/recovery.py, recover_at_start. Verify stops serving after staging. Rescue creates the emergency snapshot and journal. Swap covers two groups (assets and SQLite). Crash and Undo model interrupted installation and rollback. Commit exposes only a complete generation.
+
+### ServiceStop (Windows 1.9.0.11)
+
+windows_service.supervise and standalone._serve with one worker. Signal requests shutdown. Drain and Flush precede release of the instance lock. A crash models OS lock release and failure reporting.
