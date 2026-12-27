@@ -1,6 +1,14 @@
 import { backupKeys, endpoints } from "@librephotos/api-client";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { apiClient } from "../../api";
+import { apiClient, quietApiClient } from "../../api";
+
+export const recoveryApi = {
+  read: () => endpoints.recoveryReport(quietApiClient),
+  update: (data: object) => endpoints.recoveryReport(apiClient, data),
+  list: () => endpoints.remotePoints(apiClient),
+  restore: (source: "local" | "remote", point: string) => endpoints.restorePoint(apiClient, source, point),
+  ready: () => endpoints.fetchBackendReadiness(quietApiClient),
+};
 
 /** The SQLite backups this install holds; reading it also schedules the daily one (1.6.0.60). */
 export const useDatabaseBackupsQuery = () =>

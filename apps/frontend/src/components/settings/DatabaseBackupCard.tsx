@@ -1,9 +1,3 @@
-/**
- * 数据库备份卡（1.6.0.60）。
- *
- * 整个库的相册、人脸名字、评分、说明都在这一个 SQLite 文件里；这张卡显示最近的备份、
- * 让你随时点「立即备份」，并说明每天会自动备份一次（打开这张卡即注册每日任务）。
- */
 import { Button, Group, Stack, Table, Text, TextInput } from "@mantine/core";
 import { IconDatabaseExport } from "@tabler/icons-react";
 import React from "react";
@@ -16,7 +10,9 @@ import {
 import { useCurrentUserSelfDetailsQuery } from "../../api_client/user/hooks/useCurrentUserSelfDetailsQuery";
 import { notification } from "../../service/notifications";
 import { formatPhotoDateTime } from "../../util/dateUtils";
+import { isPrivateDoor } from "../../util/privateDoor";
 import { PageLoader } from "../common/PageLoader";
+import { RecoveryPanel } from "./RecoveryPanel";
 import { SettingsCard } from "./SettingsCard";
 
 /** How a backup's size reads on the card. */
@@ -25,16 +21,25 @@ function size(mb: number): string {
 }
 
 export function DatabaseBackupCard() {
-  const { t } = useTranslation();
   const user = useCurrentUserSelfDetailsQuery();
+  if (!user.data?.is_superuser || isPrivateDoor()) return null;
+  return (
+    <Stack>
+      <SettingsCard>
+        <RecoveryPanel />
+      </SettingsCard>
+      <DatabaseCopies />
+    </Stack>
+  );
+}
+
+function DatabaseCopies() {
+  const { t } = useTranslation();
   const backups = useDatabaseBackupsQuery();
   const run = useBackupDatabaseMutation();
   const exportBackup = useExportDatabaseBackupMutation();
   const [exportDir, setExportDir] = React.useState("");
 
-  if (user.data?.is_superuser !== true) {
-    return null;
-  }
   if (backups.isLoading) {
     return (
       <SettingsCard>
@@ -46,10 +51,7 @@ export function DatabaseBackupCard() {
   return (
     <SettingsCard>
       <Stack gap="sm">
-        <Text fw={600}>{t("settings.databasebackup")}</Text>
-        <Text size="sm" c="dimmed">
-          {t("settings.databasebackupdescription")}
-        </Text>
+        <Text fw={600}>{t("recovery.legacy")}</Text>
         {rows.length === 0 ? (
           <Text size="sm">{t("settings.databasebackupnone")}</Text>
         ) : (
@@ -87,7 +89,6 @@ export function DatabaseBackupCard() {
           <TextInput
             label={t("databasebackup.exportlabel")}
             description={t("databasebackup.exporthint")}
-            placeholder="D:\\备份"
             value={exportDir}
             onChange={event => setExportDir(event.currentTarget.value)}
             flex={1}

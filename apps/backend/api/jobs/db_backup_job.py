@@ -16,7 +16,8 @@ from typing import Any
 from django.conf import settings
 from django.db import DEFAULT_DB_ALIAS, connections
 
-from api.jobs.queue import replace_schedule
+from librephotos import recovery
+from api.jobs.queue import remove_schedule, replace_schedule
 from api.models.task_queue import TaskSchedule
 from api.runtime.db_backup import backup_database, local_backup_dir, sqlite_file
 
@@ -76,6 +77,9 @@ def ensure_daily_schedule() -> bool:
     its daily backup the first time the person looks, and a restart leaves the
     existing schedule (and its next run) alone.
     """
+    if not policy()["enabled"]:
+        remove_schedule(DAILY_BACKUP_TASK)
+        return False
     return replace_schedule(
         DAILY_BACKUP_TASK,
         name=DAILY_BACKUP_NAME,
@@ -85,4 +89,40 @@ def ensure_daily_schedule() -> bool:
 
 def run_daily_backup(**_kwargs: Any) -> str:
     """The scheduled task: the same backup, run by the queue."""
+    config = policy()
+    if not config["enabled"]:
+        return "disabled"
+    if full_support():
+        return run_full_backup()
     return run_backup()
+
+
+def policy():
+    return recovery.read(
+        Path(settings.BASE_DATA),
+        recovery.POLICY,
+        {
+            "enabled": True,
+            "keep": max(1, int(getattr(settings, "DB_BACKUP_KEEP", 3))),
+            "target": "",
+        },
+    )
+
+
+def full_support():
+    return (
+        sqlite_file(connections[DEFAULT_DB_ALIAS])
+        == Path(settings.BASE_DATA) / recovery.DATABASE
+    )
+
+
+def run_full_backup(**_kwargs):
+    if not full_support():
+        return "unsupported"
+    try:
+        recovery.backup(Path(settings.BASE_DATA), policy())
+    except BlockingIOError:
+        return "busy"
+    except Exception:
+        return "failed"
+    return recovery.status(Path(settings.BASE_DATA)).get("backup", "failed")

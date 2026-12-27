@@ -4,6 +4,31 @@ from rest_framework import serializers as s
 from api.drf.params import JsonBooleanField, JsonIntegerField, JsonStringField
 
 
+class RecoveryRequest(s.Serializer):
+    action = s.ChoiceField(choices=("save", "backup", "restore", "list"))
+    enabled = s.BooleanField(required=False)
+    keep = s.IntegerField(min_value=1, max_value=90, required=False)
+    target = s.CharField(max_length=1024, allow_blank=True, required=False)
+    source = s.ChoiceField(choices=("local", "remote"), default="local")
+    point = s.CharField(max_length=80, required=False)
+    confirm = s.BooleanField(default=False)
+
+    def validate(self, attrs):
+        if attrs["action"] == "save" and not {"keep", "target", "enabled"} <= attrs.keys():
+            raise s.ValidationError("Incomplete policy")
+        if attrs["action"] == "restore" and not (attrs.get("point") and attrs["confirm"]):
+            raise s.ValidationError("Confirmation required")
+        return attrs
+
+
+class RecoveryResponse(s.Serializer):
+    enabled = s.BooleanField()
+    keep = s.IntegerField()
+    target = s.CharField()
+    state = s.DictField()
+    points = s.ListField(child=s.CharField())
+
+
 class SchedulePatch(s.Serializer):
     enabled = s.BooleanField(required=False)
     idle_minutes = s.IntegerField(required=False)

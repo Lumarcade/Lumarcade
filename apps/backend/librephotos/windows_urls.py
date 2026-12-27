@@ -5,6 +5,7 @@ from api.views import (
     access,
     ai_restore,
     db_backup,
+    recovery,
     diagnostics,
     duplicates,
     library_health,
@@ -41,6 +42,7 @@ LOCAL_TOOLS = [
     path("api/diagnostics/deep/<str:job_id>/", diagnostics.DiagnosticsDeepStatusView.as_view()),
     path("api/diagnostics/deep/<str:job_id>/cancel/", diagnostics.DiagnosticsDeepCancelView.as_view()),
     path("api/diagnostics/", diagnostics.Diagnostics.as_view()),
+    path("api/db-backup/recovery/", recovery.Recovery.as_view()),
     path("api/db-backup/", db_backup.DatabaseBackupView.as_view(), name="db_backup"),
     path("api/optional-components/", optional_components.OptionalComponentListView.as_view()),
     path(

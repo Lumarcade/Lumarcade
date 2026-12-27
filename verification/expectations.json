@@ -1,6 +1,11 @@
 {
   "checks": [
     {
+      "spec": "platform/RecoverySwitch.tla",
+      "config": "platform/RecoverySwitch.cfg",
+      "expect": "ok"
+    },
+    {
       "spec": "derived/SearchTextRebuild.tla",
       "config": "derived/SearchTextRebuild.cfg",
       "expect": "ok"

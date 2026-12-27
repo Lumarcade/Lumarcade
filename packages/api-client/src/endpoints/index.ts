@@ -1933,6 +1933,22 @@ export async function fetchAccessInfo(client: ApiClient): Promise<S.AccessInfo> 
   return parseResponse(S.AccessInfo, res, "access info");
 }
 
+const recoveryPath = "/db-backup/recovery/";
+
+export async function recoveryReport(client: ApiClient, data?: object) {
+  const res = data ? await client.post<unknown>(recoveryPath, data) : await client.get<unknown>(recoveryPath);
+  return parseResponse(S.RecoveryReport, res, "recovery status");
+}
+
+export async function remotePoints(client: ApiClient) {
+  const res = await client.post<unknown>(recoveryPath, { action: "list", source: "remote" });
+  return parseResponse(S.RecoveryPoints, res, "remote points");
+}
+
+export async function restorePoint(client: ApiClient, source: "local" | "remote", point: string) {
+  await client.post<unknown>(recoveryPath, { action: "restore", source, point, confirm: true });
+}
+
 /* ---- database backups (1.6.0.60) ---------------------------------------- */
 
 /** The SQLite backups this install holds; reading it also schedules the daily one. */

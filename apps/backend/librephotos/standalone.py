@@ -1375,6 +1375,10 @@ def run_server(
         startup.notify(NOTICE_NEW_ADDRESS[0], NOTICE_NEW_ADDRESS[1].format(url=url))
     _take_children_down_with_us()
     _startup_timing("ports-and-launcher", phase)
+    from librephotos import recovery
+
+    recovery.recover_at_start(Path(data_dir))
+    os.environ["LUMARCADE_RECOVERY_HOST"] = str(os.getpid())
     prepare_database(startup)
     phase = time.monotonic()
     _start_services(startup)
@@ -1462,6 +1466,9 @@ def _start_services(startup: Startup) -> None:
     startup.status(STATUS_SERVICES)
     django.setup()
     try:
+        from api.jobs.db_backup_job import ensure_daily_schedule
+        if (Path(os.environ["BASE_DATA"]) / "backup_policy.json").is_file():
+            ensure_daily_schedule()
         check_sidecar_ports()
         for command in STARTUP_COMMANDS:
             startup.check()
@@ -1643,6 +1650,19 @@ def prepare_database(startup: Startup | None = None) -> None:
     _startup_timing("migrate", phase)
 
 
+def _watch_restore(startup, stopped):
+    from librephotos.recovery import PENDING
+
+    if "BASE_DATA" not in os.environ:
+        return
+    marker = Path(os.environ["BASE_DATA"]) / PENDING
+    while not stopped.wait(1):
+        if marker.is_file():
+            startup.start_again = True
+            startup.quit()
+            return
+
+
 def _serve(
     server: uvicorn.Server,
     cluster: subprocess.Popen[bytes],
@@ -1651,6 +1671,7 @@ def _serve(
     private_server: "uvicorn.Server | None" = None,
 ) -> None:
     stopped = threading.Event()
+    threading.Thread(target=_watch_restore, args=(startup, stopped), daemon=True).start()
     try:
         _set_console_title(f"Lumarcade - {url} - close this window to stop")
         print(f"LibrePhotos is starting at {url}", flush=True)
@@ -2040,9 +2061,15 @@ def run_with_menu_bar(args: argparse.Namespace, startup: Startup) -> int:
 def start_again_if_asked(startup: Startup) -> None:
     if not startup.start_again or startup.handed_over or startup.launch is None:
         return
+    from librephotos import updater, recovery
+
+    if (Path(os.environ.get("BASE_DATA", ".")) / recovery.PENDING).exists():
+        launch = startup.launch
+        if not updater.spawn_outside_job(child_command(*launch.argv), launch.environ, Path(launch.cwd)):
+            _release_job()
+        return
     if standalone_executable() is None:
         return
-    from librephotos import updater
 
     print("LibrePhotos was opened again while it stopped; starting it", flush=True)
     if not updater.start_again(program_folder(), startup.launch):

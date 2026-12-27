@@ -42,6 +42,20 @@ export const MediaDiagnostics = z.object({
 export type MediaDiagnostics = z.infer<typeof MediaDiagnostics>;
 
 /** `GET/POST /db-backup/` (1.6.0.60): the SQLite backups of this install, newest first. */
+export const RecoveryPoints = z.object({ points: z.array(z.string()) });
+export const RecoveryState = z.object({
+  last: z.string().optional(),
+  backup: z.string().optional(),
+  sync: z.string().optional(),
+  restore: z.string().optional(),
+});
+export const RecoveryReport = RecoveryPoints.extend({
+  enabled: z.boolean(),
+  keep: z.number(),
+  target: z.string(),
+  state: RecoveryState,
+});
+
 export const DatabaseBackupResponse = z.object({
   message: z.string(),
   backups: z.array(
