@@ -3,6 +3,7 @@ import {
   endpoints,
   photoGridKeys,
   photoKeys,
+  pollWhile,
   statsKeys,
   vaultKeys,
   vaultRoamKeys,
@@ -27,6 +28,17 @@ export const useVaultStatusQuery = (grant: string, enabled: boolean) =>
     enabled,
     // The grant expires server-side; asking again keeps the badge honest.
     staleTime: 30_000,
+  });
+
+const thumbStatusRefetchInterval = pollWhile<{ pending: number }>(data => data.pending > 0, false);
+
+/** Polls pending background vault thumbnail jobs while any are queued/running. */
+export const useVaultThumbStatusQuery = (grant: string, enabled: boolean) =>
+  useQuery({
+    queryKey: vaultKeys.thumbStatus(grant),
+    queryFn: () => endpoints.fetchVaultThumbStatus(apiClient, grant),
+    enabled: enabled && grant !== "",
+    refetchInterval: thumbStatusRefetchInterval,
   });
 
 export const useVaultAlbumsQuery = (grant: string) =>

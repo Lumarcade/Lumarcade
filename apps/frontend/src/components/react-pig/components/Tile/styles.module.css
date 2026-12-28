@@ -9,7 +9,7 @@
   outline: 0;
   /* Its own stacking level under the date headers, as motion's inline z-index gave it. */
   z-index: 0;
-  will-change: transform, width, height, outline-color;
+  /* Avoid permanent will-change (especially width/height) across hundreds of tiles to keep GPU layer count low. */
   /* The cell carries the tile's fill (a video's neutral grey, a photo's dominant colour) while it
      loads, so it needs the same corner as the photo inside it (1.6.0.34); the outline of an
      expanded tile is painted by this element and is not clipped by its own overflow. */

@@ -22,7 +22,7 @@ import type {
   ScrollSpeed,
   TileUrl,
 } from "./types";
-import { useGridResize } from "./useGridResize";
+import { MIN_WIDTH_DELTA, useGridResize } from "./useGridResize";
 import { usePigSettings } from "./usePigSettings";
 import { useScrollAnchoredLayout } from "./useScrollAnchor";
 import getScrollSpeed from "./utils/getScrollSpeed";
@@ -93,6 +93,11 @@ export type PigHandle<T extends ImageItem = ImageItem> = {
 
 /** A grid without a click handler ignores clicks on its tiles. */
 function noClick() {}
+
+function syncContainerHeight(container: HTMLDivElement, totalHeight: number) {
+  const nextHeight = `${totalHeight}px`;
+  if (container.style.height !== nextHeight) container.style.height = nextHeight;
+}
 
 function Pig<T extends ImageItem>(
   {
@@ -286,15 +291,22 @@ function Pig<T extends ImageItem>(
   }, [setRenderedItemsFunc]);
 
   const onResize = useCallback(() => {
-    const layout = getUpdatedImageLayout();
-    storeLayout(layout);
-    if (layout) setRenderedItemsFunc(layout);
-    if (containerRef.current) {
-      containerRef.current.style.height = `${totalHeightRef.current}px`; // set the container height again based on new layout
-      containerWidthRef.current = containerRef.current.offsetWidth;
-      containerOffsetTopRef.current = containerRef.current.offsetTop;
+    const container = containerRef.current;
+    if (!container) return;
+    const width = container.offsetWidth;
+    const prevWidth = containerWidthRef.current;
+    const widthChanged = prevWidth === 0 || (width !== 0 && Math.abs(width - prevWidth) >= MIN_WIDTH_DELTA);
+    const heightChanged = window.innerHeight !== windowHeightRef.current;
+    if (!widthChanged && !heightChanged) return;
+    const layout = widthChanged ? getUpdatedImageLayout() : layoutRef.current;
+    if (widthChanged) {
+      storeLayout(layout);
+      containerWidthRef.current = width;
     }
-    windowHeightRef.current = window.innerHeight;
+    if (layout) setRenderedItemsFunc(layout);
+    syncContainerHeight(container, totalHeightRef.current);
+    containerOffsetTopRef.current = container.offsetTop;
+    if (heightChanged) windowHeightRef.current = window.innerHeight;
   }, [getUpdatedImageLayout, storeLayout, setRenderedItemsFunc]);
 
   // Throttle the scroll handler (the resize handlers live in useGridResize)
@@ -328,7 +340,7 @@ function Pig<T extends ImageItem>(
     const layout = getUpdatedImageLayout();
     storeLayout(layout);
     if (containerRef.current) {
-      containerRef.current.style.height = `${totalHeightRef.current}px`; // set the container height again based on new layout
+      syncContainerHeight(containerRef.current, totalHeightRef.current);
       containerWidthRef.current = containerRef.current.offsetWidth;
       containerOffsetTopRef.current = containerRef.current.offsetTop;
     }

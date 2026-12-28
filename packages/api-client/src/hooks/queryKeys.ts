@@ -613,6 +613,8 @@ export const vaultKeys = {
   /** Pure-text item names without thumbnails or signed URLs. */
   names: (grant: string, query: string, albumId: number | null) =>
     [...vaultRoot, "names", grant, query, albumId] as const,
+  /** Background thumbnail queue count for the unlocked private space. */
+  thumbStatus: (grant: string) => [...vaultRoot, "thumbStatus", grant] as const,
 };
 
 const vaultRoamRoot = ["vaultRoam"] as const;

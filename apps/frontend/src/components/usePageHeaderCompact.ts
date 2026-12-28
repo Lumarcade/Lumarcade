@@ -1,17 +1,21 @@
 import { useLayoutEffect, useRef, useState, type RefObject } from "react";
 
 export const MIN_TITLE_WIDTH = 240;
+export const COMPACT_HYSTERESIS = 20;
+export const EXIT_COMPACT_TITLE_WIDTH = MIN_TITLE_WIDTH + COMPACT_HYSTERESIS;
 
 type Widths = Readonly<{
   header: number;
   text: number;
   actions: number;
   labelledActions: number;
+  isCompact?: boolean;
 }>;
 
-export function titleTooNarrow({ header, text, actions, labelledActions }: Widths): boolean {
+export function titleTooNarrow({ header, text, actions, labelledActions, isCompact = false }: Widths): boolean {
   if (header === 0) return false;
-  return text + actions - labelledActions < MIN_TITLE_WIDTH;
+  const threshold = isCompact ? EXIT_COMPACT_TITLE_WIDTH : MIN_TITLE_WIDTH;
+  return text + actions - labelledActions < threshold;
 }
 
 type Parts = Readonly<{
@@ -37,9 +41,12 @@ export function usePageHeaderCompact({ root, text, actions }: Parts, hasActions:
         text: textEl.offsetWidth,
         actions: actionsEl.offsetWidth,
         labelledActions: labelledWidth.current,
+        isCompact: compactNow.current,
       });
-      compactNow.current = next;
-      setCompact(next);
+      if (next !== compactNow.current) {
+        compactNow.current = next;
+        setCompact(next);
+      }
     };
     measure();
     if (typeof ResizeObserver === "undefined") return undefined;

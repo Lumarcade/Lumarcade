@@ -889,7 +889,9 @@ def _adopt_as_variant(user: User, path: str) -> Photo | None:
     return None
 
 
-def _photo_of_path(user: User, path: str) -> Photo | None:
+def _photo_of_path(
+    user: User, path: str, hash_value: str | None = None
+) -> Photo | None:
     """The user's Photo that already holds ``path``, the scan's matching rule.
 
     Matching on ``main_file`` as well as the files m2m, as
@@ -905,11 +907,13 @@ def _photo_of_path(user: User, path: str) -> Photo | None:
     if photo is not None and not photo.files.filter(path=path).exists():
         # Back after it was flagged missing: get_or_create_file clears the
         # flag, and the photo holds the file again.
-        photo.files.add(get_or_create_file(path, user))
+        photo.files.add(get_or_create_file(path, user, hash_value=hash_value))
     return photo
 
 
-def create_new_image(user: User, path: str) -> Photo | None:
+def create_new_image(
+    user: User, path: str, hash_value: str | None = None
+) -> Photo | None:
     """
     Creates a new Photo object based on user input and file path.
 
@@ -920,6 +924,8 @@ def create_new_image(user: User, path: str) -> Photo | None:
     Args:
         user: The owner of the photo.
         path: The file path of the image.
+        hash_value: Precomputed ``calculate_hash(user, path)`` when the caller
+            already hashed the bytes (e.g. while writing an upload stream).
 
     Returns:
         The created Photo object if successful, otherwise returns None.
@@ -933,7 +939,8 @@ def create_new_image(user: User, path: str) -> Photo | None:
     """
     if not is_valid_media(path=path, user=user):
         return None
-    hash_value = calculate_hash(user, path)
+    if hash_value is None:
+        hash_value = calculate_hash(user, path)
     if File.embedded_media.through.objects.filter(Q(to_file_id=hash_value)).exists():
         logger.warning("embedded content file found %s", path)
         return None
@@ -946,11 +953,13 @@ def create_new_image(user: User, path: str) -> Photo | None:
     if replaced_photo:
         return replaced_photo
 
-    existing_photo = _photo_of_path(user, path) or _adopt_as_variant(user, path)
+    existing_photo = _photo_of_path(
+        user, path, hash_value=hash_value
+    ) or _adopt_as_variant(user, path)
     if existing_photo:
         return existing_photo
 
-    file = get_or_create_file(path, user)
+    file = get_or_create_file(path, user, hash_value=hash_value)
     try:
         photo, created = _photo_for_file(user, hash_value, file, is_video(path))
     except IntegrityError:

@@ -33,8 +33,8 @@ export function useScrollAnchoredLayout<T extends ImageItem>(refs: LayoutRefs<T>
 
   useLayoutEffect(() => {
     const shift = pendingScrollRef.current;
-    if (shift === 0) return;
     pendingScrollRef.current = 0;
+    if (Math.abs(shift) < 1) return;
     window.scrollBy({ top: shift, behavior: "instant" });
   }, [renderedItems]);
 
@@ -42,7 +42,7 @@ export function useScrollAnchoredLayout<T extends ImageItem>(refs: LayoutRefs<T>
     (layout: PigLayout<T> | null) => {
       const previous = layoutRef.current;
       const container = containerRef.current;
-      if (previous && layout && container) {
+      if (previous && layout && container && previous !== layout) {
         const anchor = findScrollAnchor(previous, window.scrollY - container.offsetTop);
         const shift = anchor ? anchorShift(layout, anchor) : 0;
         if (Math.abs(shift) >= 1) {

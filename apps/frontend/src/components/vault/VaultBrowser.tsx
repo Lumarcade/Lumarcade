@@ -1,7 +1,8 @@
-import type { VaultItem } from "@librephotos/api-client";
+import { vaultKeys, type VaultItem } from "@librephotos/api-client";
 import { Alert, Progress, Stack, Text } from "@mantine/core";
 import { useDisclosure } from "@mantine/hooks";
-import { useEffect, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useCurrentUserSelfDetailsQuery } from "../../api_client/user/hooks";
 import {
@@ -13,6 +14,7 @@ import {
   useVaultAlbumsQuery,
   useVaultItemsQuery,
   useVaultNamesQuery,
+  useVaultThumbStatusQuery,
   useVaultTrashedItemsQuery,
 } from "../../api_client/vault/hooks";
 import classes from "./VaultBrowser.module.css";
@@ -29,6 +31,68 @@ import { VaultToolbar, type VaultBrowseMode, type VaultView } from "./VaultToolb
 
 /** What continuous play uses when the account has no slideshow interval of its own. */
 const DEFAULT_SECONDS = 5;
+
+function useVaultPendingThumbs(grant: string, selectedAlbumId: number | null): number {
+  const queryClient = useQueryClient();
+  const thumbStatus = useVaultThumbStatusQuery(grant, true);
+  const pendingThumbs = thumbStatus.data?.pending ?? 0;
+  const prevRef = useRef(0);
+  useEffect(() => {
+    const prev = prevRef.current;
+    prevRef.current = pendingThumbs;
+    if (prev > 0 && pendingThumbs < prev) {
+      void queryClient.invalidateQueries({ queryKey: vaultKeys.allItems(grant) });
+      if (selectedAlbumId !== null) {
+        void queryClient.invalidateQueries({ queryKey: vaultKeys.items(selectedAlbumId, grant) });
+      }
+      void queryClient.invalidateQueries({ queryKey: vaultKeys.trashedItems(grant) });
+    }
+  }, [pendingThumbs, grant, selectedAlbumId, queryClient]);
+  return pendingThumbs;
+}
+
+function VaultStatusBanners({
+  batchBusy,
+  selectedCount,
+  pendingThumbs,
+  uploadedCount,
+  onDismissUploaded,
+}: Readonly<{
+  batchBusy: boolean;
+  selectedCount: number;
+  pendingThumbs: number;
+  uploadedCount: number | null;
+  onDismissUploaded: () => void;
+}>) {
+  const { t } = useTranslation();
+  return (
+    <>
+      {batchBusy ? (
+        <Stack gap={4}>
+          <Text size="xs" c="dimmed">
+            {t("vault.processingBatch", { count: Math.max(1, selectedCount) })}
+          </Text>
+          <Progress value={100} animated striped />
+        </Stack>
+      ) : null}
+
+      {pendingThumbs > 0 ? (
+        <Stack gap={4}>
+          <Text size="xs" c="dimmed">
+            {t("vault.thumbsGenerating", { count: pendingThumbs })}
+          </Text>
+          <Progress value={100} animated size="xs" />
+        </Stack>
+      ) : null}
+
+      {uploadedCount !== null ? (
+        <Alert color="green" variant="light" py="xs" withCloseButton onClose={onDismissUploaded}>
+          {t("vault.uploadedCount", { count: uploadedCount })}
+        </Alert>
+      ) : null}
+    </>
+  );
+}
 
 /**
  * The unlocked private space: opens straight into a native-style 1:1 square photo grid with
@@ -57,6 +121,7 @@ export function VaultBrowser({ grant, onLock }: Readonly<{ grant: string; onLock
   const inTrash = view === "trash";
 
   const albums = useVaultAlbumsQuery(grant);
+  const pendingThumbs = useVaultPendingThumbs(grant, selectedAlbumId);
   const gridModeActive = browseMode === "grid" || inTrash;
   const allNames = useVaultNamesQuery(grant, "", null);
   const allItems = useVaultItemsQuery(null, gridModeActive ? grant : "");
@@ -187,20 +252,13 @@ export function VaultBrowser({ grant, onLock }: Readonly<{ grant: string; onLock
         onChangePassphrase={openPassphrase}
       />
 
-      {batchBusy ? (
-        <Stack gap={4}>
-          <Text size="xs" c="dimmed">
-            {t("vault.processingBatch", { count: Math.max(1, selectedIds.size) })}
-          </Text>
-          <Progress value={100} animated striped />
-        </Stack>
-      ) : null}
-
-      {uploadedCount !== null ? (
-        <Alert color="green" variant="light" py="xs" withCloseButton onClose={() => setUploadedCount(null)}>
-          {t("vault.uploadedCount", { count: uploadedCount })}
-        </Alert>
-      ) : null}
+      <VaultStatusBanners
+        batchBusy={batchBusy}
+        selectedCount={selectedIds.size}
+        pendingThumbs={pendingThumbs}
+        uploadedCount={uploadedCount}
+        onDismissUploaded={() => setUploadedCount(null)}
+      />
 
       {roaming ? (
         <VaultRoamPanel

@@ -3976,6 +3976,15 @@ export async function importVaultPhotos(
   return parseResponse(S.VaultImportResult, res, "vault import");
 }
 
+/** Pending background thumbnail generation count for the unlocked private space. */
+export async function fetchVaultThumbStatus(client: ApiClient, token: string): Promise<S.VaultThumbStatus> {
+  const res = await client.request<unknown>("/vault/thumbs/status/", {
+    method: "GET",
+    headers: vaultHeaders(token),
+  });
+  return parseResponse(S.VaultThumbStatus, res, "vault thumb status");
+}
+
 /** Every item of the space, across albums: the "All" view, every page (1.6.0.30). */
 export async function fetchVaultItems(client: ApiClient, token: string): Promise<S.VaultItem[]> {
   const rows = await fetchAllPages(client, "/vault/items/?page_size=200", {

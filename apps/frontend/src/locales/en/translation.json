@@ -6229,6 +6229,8 @@
     "uploadProgress": "Uploading {{completed}} / {{total}} · {{name}}",
     "uploadSelectedCount": "{{count}} files selected",
     "uploadSubfolder": "Subfolder (optional)",
+    "uploadSubfolderPlaceholder": "e.g. Private",
+    "thumbsGenerating": "Generating {{count}} thumbnails in the background…",
     "uploadTitle": "Upload to private space",
     "createAlbum": "Create album",
     "noAlbums": "No albums yet.",

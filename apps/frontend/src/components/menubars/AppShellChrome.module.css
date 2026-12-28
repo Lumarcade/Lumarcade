@@ -5,8 +5,8 @@
  */
 .chrome {
   background-color: var(--app-glass-side);
-  -webkit-backdrop-filter: var(--app-glass-blur);
-  backdrop-filter: var(--app-glass-blur);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
   border-color: transparent;
   box-shadow: var(--app-glass-hi);
 }

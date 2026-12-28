@@ -181,3 +181,8 @@
   --app-heatmap-level-3: var(--mantine-primary-color-4);
   --app-heatmap-level-4: var(--mantine-primary-color-2);
 }
+
+/* Reserve desktop scrollbar space so appearing/disappearing scrollbars do not jitter grid width. */
+html {
+  scrollbar-gutter: stable;
+}

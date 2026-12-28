@@ -13,6 +13,8 @@ import os
 from pathlib import Path
 from typing import Any
 
+from django.conf import settings
+from django.db import transaction
 from django.db.models import Count
 from django.http import FileResponse, HttpResponseBase
 from django.utils import timezone
@@ -34,6 +36,7 @@ from api.drf.params import parse_body, parse_query
 from api.drf.request_user import request_user
 from api.mime import JPEG_EXTENSION, VIDEO_EXTENSIONS, extension
 from api.models.photo import Photo
+from api.models.scopes import private_door_open
 from api.models.user import User
 from api.photos.paths import library_roots
 from api.photos.selection import selected_photos
@@ -52,6 +55,7 @@ from api.serializers.vault import (
     VaultRoamQuery,
     VaultSetPassphraseRequest,
     VaultStatusResponse,
+    VaultThumbStatusResponse,
     VaultTrashRequest,
     VaultUnlockRequest,
     VaultUnlockResponse,
@@ -416,16 +420,20 @@ def _store_upload(user: User, album: VaultAlbum | None, request: Request) -> Vau
     )
     if target_folder is not None:
         try:
-            dest_path, written = storage.write_to_folder(
+            dest_path, written, md5_hex = storage.write_to_folder_with_md5(
                 target_folder, name[:255], upload.chunks()
             )
         except OSError as error:
             raise ValidationError({"file": "The file could not be stored."}) from error
+        content_hash = f"{md5_hex}{user.id}"
         photo: Photo | None = None
         try:
             from api.directory_watcher.file_handlers import create_new_image
 
-            photo = create_new_image(user, str(dest_path))
+            photo = create_new_image(user, str(dest_path), hash_value=content_hash)
+        except Exception:
+            photo = None
+        with transaction.atomic():
             if photo is not None:
                 Photo.objects.filter(pk=photo.pk).update(
                     out_of_library=True,
@@ -434,18 +442,18 @@ def _store_upload(user: User, album: VaultAlbum | None, request: Request) -> Vau
                     in_trashcan=False,
                     trashed_at=None,
                 )
-        except Exception:
-            photo = None
-        item = VaultItem.objects.create(
-            album=album,
-            owner=user,
-            name=dest_path.name[:255],
-            media_type=media_type,
-            size=written,
-            photo=photo,
-            source_path=str(dest_path),
+            item = VaultItem.objects.create(
+                album=album,
+                owner=user,
+                name=dest_path.name[:255],
+                media_type=media_type,
+                size=written,
+                photo=photo,
+                source_path=str(dest_path),
+            )
+        vault_thumbnails.enqueue_for_item(
+            item, str(dest_path), photo_id=photo.pk if photo is not None else None
         )
-        vault_thumbnails.make(item, str(dest_path))
         return item
 
     item = VaultItem.objects.create(
@@ -456,15 +464,17 @@ def _store_upload(user: User, album: VaultAlbum | None, request: Request) -> Vau
         size=upload.size,
     )
     try:
-        written = storage.write_item(user.pk, item.stored_name, upload.chunks())
+        written, _md5_hex = storage.write_item_with_md5(
+            user.pk, item.stored_name, upload.chunks()
+        )
     except OSError as error:
         item.delete()
         raise ValidationError({"file": "The file could not be stored."}) from error
     item.size = written
     item.save(update_fields=["size"])
-    # A still for the grid, made now so opening the vault stays one small
-    # request per tile (1.6.0.27). A file nothing can read keeps none.
-    vault_thumbnails.make(item, str(storage.item_path(item.owner_id, item.stored_name)))
+    vault_thumbnails.enqueue_for_item(
+        item, str(storage.item_path(item.owner_id, item.stored_name))
+    )
     return item
 
 
@@ -580,6 +590,25 @@ class VaultImportResponse(serializers.Serializer[None]):
 
     imported = serializers.IntegerField()
     skipped = serializers.ListField(child=serializers.CharField())
+    queued_thumbs = serializers.IntegerField(default=0)
+
+
+class VaultThumbStatusView(APIView):
+    """Lightweight pending thumbnail count for the unlocked private space only."""
+
+    permission_classes = (IsAuthenticated,)
+
+    @extend_schema(parameters=[VAULT_TOKEN], responses=VaultThumbStatusResponse)
+    def get(self, request: Request) -> Response:
+        if getattr(settings, "PRIVATE_DOOR_PORT", None) and not private_door_open():
+            raise PermissionDenied(
+                "The private album is locked.", code="vault_locked"
+            )
+        user = request_user(request)
+        unlock.require_unlocked(user, token_of(request))
+        response = Response({"pending": vault_thumbnails.pending_count(user.pk)})
+        response["Cache-Control"] = "no-store, private"
+        return response
 
 
 class VaultImportView(APIView):

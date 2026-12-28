@@ -8,6 +8,7 @@ static root: no ordinary media route can resolve a file below it.
 
 from __future__ import annotations
 
+import hashlib
 import os
 import shutil
 from collections.abc import Iterable
@@ -57,23 +58,36 @@ def existing_thumb_names(owner_id: int) -> set[str]:
         return set()
 
 
-def write_item(owner_id: int, stored_name: object, chunks: Iterable[bytes]) -> int:
-    """Write an upload chunk by chunk: a 4 GB video never sits in memory."""
-    root = owner_root(owner_id)
-    root.mkdir(parents=True, exist_ok=True)
-    path = item_path(owner_id, stored_name)
+def _write_chunks(path: Path, chunks: Iterable[bytes]) -> tuple[int, str]:
     written = 0
+    digest = hashlib.md5()
     with open(path, "wb") as handle:
         for chunk in chunks:
             handle.write(chunk)
+            digest.update(chunk)
             written += len(chunk)
+    return written, digest.hexdigest()
+
+
+def write_item_with_md5(
+    owner_id: int, stored_name: object, chunks: Iterable[bytes]
+) -> tuple[int, str]:
+    """Write an upload chunk by chunk while computing its MD5 hex digest."""
+    root = owner_root(owner_id)
+    root.mkdir(parents=True, exist_ok=True)
+    return _write_chunks(item_path(owner_id, stored_name), chunks)
+
+
+def write_item(owner_id: int, stored_name: object, chunks: Iterable[bytes]) -> int:
+    """Write an upload chunk by chunk: a 4 GB video never sits in memory."""
+    written, _ = write_item_with_md5(owner_id, stored_name, chunks)
     return written
 
 
-def write_to_folder(
+def write_to_folder_with_md5(
     folder: Path, filename: str, chunks: Iterable[bytes]
-) -> tuple[Path, int]:
-    """Write an uploaded file into a chosen library folder with a collision-safe name."""
+) -> tuple[Path, int, str]:
+    """Write an uploaded file into a chosen library folder while computing its MD5 hex digest."""
     folder.mkdir(parents=True, exist_ok=True)
     base = Path(filename).stem or "item"
     suffix = Path(filename).suffix
@@ -82,11 +96,15 @@ def write_to_folder(
     while candidate.exists():
         candidate = folder / f"{base}_{counter}{suffix}"
         counter += 1
-    written = 0
-    with open(candidate, "wb") as handle:
-        for chunk in chunks:
-            handle.write(chunk)
-            written += len(chunk)
+    written, md5_hex = _write_chunks(candidate, chunks)
+    return candidate, written, md5_hex
+
+
+def write_to_folder(
+    folder: Path, filename: str, chunks: Iterable[bytes]
+) -> tuple[Path, int]:
+    """Write an uploaded file into a chosen library folder with a collision-safe name."""
+    candidate, written, _ = write_to_folder_with_md5(folder, filename, chunks)
     return candidate, written
 
 

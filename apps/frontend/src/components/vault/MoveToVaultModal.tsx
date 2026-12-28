@@ -1,5 +1,5 @@
 import { Button, Group, Modal, PasswordInput, Progress, Select, Stack, Text } from "@mantine/core";
-import React, { useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { z } from "zod";
 import type { PhotoSelection } from "../../api_client/photos/photoSelection";
@@ -10,7 +10,7 @@ import { modalTitleStyles } from "../modals/modalTitleStyles";
 
 /** How long a grant stays usable without being used, matching the server's 3 minutes. */
 const GRACE_MS = 3 * 60 * 1000;
-const CHUNK_SIZE = 20;
+const CHUNK_SIZE = 100;
 
 const SavedGrant = z.object({ token: z.string(), at: z.number() });
 
@@ -34,27 +34,32 @@ export function MoveToVaultModal({ opened, onClose, selection, count, onImported
   const [passphrase, setPassphrase] = useState("");
   const [albumId, setAlbumId] = useState<string | null>(null);
   const [progress, setProgress] = useState<{ done: number; total: number; indeterminate: boolean } | null>(null);
+  const [registered, setRegistered] = useState(false);
   const grant = useMemo(() => (Date.now() - saved.at < GRACE_MS ? saved.token : ""), [saved.at, saved.token]);
   const albums = useVaultAlbumsQuery(grant);
   const unlock = useUnlockVaultMutation();
   const move = useImportToVaultMutation();
   const busy = unlock.isPending || move.isPending || progress !== null;
+  const locked = busy && !registered;
 
   const options = (albums.data ?? []).map(album => ({ value: String(album.id), label: album.title }));
 
   const close = () => {
-    if (busy) return;
+    if (locked) return;
     setPassphrase("");
     setAlbumId(null);
     setProgress(null);
+    setRegistered(false);
     onClose();
   };
 
   const runMove = async (targetAlbumId: number | null) => {
+    setRegistered(false);
     try {
       if (selection.select_all) {
         setProgress({ done: 0, total: count, indeterminate: true });
         await move.mutateAsync({ albumId: targetAlbumId, selection, grant });
+        setRegistered(true);
       } else {
         const hashes = selection.image_hashes;
         const total = hashes.length;
@@ -66,6 +71,7 @@ export function MoveToVaultModal({ opened, onClose, selection, count, onImported
             selection: { image_hashes: chunk },
             grant,
           });
+          setRegistered(true);
           setProgress({ done: Math.min(i + chunk.length, total), total, indeterminate: false });
         }
       }
@@ -73,9 +79,11 @@ export function MoveToVaultModal({ opened, onClose, selection, count, onImported
       onImported();
       setPassphrase("");
       setAlbumId(null);
+      setRegistered(false);
       onClose();
     } catch {
       setProgress(null);
+      setRegistered(false);
     }
   };
 
@@ -101,8 +109,8 @@ export function MoveToVaultModal({ opened, onClose, selection, count, onImported
     <Modal
       opened={opened}
       onClose={close}
-      closeOnClickOutside={!busy}
-      closeOnEscape={!busy}
+      closeOnClickOutside={!locked}
+      closeOnEscape={!locked}
       size={DIALOG_SIZE.sm}
       title={t("vault.moveTitle", { count })}
       styles={modalTitleStyles}
@@ -146,7 +154,7 @@ export function MoveToVaultModal({ opened, onClose, selection, count, onImported
           </Stack>
         ) : null}
         <Group justify="flex-end" gap="xs">
-          <Button variant="default" onClick={close} disabled={busy}>
+          <Button variant="default" onClick={close} disabled={locked}>
             {t("cancel")}
           </Button>
           <Button onClick={submit} loading={busy} disabled={!grant && passphrase.length === 0}>

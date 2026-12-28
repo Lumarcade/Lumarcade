@@ -50,18 +50,25 @@ function layOutRows<T extends ImageItem>(
     rowAspectRatio += image.aspectRatio;
     // When the row's aspect ratio reaches the minimum, or the images run out, the row is complete.
     if (rowAspectRatio < minAspectRatio && index + 1 < items.length) return;
-    const totalDesiredWidthOfImages = wrapperWidth - tileGap * (row.length - 1);
+    const gap = Math.round(tileGap);
+    const totalDesiredWidthOfImages = wrapperWidth - gap * (row.length - 1);
     // A last row too short to fill the width keeps the target height instead of growing.
-    const rowHeight = totalDesiredWidthOfImages / Math.max(rowAspectRatio, minAspectRatio);
+    const rowHeight = Math.round(totalDesiredWidthOfImages / Math.max(rowAspectRatio, minAspectRatio));
+    const isFilledRow = rowAspectRatio >= minAspectRatio;
+    const roundedWrapperWidth = Math.round(wrapperWidth);
     let translateX = 0;
-    row.forEach(img => {
-      const imageWidth = rowHeight * img.aspectRatio;
-      out.push({ ...img, style: { width: imageWidth, height: rowHeight, translateX, translateY: top + height } });
-      translateX += Math.round(imageWidth + tileGap);
+    const translateY = Math.round(top + height);
+    row.forEach((img, rowIndex) => {
+      const imageWidth =
+        isFilledRow && rowIndex === row.length - 1
+          ? Math.max(1, roundedWrapperWidth - translateX)
+          : Math.round(rowHeight * img.aspectRatio);
+      out.push({ ...img, style: { width: imageWidth, height: rowHeight, translateX, translateY } });
+      translateX += imageWidth + gap;
     });
     row = [];
     rowAspectRatio = 0;
-    height += Math.round(rowHeight + tileGap);
+    height += rowHeight + gap;
   });
   return height;
 }
@@ -90,7 +97,8 @@ function layOutCompact<T extends ImageItem>({
   metrics: DayMetrics;
 }): { groups: LaidOutGroup<T>[]; totalHeight: number } {
   const { groupTitleHeight, dayGap, tileGap } = metrics;
-  const targetRowHeight = wrapperWidth / minAspectRatio;
+  const gap = Math.round(tileGap);
+  const targetRowHeight = Math.round(wrapperWidth / minAspectRatio);
 
   const groups: LaidOutGroup<T>[] = [];
   // The top of the next group's header.
@@ -99,34 +107,35 @@ function layOutCompact<T extends ImageItem>({
   let lineRight: number | null = null;
   const closeLine = () => {
     if (lineRight === null) return;
-    top += groupTitleHeight + Math.round(targetRowHeight + tileGap) + dayGap;
+    top += groupTitleHeight + targetRowHeight + gap + dayGap;
     lineRight = null;
   };
 
   imageData.forEach(g => {
     const aspectRatioSum = g.items.reduce((sum, item) => sum + item.aspectRatio, 0);
-    const shortWidth = aspectRatioSum * targetRowHeight + tileGap * (g.items.length - 1);
+    const shortWidth = aspectRatioSum * targetRowHeight + gap * (g.items.length - 1);
     if (shortWidth <= wrapperWidth) {
-      const width = Math.max(shortWidth, INLINE_GROUP_MIN_WIDTH);
+      const width = Math.max(Math.round(shortWidth), INLINE_GROUP_MIN_WIDTH);
       if (lineRight !== null && lineRight + INLINE_GROUP_GAP + width > wrapperWidth) closeLine();
-      const left = lineRight === null ? 0 : lineRight + INLINE_GROUP_GAP;
+      const left = lineRight === null ? 0 : Math.round(lineRight + INLINE_GROUP_GAP);
       const items: LaidOutTile<T>[] = [];
       let translateX = left;
+      const translateY = Math.round(top + groupTitleHeight);
       g.items.forEach(img => {
-        const imageWidth = targetRowHeight * img.aspectRatio;
+        const imageWidth = Math.round(targetRowHeight * img.aspectRatio);
         items.push({
           ...img,
-          style: { width: imageWidth, height: targetRowHeight, translateX, translateY: top + groupTitleHeight },
+          style: { width: imageWidth, height: targetRowHeight, translateX, translateY },
         });
-        translateX += Math.round(imageWidth + tileGap);
+        translateX += imageWidth + gap;
       });
       groups.push({
         ...g,
         groupTranslateY: top,
         groupTranslateX: left,
-        width: Math.min(width, wrapperWidth - left),
+        width: Math.min(width, Math.round(wrapperWidth) - left),
         items,
-        height: groupTitleHeight + Math.round(targetRowHeight + tileGap),
+        height: groupTitleHeight + targetRowHeight + gap,
       });
       lineRight = left + width;
       return;
@@ -195,8 +204,9 @@ function layOutSquare<T extends ImageItem>({
   tileGap: number;
 }): { groups: LaidOutGroup<T>[]; totalHeight: number } {
   const columns = Math.max(2, Math.round(minAspectRatio));
-  const tileSize = parseFloat(((wrapperWidth - tileGap * (columns - 1)) / columns).toFixed(3));
-  const stride = tileSize + tileGap;
+  const gap = Math.round(tileGap);
+  const tileSize = Math.max(0, Math.floor((wrapperWidth - gap * (columns - 1)) / columns));
+  const stride = tileSize + gap;
   const groups: LaidOutGroup<T>[] = [];
   let globalIndex = 0;
 
@@ -207,8 +217,8 @@ function layOutSquare<T extends ImageItem>({
     g.items.forEach(img => {
       const col = globalIndex % columns;
       const row = Math.floor(globalIndex / columns);
-      const translateX = Math.round(col * stride);
-      const translateY = Math.round(row * stride);
+      const translateX = col * stride;
+      const translateY = row * stride;
       items.push({
         ...img,
         style: { width: tileSize, height: tileSize, translateX, translateY },
@@ -229,7 +239,7 @@ function layOutSquare<T extends ImageItem>({
   });
 
   const rows = globalIndex > 0 ? Math.ceil(globalIndex / columns) : 0;
-  const totalHeight = rows > 0 ? Math.round(rows * stride - tileGap) : 0;
+  const totalHeight = rows > 0 ? rows * stride - gap : 0;
   return { groups, totalHeight };
 }
 

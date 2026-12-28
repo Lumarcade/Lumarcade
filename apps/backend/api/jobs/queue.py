@@ -289,8 +289,11 @@ def reserve_job(user: User, job_type: int) -> LongRunningJob:
         return LongRunningJob.create_job(user=user, job_type=job_type)
 
 
-def enqueue_task(func: TaskFunc, *args: Queueable, **kwargs: Queueable) -> None:
-    store.add(func, args, kwargs)
+def enqueue_task(
+    func: TaskFunc, *args: Queueable, dedupe_key: str = "", **kwargs: Queueable
+) -> None:
+    placement = store.Placement(dedupe_key=dedupe_key) if dedupe_key else None
+    store.add(func, args, kwargs, placement)
 
 
 def enqueue_pieces(job_id: UUID | str, pieces: Iterable[Task]) -> int:

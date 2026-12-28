@@ -6251,6 +6251,8 @@
     "uploadProgress": "正在上传 {{completed}} / {{total}} · {{name}}",
     "uploadSelectedCount": "已选择 {{count}} 个文件",
     "uploadSubfolder": "子文件夹（可选）",
+    "uploadSubfolderPlaceholder": "例如：私密",
+    "thumbsGenerating": "正在后台生成 {{count}} 个缩略图…",
     "uploadTitle": "上传到私密空间",
     "changePassphrase": "修改口令",
     "createAlbum": "创建相册",

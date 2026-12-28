@@ -1,16 +1,16 @@
 import { MantineProvider } from "@mantine/core";
-import React, { act } from "react";
+import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { filesWith } from "../architecture/sources.test-utils";
 import { useCompactToolbar } from "./common/useCompactToolbar";
 import { PageHeader } from "./PageHeader";
-import { MIN_TITLE_WIDTH, titleTooNarrow } from "./usePageHeaderCompact";
+import { COMPACT_HYSTERESIS, EXIT_COMPACT_TITLE_WIDTH, MIN_TITLE_WIDTH, titleTooNarrow } from "./usePageHeaderCompact";
 
 let root: Root;
 let container: HTMLDivElement;
 
-const render = async (element: React.ReactNode) => {
+const render = async (element: ReactNode) => {
   await act(async () => {
     root.render(<MantineProvider>{element}</MantineProvider>);
   });
@@ -152,6 +152,44 @@ describe("the toolbar beside a narrow title", () => {
     expect(titleTooNarrow({ header: 1100, text: 900, actions: 160, labelledActions: 560 })).toBe(false);
     expect(titleTooNarrow({ header: 900, text: MIN_TITLE_WIDTH - 1, actions: 560, labelledActions: 560 })).toBe(true);
     expect(titleTooNarrow({ header: 0, text: 0, actions: 0, labelledActions: 0 })).toBe(false);
+  });
+
+  it("applies hysteresis between entering and exiting compact mode to prevent oscillation", () => {
+    expect(COMPACT_HYSTERESIS).toBeGreaterThanOrEqual(16);
+    expect(COMPACT_HYSTERESIS).toBeLessThanOrEqual(24);
+    expect(EXIT_COMPACT_TITLE_WIDTH).toBe(MIN_TITLE_WIDTH + COMPACT_HYSTERESIS);
+
+    // At the enter threshold (MIN_TITLE_WIDTH), non-compact stays non-compact
+    expect(
+      titleTooNarrow({ header: 900, text: MIN_TITLE_WIDTH, actions: 500, labelledActions: 500, isCompact: false })
+    ).toBe(false);
+    // Just below enter threshold -> enters compact
+    expect(
+      titleTooNarrow({ header: 900, text: MIN_TITLE_WIDTH - 1, actions: 500, labelledActions: 500, isCompact: false })
+    ).toBe(true);
+    // Inside the hysteresis band while compact -> stays compact
+    expect(
+      titleTooNarrow({ header: 900, text: MIN_TITLE_WIDTH + 10, actions: 500, labelledActions: 500, isCompact: true })
+    ).toBe(true);
+    expect(
+      titleTooNarrow({
+        header: 900,
+        text: EXIT_COMPACT_TITLE_WIDTH - 1,
+        actions: 500,
+        labelledActions: 500,
+        isCompact: true,
+      })
+    ).toBe(true);
+    // At or above exit threshold -> leaves compact
+    expect(
+      titleTooNarrow({
+        header: 900,
+        text: EXIT_COMPACT_TITLE_WIDTH,
+        actions: 500,
+        labelledActions: 500,
+        isCompact: true,
+      })
+    ).toBe(false);
   });
 });
 

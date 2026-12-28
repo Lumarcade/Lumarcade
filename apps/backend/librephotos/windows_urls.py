@@ -75,6 +75,7 @@ PRIVATE_SPACE = [
     path("api/vault/albums/", vault.VaultAlbumView.as_view()),
     path("api/vault/roam/", vault.VaultRoamView.as_view()),
     path("api/vault/import/", vault.VaultImportView.as_view()),
+    path("api/vault/thumbs/status/", vault.VaultThumbStatusView.as_view()),
     path("api/vault/albums/<int:album_id>/", vault.VaultAlbumDeleteView.as_view()),
     path("api/vault/albums/<int:album_id>/items/", vault.VaultAlbumItemsView.as_view()),
     path("api/vault/items/", vault.VaultItemsView.as_view()),

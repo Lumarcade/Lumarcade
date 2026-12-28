@@ -65,8 +65,14 @@ export type VaultUpload = z.infer<typeof VaultUpload>;
 export const VaultImportResult = z.object({
   imported: z.number(),
   skipped: z.array(z.string()),
+  queued_thumbs: z.number().optional(),
 });
 export type VaultImportResult = z.infer<typeof VaultImportResult>;
+
+export const VaultThumbStatus = z.object({
+  pending: z.number(),
+});
+export type VaultThumbStatus = z.infer<typeof VaultThumbStatus>;
 
 export const VaultNameEntry = z.object({
   id: IntegerId,

@@ -9,6 +9,8 @@ import { useEffect } from "react";
  * runs at most once a frame and ignores height changes (Pig sets the element's height itself) and
  * a hidden, 0px wide element, which keeps its layout.
  */
+export const MIN_WIDTH_DELTA = 2;
+
 export function useGridResize(ref: RefObject<HTMLElement | null>, onResize: () => void): void {
   const debouncedResize = useDebouncedCallback(onResize, 500);
 
@@ -27,7 +29,7 @@ export function useGridResize(ref: RefObject<HTMLElement | null>, onResize: () =
       frame = window.requestAnimationFrame(() => {
         frame = 0;
         const width = element.offsetWidth;
-        if (width === 0 || width === laidOutWidth) return;
+        if (width === 0 || Math.abs(width - laidOutWidth) < MIN_WIDTH_DELTA) return;
         laidOutWidth = width;
         onResize();
       });

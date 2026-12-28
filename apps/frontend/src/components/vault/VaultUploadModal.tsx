@@ -1,6 +1,6 @@
 import { Button, FileButton, Group, Modal, Progress, Select, Stack, Text, TextInput } from "@mantine/core";
 import { IconUpload as Upload } from "@tabler/icons-react";
-import React, { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useLibraryFoldersQuery } from "../../api_client/user/hooks/useLibraryFolders";
 import { useUploadVaultItemsMutation, type VaultUploadProgress } from "../../api_client/vault/hooks";
@@ -108,7 +108,7 @@ export function VaultUploadModal({ opened, onClose, albumId, grant, onUploaded }
         {selectedFolder !== DEFAULT_VAULT_OPTION ? (
           <TextInput
             label={t("vault.uploadSubfolder")}
-            placeholder="例如：私密"
+            placeholder={t("vault.uploadSubfolderPlaceholder")}
             value={subfolder}
             onChange={event => setSubfolder(event.currentTarget.value)}
             disabled={busy}

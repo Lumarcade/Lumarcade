@@ -72,4 +72,41 @@ describe("square grid layout (no timeline headers)", () => {
     expect(imageData[1]?.style.width).toBe(imageData[0]?.style.width);
     expect(imageData[2]?.style.width).toBe(imageData[0]?.style.width);
   });
+
+  it("uses consistent integer rounding for tile size and translates across layouts", () => {
+    const groups = [
+      {
+        date: "2026-12-07",
+        location: "",
+        items: [
+          { id: "1", aspectRatio: 1.3333 },
+          { id: "2", aspectRatio: 0.7777 },
+          { id: "3", aspectRatio: 1.618 },
+          { id: "4", aspectRatio: 1.2 },
+          { id: "5", aspectRatio: 0.9 },
+        ],
+      },
+      {
+        date: "2026-12-06",
+        location: "",
+        items: [{ id: "6", aspectRatio: 1.3333 }],
+      },
+    ];
+
+    for (const gridLayout of ["standard", "compact", "square"] as const) {
+      const { imageData } = computeLayoutGroups({
+        imageData: groups,
+        settings: { ...baseSettings, gridLayout },
+        wrapperWidth: 1003,
+        scaleOfImages: 1,
+      });
+      const allTiles = imageData.flatMap(g => g.items);
+      for (const tile of allTiles) {
+        expect(Number.isInteger(tile.style.width)).toBe(true);
+        expect(Number.isInteger(tile.style.height)).toBe(true);
+        expect(Number.isInteger(tile.style.translateX)).toBe(true);
+        expect(Number.isInteger(tile.style.translateY)).toBe(true);
+      }
+    }
+  });
 });

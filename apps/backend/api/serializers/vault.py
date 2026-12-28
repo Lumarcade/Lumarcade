@@ -234,3 +234,7 @@ class VaultItemNameResponse(serializers.Serializer[Any]):
 class VaultItemNameListResponse(serializers.Serializer[Any]):
     count = serializers.IntegerField()
     results = VaultItemNameResponse(many=True)
+
+
+class VaultThumbStatusResponse(serializers.Serializer[Any]):
+    pending = serializers.IntegerField()
