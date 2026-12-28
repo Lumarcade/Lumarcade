@@ -64,6 +64,22 @@ export default function TabsLayout() {
         }}
       />
       <Tabs.Screen
+        name="reels"
+        options={{
+          title: t("tabs.reels"),
+          tabBarLabel: t("tabs.reels"),
+          tabBarIcon: tabIcon("play-circle", "play-circle-outline"),
+        }}
+      />
+      <Tabs.Screen
+        name="roam"
+        options={{
+          title: t("tabs.roam"),
+          tabBarLabel: t("tabs.roam"),
+          tabBarIcon: tabIcon("compass", "compass-outline"),
+        }}
+      />
+      <Tabs.Screen
         name="search"
         options={{
           title: t("tabs.search"),

@@ -81,6 +81,8 @@ export const en = {
     search: "Search",
     backup: "Backup",
     profile: "Profile",
+    reels: "Reels",
+    roam: "Roam",
   },
   // The avatar in the top-right corner and the screen it opens.
   account: {
@@ -1681,6 +1683,32 @@ export const en = {
     noFolders: "No folders yet",
     photos: "Photos",
     subfolders: "Folders",
+  },
+  reels: {
+    play: "Play video",
+    pause: "Pause video",
+    speed: "Speed",
+    info: "Info",
+    infoTitle: "Video details",
+    duration: "Duration",
+    trashTitle: "Move video to trash?",
+    trashBody: "The video is moved to the trash and can be restored from Library → Trash.",
+    trashed: "Moved to trash",
+    emptyTitle: "No videos to play",
+    emptySubtitle: "Add videos to your library or switch orientation filter.",
+    orientation: {
+      all: "All",
+      portrait: "Portrait",
+      landscape: "Landscape",
+    },
+  },
+  roam: {
+    title: "Photo Roam",
+    shuffle: "Shuffle",
+    prev: "Previous",
+    next: "Next",
+    emptyTitle: "No photos to roam",
+    emptySubtitle: "Your library has no photos available right now.",
   },
 } as const;
 
