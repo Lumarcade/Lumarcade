@@ -11,6 +11,7 @@ const stubs = vi.hoisted(() => ({
   resolve: vi.fn<(variables: unknown, options?: unknown) => void>(),
   dismiss: vi.fn<(id: string, options?: unknown) => void>(),
   revert: vi.fn<(id: string, options?: unknown) => void>(),
+  updateMeta: vi.fn<(variables: unknown, options?: unknown) => void>(),
 }));
 
 vi.mock("./SmartPick", () => ({ SmartPick: () => null }));
@@ -20,6 +21,7 @@ vi.mock("../../api_client/duplicates", () => ({
   useResolveDuplicateMutation: () => ({ mutate: stubs.resolve, isPending: false }),
   useDismissDuplicateMutation: () => ({ mutate: stubs.dismiss, isPending: false }),
   useRevertDuplicateMutation: () => ({ mutate: stubs.revert, isPending: false }),
+  useUpdateDuplicateMetaMutation: () => ({ mutate: stubs.updateMeta, isPending: false }),
 }));
 
 const group: DuplicateDetail = {
@@ -34,7 +36,11 @@ const group: DuplicateDetail = {
   created_at: "2026-10-01T00:00:00Z",
   updated_at: "2026-10-01T00:00:00Z",
   kept_photo_hash: null,
+  suggested_photo_id: null,
   suggested_photo_hash: null,
+  match_reasons: [],
+  note: null,
+  user_tags: [],
   photos: [
     {
       id: "p1",
@@ -96,6 +102,7 @@ beforeEach(() => {
   stubs.resolve.mockReset();
   stubs.dismiss.mockReset();
   stubs.revert.mockReset();
+  stubs.updateMeta.mockReset();
   container = document.createElement("div");
   document.body.appendChild(container);
   root = createRoot(container);
@@ -171,5 +178,60 @@ describe("DuplicateModal", () => {
 
     await act(async () => showMore?.click());
     expect(container.textContent).toContain("1029 × 1000");
+  });
+
+  it("renders match reason badges, honors suggested_photo_id, and saves note & tags", async () => {
+    stubs.duplicate = {
+      ...group,
+      duplicate_type: "quick_match",
+      duplicate_type_display: "Quick Matches",
+      match_reasons: ["same_size", "duration_within_1s"],
+      suggested_photo_id: "p1",
+      note: "existing note",
+      user_tags: ["family"],
+    };
+
+    await render();
+
+    expect(container.textContent).toContain(i18n.t("duplicates.reasons.same_size_duration"));
+    expect(container.textContent).toContain("#family");
+
+    const keep = button(i18n.t("duplicates.keepandtrash"));
+    await act(async () => keep?.click());
+    expect(stubs.resolve).toHaveBeenCalledWith(
+      { id: "dup-1", keep_photo_id: "p1", trash_others: true },
+      expect.anything()
+    );
+
+    const toggle = button(i18n.t("duplicates.metaToggle"));
+    expect(toggle).toBeDefined();
+    await act(async () => toggle?.click());
+
+    const tagInput = container.querySelector<HTMLInputElement>(
+      `input[placeholder="${i18n.t("duplicates.tagPlaceholder")}"]`
+    );
+    expect(tagInput).not.toBeNull();
+    if (tagInput) {
+      await act(async () => {
+        const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
+        setter?.call(tagInput, "trip");
+        tagInput.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+    }
+    const addTagBtn = button(i18n.t("duplicates.addTag"));
+    await act(async () => addTagBtn?.click());
+
+    const saveMetaBtn = button(i18n.t("duplicates.saveMeta"));
+    await act(async () => saveMetaBtn?.click());
+    expect(stubs.updateMeta).toHaveBeenCalledWith(
+      {
+        id: "dup-1",
+        patch: {
+          note: "existing note",
+          user_tags: ["family", "trip"],
+        },
+      },
+      expect.anything()
+    );
   });
 });

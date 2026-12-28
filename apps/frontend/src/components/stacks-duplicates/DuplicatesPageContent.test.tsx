@@ -12,7 +12,7 @@
  */
 import { ApiError } from "@librephotos/api-client";
 import { MantineProvider } from "@mantine/core";
-import React, { act } from "react";
+import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import i18n from "../../i18n";
@@ -31,6 +31,7 @@ const stubs = vi.hoisted(() => {
   return {
     deleteDuplicate: vi.fn<(id: string) => Promise<void>>(),
     detectDuplicates: vi.fn<(options: Record<string, unknown>) => void>(),
+    quickScan: vi.fn<(options: Record<string, unknown>, callback?: unknown) => void>(),
     dismissDuplicate: vi.fn<(id: string) => void>(),
     autoResolve: vi.fn<(request: { ids: string[]; trashOthers?: boolean }, options?: unknown) => void>(),
     user: undefined as { duplicate_sensitivity: string; duplicate_clear_existing: boolean } | undefined,
@@ -62,6 +63,8 @@ vi.mock("../../api_client/duplicates", () => {
   return {
     useDeleteDuplicateMutation: () => ({ mutateAsync: stubs.deleteDuplicate }),
     useDetectDuplicatesMutation: () => ({ mutate: stubs.detectDuplicates, isPending: false }),
+    useQuickScanDuplicatesMutation: () => ({ mutate: stubs.quickScan, isPending: false }),
+    useUpdateDuplicateMetaMutation: idle,
     useDismissDuplicateMutation: () => ({ mutate: stubs.dismissDuplicate, isPending: false }),
     useAutoResolveDuplicatesMutation: () => ({ mutate: stubs.autoResolve, isPending: false }),
     usePreviewDuplicatesMutation: () => ({ mutate: vi.fn<(...args: unknown[]) => void>(), isPending: false }),
@@ -117,6 +120,7 @@ beforeAll(async () => {
 beforeEach(() => {
   stubs.deleteDuplicate.mockReset().mockResolvedValue(undefined);
   stubs.detectDuplicates.mockReset();
+  stubs.quickScan.mockReset();
   stubs.dismissDuplicate.mockReset();
   stubs.autoResolve.mockReset();
   stubs.user = undefined;
@@ -244,9 +248,25 @@ describe("detection options", { timeout: 15_000 }, () => {
     // A window focus reads the user's settings again.
     stubs.user = { ...stubs.user };
     await render();
-    await click(button("Detect duplicates"));
+    await click(button(i18n.t("duplicates.deepScan")));
 
     expect(stubs.detectDuplicates).toHaveBeenCalledWith(expect.objectContaining({ clear_pending: true }));
+  });
+
+  it("triggers quick scan in strict and loose video modes", async () => {
+    await render();
+    await click(button(i18n.t("duplicates.quickScan")));
+    expect(stubs.quickScan).toHaveBeenCalledWith({ mode: "strict" }, expect.anything());
+
+    const looseSwitch = rendered(
+      Array.from(container.querySelectorAll<HTMLInputElement>("input[type=checkbox]")).find(input =>
+        input.closest(".mantine-Switch-root")?.textContent?.includes(i18n.t("duplicates.quickScanLooseVideo"))
+      ),
+      "the loose video quick scan switch"
+    );
+    await click(looseSwitch);
+    await click(button(i18n.t("duplicates.quickScan")));
+    expect(stubs.quickScan).toHaveBeenLastCalledWith({ mode: "loose" }, expect.anything());
   });
 });
 

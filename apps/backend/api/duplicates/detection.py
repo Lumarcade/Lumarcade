@@ -31,6 +31,7 @@ from api.duplicates.perceptual_hash import (
     HEX64_HASH,
     hamming_distance,
 )
+from api.duplicates.quick_scan import extra_group_match_reasons
 from api.lazy_import import LazyModule
 from api.models import Photo
 from api.models.duplicate import Duplicate
@@ -225,6 +226,8 @@ def detect_exact_copies(
 
     # Use Union-Find to merge overlapping groups
     uf = UnionFind()
+    image_hash_matched_ids: set[UUID] = set()
+    md5_matched_ids: set[UUID] = set()
 
     # Process image_hash groups
     # Note: We need to iterate through the queryset, which will load the hashes into memory
@@ -247,6 +250,7 @@ def detect_exact_copies(
         )
 
         if len(photo_ids) >= 2:
+            image_hash_matched_ids.update(photo_ids)
             first = photo_ids[0]
             for pid in photo_ids[1:]:
                 uf.union(first, pid)
@@ -272,6 +276,7 @@ def detect_exact_copies(
         )
 
         if len(photo_ids) >= 2:
+            md5_matched_ids.update(photo_ids)
             first = photo_ids[0]
             for pid in photo_ids[1:]:
                 uf.union(first, pid)
@@ -290,13 +295,22 @@ def detect_exact_copies(
             continue
 
         # Get Photo objects for this group
-        group_photos = Photo.objects.filter(id__in=photo_id_group)
+        group_photos = list(
+            Photo.objects.filter(id__in=photo_id_group).select_related("metadata")
+        )
+        reasons: list[str] = []
+        if any(pid in md5_matched_ids for pid in photo_id_group):
+            reasons.append("exact_md5")
+        if any(pid in image_hash_matched_ids for pid in photo_id_group):
+            reasons.append("same_image_hash")
+        reasons.extend(extra_group_match_reasons(group_photos))
 
         # Create or merge duplicate group using the helper method
         duplicate = Duplicate.create_or_merge(
             owner=user,
             duplicate_type=Duplicate.DuplicateType.EXACT_COPY,
             photos=group_photos,
+            match_reasons=reasons,
         )
 
         if duplicate:
@@ -514,14 +528,21 @@ def detect_visual_duplicates(
             continue
 
         # Get Photo objects for this group
-        group_photos = Photo.objects.filter(id__in=group)
+        group_photos = list(
+            Photo.objects.filter(id__in=group).select_related("metadata")
+        )
+        root = uf.find(group[0])
+        distances = distances_by_root.get(root) or []
+        reasons: list[str] = [f"phash_dist:{min(distances)}"] if distances else []
+        reasons.extend(extra_group_match_reasons(group_photos))
 
         # Create or merge duplicate group
         duplicate = Duplicate.create_or_merge(
             owner=user,
             duplicate_type=Duplicate.DuplicateType.VISUAL_DUPLICATE,
             photos=group_photos,
-            similarity_score=similarity_of(uf.find(group[0])),
+            similarity_score=similarity_of(root),
+            match_reasons=reasons,
         )
 
         if duplicate:

@@ -20,7 +20,7 @@ class DuplicateListQuery(serializers.Serializer[None]):
     duplicate_type = serializers.CharField(
         required=False,
         allow_blank=True,
-        help_text="Filter by duplicate type: exact_copy, visual_duplicate",
+        help_text="Filter by duplicate type: exact_copy, visual_duplicate, quick_match",
     )
     status = serializers.CharField(
         required=False,
@@ -88,6 +88,13 @@ class DuplicateListItemSerializer(serializers.Serializer[None]):
     similarity_score = serializers.FloatField(
         allow_null=True, help_text="Visual duplicates: 0 to 1, higher is more similar"
     )
+    match_reasons = serializers.ListField(
+        child=serializers.CharField(), default=list
+    )
+    note = serializers.CharField(allow_null=True, allow_blank=True, required=False)
+    user_tags = serializers.ListField(
+        child=serializers.CharField(), default=list
+    )
     created_at = serializers.DateTimeField()
     kept_photo = PhotoGroupThumbnailSerializer(allow_null=True)
     preview_photos = PhotoGroupThumbnailSerializer(
@@ -129,9 +136,17 @@ class DuplicateDetailSerializer(serializers.Serializer[None]):
         help_text="Bytes freed by trashing all but the kept photo"
     )
     similarity_score = serializers.FloatField(allow_null=True)
+    match_reasons = serializers.ListField(
+        child=serializers.CharField(), default=list
+    )
+    note = serializers.CharField(allow_null=True, allow_blank=True, required=False)
+    user_tags = serializers.ListField(
+        child=serializers.CharField(), default=list
+    )
     created_at = serializers.DateTimeField()
     updated_at = serializers.DateTimeField()
     kept_photo_hash = serializers.CharField(allow_null=True)
+    suggested_photo_id = serializers.UUIDField(allow_null=True, required=False)
     suggested_photo_hash = serializers.CharField(
         allow_null=True, help_text="The photo the server would keep"
     )
@@ -141,6 +156,7 @@ class DuplicateDetailSerializer(serializers.Serializer[None]):
 class DuplicateCountsByTypeSerializer(serializers.Serializer[None]):
     exact_copy = serializers.IntegerField()
     visual_duplicate = serializers.IntegerField()
+    quick_match = serializers.IntegerField()
 
 
 class DuplicateStatsSerializer(serializers.Serializer[None]):

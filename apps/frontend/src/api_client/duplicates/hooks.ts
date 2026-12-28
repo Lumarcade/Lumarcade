@@ -1,5 +1,11 @@
 ﻿import { duplicateKeys, endpoints } from "@librephotos/api-client";
-import type { DetectDuplicatesRequest, DuplicateType, ReviewStatus } from "@librephotos/api-client";
+import type {
+  DetectDuplicatesRequest,
+  DuplicateMetaPatch,
+  DuplicateType,
+  QuickDuplicateScanRequest,
+  ReviewStatus,
+} from "@librephotos/api-client";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiClient } from "../api";
 import { startJob } from "../jobs/startJob";
@@ -46,6 +52,31 @@ export const useDetectDuplicatesMutation = () => {
 };
 
 export * from "./hooks/usePreviewDuplicatesMutation";
+
+// Synchronous metadata-only quick duplicate scan (1.9.0.13)
+export const useQuickScanDuplicatesMutation = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (options: QuickDuplicateScanRequest = {}) => endpoints.quickScanDuplicates(apiClient, options),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: duplicateKeys.all });
+      void queryClient.invalidateQueries({ queryKey: duplicateKeys.stats() });
+    },
+  });
+};
+
+// Update duplicate group note and manual tags (1.9.0.13)
+export const useUpdateDuplicateMetaMutation = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, patch }: { id: string; patch: DuplicateMetaPatch }) =>
+      endpoints.updateDuplicateMeta(apiClient, id, patch),
+    onSuccess: (_, { id }) => {
+      void queryClient.invalidateQueries({ queryKey: duplicateKeys.detail(id) });
+      void queryClient.invalidateQueries({ queryKey: duplicateKeys.all });
+    },
+  });
+};
 
 // Resolve many groups at once: each keeps the server's suggested photo (1.6.0.37)
 export const useAutoResolveDuplicatesMutation = () => {

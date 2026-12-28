@@ -153,17 +153,23 @@ export function DuplicatePhotoCard({
         )}
 
         {showSelectButton && (
-          <Button
-            // The kept copy is tonal in the accent, the others quiet: no filled button outside a dialog
-            variant={isSelected ? "light" : "default"}
-            leftSection={isSelected ? <IconCheck size={16} /> : null}
-            onClick={onSelect}
-            fullWidth
-            size="sm"
-            mt="auto"
-          >
-            {isSelected ? t("duplicates.selected") : t("duplicates.select")}
-          </Button>
+          <Stack gap={4} mt="auto">
+            {!isSelected && (
+              <Badge size="xs" variant="light" color="red" fullWidth>
+                {t("duplicates.willTrash")}
+              </Badge>
+            )}
+            <Button
+              // The kept copy is tonal in the accent, the others quiet: no filled button outside a dialog
+              variant={isSelected ? "light" : "default"}
+              leftSection={isSelected ? <IconCheck size={16} /> : null}
+              onClick={onSelect}
+              fullWidth
+              size="sm"
+            >
+              {isSelected ? t("duplicates.selected") : t("duplicates.select")}
+            </Button>
+          </Stack>
         )}
       </Stack>
     </MediaCard>

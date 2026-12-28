@@ -8,7 +8,7 @@ import { MaybeFlag, PageFields } from "./common";
  * Organizational grouping (bursts, brackets, manual) is in ./stacks.
  */
 
-export const DuplicateType = z.enum(["exact_copy", "visual_duplicate"]);
+export const DuplicateType = z.enum(["exact_copy", "visual_duplicate", "quick_match"]);
 export type DuplicateType = z.infer<typeof DuplicateType>;
 
 export const ReviewStatus = z.enum(["pending", "resolved", "dismissed"]);
@@ -51,6 +51,9 @@ export const DuplicateListItem = z.object({
   photo_count: z.number(),
   potential_savings: z.number(),
   similarity_score: z.number().nullable(),
+  match_reasons: z.string().array().default([]),
+  note: z.string().nullable().optional(),
+  user_tags: z.string().array().default([]),
   created_at: z.string(),
   kept_photo: DuplicateThumbnail.nullable(),
   preview_photos: DuplicateThumbnail.array(),
@@ -76,9 +79,13 @@ export const DuplicateDetail = z.object({
   photo_count: z.number(),
   potential_savings: z.number(),
   similarity_score: z.number().nullable(),
+  match_reasons: z.string().array().default([]),
+  note: z.string().nullable().optional(),
+  user_tags: z.string().array().default([]),
   created_at: z.string(),
   updated_at: z.string(),
   kept_photo_hash: z.string().nullable(),
+  suggested_photo_id: z.string().nullable().optional(),
   suggested_photo_hash: z.string().nullable(),
   photos: DuplicatePhoto.array(),
 });
@@ -141,3 +148,40 @@ export const DuplicatePreview = z.object({
   photos: z.number(),
 });
 export type DuplicatePreview = z.infer<typeof DuplicatePreview>;
+
+export const QuickDuplicateScanMode = z.enum(["strict", "loose"]);
+export type QuickDuplicateScanMode = z.infer<typeof QuickDuplicateScanMode>;
+
+export type QuickDuplicateScanRequest = {
+  mode?: QuickDuplicateScanMode;
+  dry_run?: boolean;
+};
+
+/** `POST /windows/duplicates/quick-scan/`: synchronous metadata-only duplicate scan. */
+export const QuickDuplicateScanResponse = z.object({
+  mode: QuickDuplicateScanMode,
+  dry_run: z.boolean(),
+  groups_found: z.number(),
+  groups_created: z.number(),
+  groups_updated: z.number(),
+  groups_cleared: z.number(),
+  photos_matched: z.number(),
+  video_groups: z.number(),
+  photo_groups: z.number(),
+  elapsed_ms: z.number(),
+});
+export type QuickDuplicateScanResponse = z.infer<typeof QuickDuplicateScanResponse>;
+
+export type DuplicateMetaPatch = {
+  note?: string | null;
+  user_tags?: string[];
+};
+
+/** `PATCH /windows/duplicates/{id}/meta/`: updated note, manual tags, and match reasons. */
+export const DuplicateMetaResponse = z.object({
+  id: z.string(),
+  note: z.string().nullable(),
+  user_tags: z.string().array(),
+  match_reasons: z.string().array(),
+});
+export type DuplicateMetaResponse = z.infer<typeof DuplicateMetaResponse>;

@@ -1780,11 +1780,13 @@
     "review": "Review duplicate",
     "desc": {
       "exact_copy": "These are exact copies of the same file (identical content).",
-      "visual_duplicate": "These photos look visually similar but may have different resolutions or quality."
+      "visual_duplicate": "These photos look visually similar but may have different resolutions or quality.",
+      "quick_match": "These are fast candidate matches grouped by file size, resolution, or video duration."
     },
     "types": {
       "exact_copy": "Exact copies",
-      "visual_duplicate": "Visual duplicates"
+      "visual_duplicate": "Visual duplicates",
+      "quick_match": "Quick matches"
     },
     "similarpercent": "({{percent}}% similar)",
     "resolvedInfo": "This duplicate was resolved. Some photos were moved to trash.",
@@ -1828,7 +1830,35 @@
     "autoResolveTitle_other": "Resolve {{count}} duplicate groups?",
     "autoResolveMessage": "Each group keeps its sharpest photo; the others go to the trash, which you can restore until the trash is emptied.",
     "autoResolved_one": "Resolved 1 group, {{trashed}} photo(s) moved to the trash",
-    "autoResolved_other": "Resolved {{resolved}} groups, {{trashed}} photos moved to the trash"
+    "autoResolved_other": "Resolved {{resolved}} groups, {{trashed}} photos moved to the trash",
+    "quickScan": "Quick scan (instant)",
+    "quickScanLooseVideo": "Loose: match video duration only",
+    "quickScanResult_one": "Quick scan finished in {{elapsedMs}} ms: found {{groups}} group ({{photos}} items)",
+    "quickScanResult_other": "Quick scan finished in {{elapsedMs}} ms: found {{groups}} groups ({{photos}} items)",
+    "quickScanEmpty": "Quick scan finished in {{elapsedMs}} ms: no candidate duplicates found",
+    "deepScan": "Deep scan (background)",
+    "willTrash": "Moves to trash",
+    "hasNote": "Note",
+    "metaToggle": "Notes & tags",
+    "noteLabel": "Note",
+    "notePlaceholder": "Add a note about this duplicate group...",
+    "tagsLabel": "Manual tags",
+    "tagPlaceholder": "Type a tag and press Enter or Add",
+    "addTag": "Add tag",
+    "removeTag": "Remove tag {{tag}}",
+    "saveMeta": "Save note & tags",
+    "metaSaved": "Note and tags saved",
+    "reasons": {
+      "same_size_duration": "Same size + duration",
+      "same_duration_loose": "Same duration (loose)",
+      "same_size_resolution": "Same size + resolution",
+      "exact_content": "Identical file",
+      "visual_similar": "Similar image",
+      "visual_similar_dist": "Similar image (distance {{distance}})",
+      "same_size": "Same size",
+      "same_resolution": "Same resolution",
+      "duration_within_1s": "Same duration"
+    }
   },
   "stacks": {
     "title": "Photo stacks",

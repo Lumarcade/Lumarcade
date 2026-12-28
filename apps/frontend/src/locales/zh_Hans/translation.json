@@ -1814,11 +1814,13 @@
     "review": "审核重复项",
     "desc": {
       "exact_copy": "这些是同一文件的完全副本（内容相同）。",
-      "visual_duplicate": "这些照片看起来很相似，但分辨率或画质可能不同。"
+      "visual_duplicate": "这些照片看起来很相似，但分辨率或画质可能不同。",
+      "quick_match": "这些是按大小、分辨率或视频时长快速筛出的候选重复项。"
     },
     "types": {
       "exact_copy": "完全副本",
-      "visual_duplicate": "视觉重复项"
+      "visual_duplicate": "视觉重复项",
+      "quick_match": "极速粗查"
     },
     "similarpercent": "（相似度 {{percent}}%）",
     "resolvedInfo": "此重复组已处理，部分照片已移至回收站。",
@@ -1862,7 +1864,35 @@
     "autoResolveTitle_other": "处理 {{count}} 组重复项？",
     "autoResolveMessage": "每组将保留最清晰的一份，其余移入回收站（清空前随时可恢复）。",
     "autoResolved_one": "已处理 1 组，{{trashed}} 个项目已移入回收站",
-    "autoResolved_other": "已处理 {{resolved}} 组，{{trashed}} 个项目已移入回收站"
+    "autoResolved_other": "已处理 {{resolved}} 组，{{trashed}} 个项目已移入回收站",
+    "quickScan": "极速粗查（秒出）",
+    "quickScanLooseVideo": "宽松：视频只看同时长",
+    "quickScanResult_one": "极速粗查完成（{{elapsedMs}} 毫秒）：发现 {{groups}} 组（共 {{photos}} 项）",
+    "quickScanResult_other": "极速粗查完成（{{elapsedMs}} 毫秒）：发现 {{groups}} 组（共 {{photos}} 项）",
+    "quickScanEmpty": "极速粗查完成（{{elapsedMs}} 毫秒）：未发现新的候选重复项",
+    "deepScan": "后台精查（深度慢跑）",
+    "willTrash": "将移入回收站",
+    "hasNote": "有备注",
+    "metaToggle": "备注与手动标签",
+    "noteLabel": "备注",
+    "notePlaceholder": "记录这组重复项的处理说明或来源…",
+    "tagsLabel": "手动标签",
+    "tagPlaceholder": "输入标签后回车或点击添加",
+    "addTag": "添加标签",
+    "removeTag": "移除标签 {{tag}}",
+    "saveMeta": "保存备注与标签",
+    "metaSaved": "备注与标签已保存",
+    "reasons": {
+      "same_size_duration": "同大小+同时长",
+      "same_duration_loose": "仅同时长（宽松）",
+      "same_size_resolution": "同大小+同分辨率",
+      "exact_content": "原文件相同",
+      "visual_similar": "封面相似",
+      "visual_similar_dist": "封面相似（差异 {{distance}}）",
+      "same_size": "同大小",
+      "same_resolution": "同分辨率",
+      "duration_within_1s": "同时长"
+    }
   },
   "stacks": {
     "title": "照片堆叠",

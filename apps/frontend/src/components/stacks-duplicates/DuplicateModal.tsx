@@ -1,7 +1,22 @@
 import type { DuplicatePhoto } from "@librephotos/api-client";
-import { Box, Button, Divider, Group, Modal, ScrollArea, SimpleGrid, Stack, Text } from "@mantine/core";
+import {
+  ActionIcon,
+  Badge,
+  Box,
+  Button,
+  Collapse,
+  Divider,
+  Group,
+  Modal,
+  ScrollArea,
+  SimpleGrid,
+  Stack,
+  Text,
+  Textarea,
+  TextInput,
+} from "@mantine/core";
 import { useDisclosure } from "@mantine/hooks";
-import { IconArrowBackUp, IconCheck, IconX } from "@tabler/icons-react";
+import { IconArrowBackUp, IconCheck, IconChevronDown, IconChevronUp, IconTag, IconX } from "@tabler/icons-react";
 import React, { useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
@@ -9,15 +24,138 @@ import {
   useDuplicateQuery,
   useResolveDuplicateMutation,
   useRevertDuplicateMutation,
+  useUpdateDuplicateMetaMutation,
 } from "../../api_client/duplicates";
+import { notification } from "../../service/notifications";
 import { PageLoader } from "../common/PageLoader";
 import { Lightbox } from "../lightbox";
 import { DuplicatePhotoCard } from "./DuplicatePhotoCard";
+import { formatMatchReasonBadges, pickDefaultDuplicatePhoto } from "./duplicateReasons";
 import classes from "./DuplicatesPageContent.module.css";
 import { getDuplicateTypeIcon } from "./duplicateTypeDisplay";
 import { SmartPick } from "./SmartPick";
 
 const PAGE_SIZE = 24;
+
+function DuplicateMetaEditor({
+  duplicateId,
+  initialNote,
+  initialTags,
+}: {
+  duplicateId: string;
+  initialNote: string | null | undefined;
+  initialTags: string[] | undefined;
+}) {
+  const { t } = useTranslation();
+  const [metaOpened, { toggle: toggleMeta }] = useDisclosure(false);
+  const [noteDraft, setNoteDraft] = useState(initialNote ?? "");
+  const [tagsDraft, setTagsDraft] = useState<string[]>(initialTags ?? []);
+  const [tagInput, setTagInput] = useState("");
+  const { mutate: updateMeta, isPending: isSavingMeta } = useUpdateDuplicateMetaMutation();
+
+  React.useEffect(() => {
+    setNoteDraft(initialNote ?? "");
+    setTagsDraft(initialTags ?? []);
+    setTagInput("");
+  }, [duplicateId, initialNote, initialTags]);
+
+  const addDraftTag = () => {
+    const cleaned = tagInput.trim();
+    if (!cleaned) return;
+    if (tagsDraft.includes(cleaned) || tagsDraft.length >= 20) {
+      setTagInput("");
+      return;
+    }
+    setTagsDraft(prev => [...prev, cleaned]);
+    setTagInput("");
+  };
+
+  const handleSaveMeta = () => {
+    updateMeta(
+      { id: duplicateId, patch: { note: noteDraft.trim() || null, user_tags: tagsDraft } },
+      { onSuccess: () => notification.success(t("duplicates.metaSaved")) }
+    );
+  };
+
+  return (
+    <Box>
+      <Button
+        size="xs"
+        variant="subtle"
+        leftSection={<IconTag size={14} />}
+        rightSection={metaOpened ? <IconChevronUp size={14} /> : <IconChevronDown size={14} />}
+        onClick={toggleMeta}
+      >
+        {t("duplicates.metaToggle")}
+      </Button>
+      <Collapse expanded={metaOpened}>
+        <Stack gap="xs" mt="xs" p="xs" bd="1px solid var(--mantine-color-default-border)" style={{ borderRadius: 8 }}>
+          <Textarea
+            size="xs"
+            label={t("duplicates.noteLabel")}
+            placeholder={t("duplicates.notePlaceholder")}
+            value={noteDraft}
+            onChange={e => setNoteDraft(e.currentTarget.value)}
+            autosize
+            minRows={2}
+            maxRows={4}
+            maxLength={2000}
+          />
+          <Group gap="xs" align="flex-end">
+            <TextInput
+              size="xs"
+              flex={1}
+              label={t("duplicates.tagsLabel")}
+              placeholder={t("duplicates.tagPlaceholder")}
+              value={tagInput}
+              onChange={e => setTagInput(e.currentTarget.value)}
+              onKeyDown={e => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  addDraftTag();
+                }
+              }}
+              maxLength={32}
+            />
+            <Button size="xs" variant="default" onClick={addDraftTag}>
+              {t("duplicates.addTag")}
+            </Button>
+          </Group>
+          {tagsDraft.length > 0 && (
+            <Group gap="xs" wrap="wrap">
+              {tagsDraft.map(tag => (
+                <Badge
+                  key={tag}
+                  size="sm"
+                  variant="outline"
+                  color="gray"
+                  rightSection={
+                    <ActionIcon
+                      size="xs"
+                      variant="transparent"
+                      color="gray"
+                      aria-label={t("duplicates.removeTag", { tag })}
+                      onClick={() => setTagsDraft(prev => prev.filter(item => item !== tag))}
+                    >
+                      <IconX size={10} />
+                    </ActionIcon>
+                  }
+                >
+                  #{tag}
+                </Badge>
+              ))}
+            </Group>
+          )}
+          <Group justify="flex-end">
+            <Button size="xs" variant="light" onClick={handleSaveMeta} loading={isSavingMeta}>
+              {t("duplicates.saveMeta")}
+            </Button>
+          </Group>
+        </Stack>
+      </Collapse>
+    </Box>
+  );
+}
 
 export function DuplicateModal({
   duplicateId,
@@ -91,22 +229,10 @@ export function DuplicateModal({
     });
   };
 
-  // Auto-select highest resolution photo when duplicate loads
+  // Auto-select unified best photo when duplicate loads
   React.useEffect(() => {
     if (duplicate?.photos && duplicate.photos.length > 0 && !selectedPhoto) {
-      // First try kept photo
-      const kept = duplicate.photos.find(p => p.is_kept);
-      if (kept) {
-        setSelectedPhoto(kept.id);
-        return;
-      }
-      // Otherwise pick best by resolution then size
-      const best = [...duplicate.photos].sort((a, b) => {
-        const aRes = (a.width || 0) * (a.height || 0);
-        const bRes = (b.width || 0) * (b.height || 0);
-        if (aRes !== bRes) return bRes - aRes;
-        return b.size - a.size;
-      })[0];
+      const best = pickDefaultDuplicatePhoto(duplicate);
       if (best !== undefined) {
         setSelectedPhoto(best.id);
       }
@@ -120,10 +246,14 @@ export function DuplicateModal({
         return t("duplicates.desc.exact_copy");
       case "visual_duplicate":
         return t("duplicates.desc.visual_duplicate");
+      case "quick_match":
+        return t("duplicates.desc.quick_match");
       default:
         return "";
     }
   };
+
+  const reasonBadges = formatMatchReasonBadges(duplicate?.match_reasons, t);
 
   return (
     <>
@@ -183,6 +313,27 @@ export function DuplicateModal({
                 </Text>
               )}
             </Text>
+
+            {(reasonBadges.length > 0 || (duplicate.user_tags?.length ?? 0) > 0) && (
+              <Group gap="xs" wrap="wrap">
+                {reasonBadges.map(label => (
+                  <Badge key={label} size="sm" variant="light" color="brand">
+                    {label}
+                  </Badge>
+                ))}
+                {(duplicate.user_tags ?? []).map(tag => (
+                  <Badge key={tag} size="sm" variant="outline" color="gray">
+                    #{tag}
+                  </Badge>
+                ))}
+              </Group>
+            )}
+
+            <DuplicateMetaEditor
+              duplicateId={duplicateId}
+              initialNote={duplicate.note}
+              initialTags={duplicate.user_tags}
+            />
 
             {!isReviewed && (
               <Text size="sm" c="dimmed">

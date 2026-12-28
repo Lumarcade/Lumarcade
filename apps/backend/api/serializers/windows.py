@@ -2,6 +2,7 @@
 from rest_framework import serializers as s
 
 from api.drf.params import JsonBooleanField, JsonIntegerField, JsonStringField
+from api.models.duplicate import normalize_user_tags
 
 
 class WatchStatus(s.Serializer):
@@ -255,3 +256,44 @@ class YearComparePair(s.Serializer):
 class YearCompareResponse(s.Serializer):
     pair = YearComparePair(allow_null=True)
     remaining = s.IntegerField()
+
+
+class QuickDuplicateScanRequest(s.Serializer):
+    mode = s.ChoiceField(choices=("strict", "loose"), default="strict")
+    dry_run = s.BooleanField(default=False)
+
+
+class QuickDuplicateScanResponse(s.Serializer):
+    mode = s.ChoiceField(choices=("strict", "loose"))
+    dry_run = s.BooleanField()
+    groups_found = s.IntegerField()
+    groups_created = s.IntegerField()
+    groups_updated = s.IntegerField()
+    groups_cleared = s.IntegerField()
+    photos_matched = s.IntegerField()
+    video_groups = s.IntegerField()
+    photo_groups = s.IntegerField()
+    elapsed_ms = s.IntegerField()
+
+
+class DuplicateMetaPatch(s.Serializer):
+    note = s.CharField(
+        required=False, allow_blank=True, allow_null=True, max_length=2000
+    )
+    user_tags = s.ListField(child=s.CharField(allow_blank=True), required=False)
+
+    def validate_user_tags(self, value: list[str]) -> list[str]:
+        cleaned = normalize_user_tags(value)
+        if len(cleaned) > 20:
+            raise s.ValidationError("At most 20 tags are allowed per group.")
+        for tag in cleaned:
+            if len(tag) > 32:
+                raise s.ValidationError("Each tag must be at most 32 characters.")
+        return cleaned
+
+
+class DuplicateMetaResponse(s.Serializer):
+    id = s.UUIDField()
+    note = s.CharField(allow_null=True, allow_blank=True)
+    user_tags = s.ListField(child=s.CharField())
+    match_reasons = s.ListField(child=s.CharField())

@@ -8,6 +8,7 @@ import { buttonRoleProps } from "../../util/a11y";
 import { formatFileSize } from "../../util/fileSize";
 import { PLACEHOLDER_IMAGE } from "../../util/placeholderImage";
 import { MediaCard } from "../common/surfaces/MediaCard";
+import { formatMatchReasonBadges } from "./duplicateReasons";
 import classes from "./DuplicatesPageContent.module.css";
 import { getDuplicateTypeColor, getDuplicateTypeIcon } from "./duplicateTypeDisplay";
 
@@ -33,6 +34,8 @@ export function DuplicateCard({
   const isDismissed = duplicate.review_status === "dismissed";
   const isPending = duplicate.review_status === "pending";
   const typeColor = getDuplicateTypeColor(duplicate.duplicate_type);
+  const reasonBadges = formatMatchReasonBadges(duplicate.match_reasons, t);
+  const userTags = duplicate.user_tags ?? [];
 
   return (
     <MediaCard padding={0} className={classes.groupCard} data-selected={isSelected || undefined}>
@@ -94,6 +97,23 @@ export function DuplicateCard({
           <Tooltip label={t("duplicates.potentialSavings")}>
             <Badge size="sm" variant="outline" color="red">
               {formatFileSize(duplicate.potential_savings, locale)}
+            </Badge>
+          </Tooltip>
+        )}
+        {reasonBadges.map(label => (
+          <Badge key={label} size="xs" variant="light" color="brand">
+            {label}
+          </Badge>
+        ))}
+        {userTags.map(tag => (
+          <Badge key={tag} size="xs" variant="outline" color="gray">
+            #{tag}
+          </Badge>
+        ))}
+        {duplicate.note && (
+          <Tooltip label={duplicate.note} multiline w={260}>
+            <Badge size="xs" variant="dot" color="gray">
+              {t("duplicates.hasNote")}
             </Badge>
           </Tooltip>
         )}

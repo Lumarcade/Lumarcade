@@ -16,6 +16,7 @@ from api.views import (
     scan_triggers,
     transcode_cache,
     vault,
+    windows_duplicates,
     windows_library,
     windows_story,
 )
@@ -36,6 +37,8 @@ LOCAL_TOOLS = [
     path("api/photos/rescan-metadata/", scan_triggers.RescanLibraryMetadataView.as_view()),
     path("api/photos/<uuid:photo_id>/playback/", playback.PhotoPlaybackView.as_view()),
     path("api/duplicates/auto-resolve/", duplicates.DuplicateAutoResolveView.as_view()),
+    path("api/windows/duplicates/quick-scan/", windows_duplicates.QuickDuplicateScanView.as_view()),
+    path("api/windows/duplicates/<uuid:pk>/meta/", windows_duplicates.DuplicateMetaView.as_view()),
     path("api/photos/roam/", roam.PhotoRoamView.as_view(), name="photo_roam"),
     path("api/access/", access.AccessView.as_view(), name="access"),
     path("api/diagnostics/deep/", diagnostics.DiagnosticsDeepStartView.as_view()),

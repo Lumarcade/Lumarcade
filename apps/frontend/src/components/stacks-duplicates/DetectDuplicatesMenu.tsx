@@ -1,5 +1,5 @@
-import { Box, Button, Checkbox, Flex, Group, Menu, SegmentedControl, Stack, Text } from "@mantine/core";
-import { IconChevronDown, IconRefresh } from "@tabler/icons-react";
+import { Box, Button, Checkbox, Flex, Group, Menu, SegmentedControl, Stack, Switch, Text } from "@mantine/core";
+import { IconBolt, IconChevronDown, IconRefresh } from "@tabler/icons-react";
 import type { ChangeEvent, Dispatch, SetStateAction } from "react";
 import { useTranslation } from "react-i18next";
 import { usePreviewDuplicatesMutation } from "../../api_client/duplicates";
@@ -22,12 +22,20 @@ export function DetectDuplicatesMenu({
   setDetectOptions,
   onDetect,
   isDetecting,
+  quickLooseVideo,
+  setQuickLooseVideo,
+  onQuickScan,
+  isQuickScanning,
 }: {
   isPhone: boolean;
   detectOptions: DetectOptions;
   setDetectOptions: Dispatch<SetStateAction<DetectOptions>>;
   onDetect: () => void;
   isDetecting: boolean;
+  quickLooseVideo: boolean;
+  setQuickLooseVideo: Dispatch<SetStateAction<boolean>>;
+  onQuickScan: () => void;
+  isQuickScanning: boolean;
 }) {
   const { t } = useTranslation();
   const preview = usePreviewDuplicatesMutation();
@@ -35,9 +43,33 @@ export function DetectDuplicatesMenu({
     const { checked } = event.currentTarget;
     setDetectOptions(options => ({ ...options, [option]: checked }));
   };
-  // Stacked on phones: side by side the two buttons are wider than the screen
+  // Stacked on phones: side by side the controls are wider than the screen
   return (
-    <Group gap="xs" w={isPhone ? "100%" : undefined}>
+    <Group gap="sm" w={isPhone ? "100%" : undefined} wrap="wrap">
+      <Flex
+        direction={isPhone ? "column" : "row"}
+        align={isPhone ? "stretch" : "center"}
+        gap="xs"
+        w={isPhone ? "100%" : undefined}
+      >
+        <Button
+          variant="filled"
+          color="brand"
+          h={TOOLBAR_CONTROL_HEIGHT}
+          fullWidth={isPhone}
+          leftSection={<IconBolt size={16} />}
+          onClick={onQuickScan}
+          loading={isQuickScanning}
+        >
+          {t("duplicates.quickScan")}
+        </Button>
+        <Switch
+          size="xs"
+          checked={quickLooseVideo}
+          onChange={e => setQuickLooseVideo(e.currentTarget.checked)}
+          label={t("duplicates.quickScanLooseVideo")}
+        />
+      </Flex>
       <Flex direction={isPhone ? "column" : "row"} gap={4} w={isPhone ? "100%" : undefined}>
         <Menu shadow="md" width={300}>
           <Menu.Target>
@@ -123,7 +155,7 @@ export function DetectDuplicatesMenu({
           onClick={onDetect}
           loading={isDetecting}
         >
-          {t("duplicates.detect")}
+          {t("duplicates.deepScan")}
         </Button>
         {/* What the chosen threshold would find, before anything is written (1.6.0.52). */}
         <Button

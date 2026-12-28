@@ -2071,6 +2071,25 @@ export async function detectDuplicates(
   return triggerJob(client, "/duplicates/detect", S.DetectionQueuedResponse, "detect duplicates", options);
 }
 
+/** Run synchronous metadata-only quick duplicate scan. */
+export async function quickScanDuplicates(
+  client: ApiClient,
+  options: S.QuickDuplicateScanRequest = {}
+): Promise<S.QuickDuplicateScanResponse> {
+  const res = await client.post<unknown>("/windows/duplicates/quick-scan/", options);
+  return parseResponse(S.QuickDuplicateScanResponse, res, "quick scan duplicates");
+}
+
+/** Update user note and manual tags on a duplicate group. */
+export async function updateDuplicateMeta(
+  client: ApiClient,
+  duplicateId: string,
+  patch: S.DuplicateMetaPatch
+): Promise<S.DuplicateMetaResponse> {
+  const res = await client.patch<unknown>(`/windows/duplicates/${duplicateId}/meta/`, patch);
+  return parseResponse(S.DuplicateMetaResponse, res, "update duplicate meta");
+}
+
 /* ---- sharing ----------------------------------------------------------- */
 
 /**

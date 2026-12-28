@@ -18,6 +18,7 @@ import {
   useDismissDuplicateMutation,
   useDuplicatesQuery,
   useDuplicateStatsQuery,
+  useQuickScanDuplicatesMutation,
 } from "../../api_client/duplicates";
 import { useFetchUserSelfDetailsQuery } from "../../api_client/user/hooks";
 import { notification } from "../../service/notifications";
@@ -60,6 +61,24 @@ const detectDefaults = (user: User | undefined): DetectOptions => ({
 /** The ids that `settled` (one result per id, in order) says were deleted. */
 const deletedIds = (ids: string[], settled: PromiseSettledResult<unknown>[]) =>
   ids.filter((_, index) => settled[index]?.status === "fulfilled");
+
+function notifyQuickScanResult(
+  result: { groups_found: number; photos_matched: number; elapsed_ms: number },
+  t: ReturnType<typeof useTranslation>["t"]
+) {
+  if (result.groups_found > 0) {
+    notification.success(
+      t("duplicates.quickScanResult", {
+        count: result.groups_found,
+        groups: result.groups_found,
+        photos: result.photos_matched,
+        elapsedMs: result.elapsed_ms,
+      })
+    );
+  } else {
+    notification.info(t("duplicates.quickScanEmpty", { elapsedMs: result.elapsed_ms }));
+  }
+}
 
 export function DuplicatesPageContent() {
   const { t } = useTranslation();
@@ -117,6 +136,8 @@ export function DuplicatesPageContent() {
   const listFailure = useListFailure(duplicatesQuery);
   useStepBackFromMissingPage(page, setPage, duplicatesError);
   const { mutate: detectDuplicates, isPending: isDetecting } = useDetectDuplicatesMutation();
+  const { mutate: quickScan, isPending: isQuickScanning } = useQuickScanDuplicatesMutation();
+  const [quickLooseVideo, setQuickLooseVideo] = useState(false);
   const { mutateAsync: deleteDuplicate } = useDeleteDuplicateMutation();
   const { mutate: dismissDuplicate } = useDismissDuplicateMutation();
 
@@ -126,6 +147,18 @@ export function DuplicatesPageContent() {
 
   const handleDetect = () => {
     detectDuplicates(detectOptions);
+  };
+
+  const handleQuickScan = () => {
+    quickScan(
+      { mode: quickLooseVideo ? "loose" : "strict" },
+      {
+        onSuccess: result => {
+          setPage(1);
+          notifyQuickScanResult(result, t);
+        },
+      }
+    );
   };
 
   // Groups waiting for the delete confirmation. Kept after closing so the
@@ -254,6 +287,10 @@ export function DuplicatesPageContent() {
           setDetectOptions={setDetectOptions}
           onDetect={handleDetect}
           isDetecting={isDetecting}
+          quickLooseVideo={quickLooseVideo}
+          setQuickLooseVideo={setQuickLooseVideo}
+          onQuickScan={handleQuickScan}
+          isQuickScanning={isQuickScanning}
         />
       </Group>
 

@@ -61,6 +61,7 @@ def _shown_photo_count() -> Count:
         "photos",
         filter=Q(photos__removed=False)
         & Q(photos__out_of_library=False)
+        & Q(photos__hidden=False)
         & (Q(photos__in_trashcan=False) | Q(Exists(trashed_by_the_group))),
     )
 
@@ -110,7 +111,9 @@ class DuplicateListView(PaginatedViewMixin, APIView):
         # Serialize manually to include nested photo data
         results: list[dict[str, object]] = []
         for duplicate in self.paginate_queryset(duplicates):
-            photos = duplicate.photos.filter(out_of_library=False, removed=False)[:4]  # Preview first 4 photos
+            photos = duplicate.photos.filter(
+                out_of_library=False, removed=False, hidden=False
+            )[:4]  # Preview first 4 photos
             # photos_count is the Count() annotated in the queryset above; the
             # type checker does not see annotated attributes.
             photos_count: int = getattr(duplicate, "photos_count")
@@ -124,6 +127,9 @@ class DuplicateListView(PaginatedViewMixin, APIView):
                     "photo_count": photos_count,
                     "potential_savings": duplicate.potential_savings,
                     "similarity_score": duplicate.similarity_score,
+                    "match_reasons": list(duplicate.match_reasons or []),
+                    "note": duplicate.note,
+                    "user_tags": list(duplicate.user_tags or []),
                     "created_at": duplicate.created_at,
                     "kept_photo": {
                         "image_hash": duplicate.kept_photo.image_hash,
@@ -173,6 +179,7 @@ class DuplicateDetailView(APIView):
             duplicate.photos.exclude(trashed_elsewhere)
             .exclude(removed=True)
             .exclude(out_of_library=True)
+            .exclude(hidden=True)
             .select_related("thumbnail", "main_file", "metadata")
         )
 
@@ -233,10 +240,16 @@ class DuplicateDetailView(APIView):
                 "photo_count": getattr(duplicate, "photos_count"),
                 "potential_savings": duplicate.potential_savings,
                 "similarity_score": duplicate.similarity_score,
+                "match_reasons": list(duplicate.match_reasons or []),
+                "note": duplicate.note,
+                "user_tags": list(duplicate.user_tags or []),
                 "created_at": duplicate.created_at,
                 "updated_at": duplicate.updated_at,
                 "kept_photo_hash": duplicate.kept_photo.image_hash
                 if duplicate.kept_photo
+                else None,
+                "suggested_photo_id": str(suggested_photo.id)
+                if suggested_photo
                 else None,
                 "suggested_photo_hash": suggested_photo.image_hash
                 if suggested_photo
@@ -499,13 +512,8 @@ class DuplicateStatsView(APIView):
         user = request_user(request)
         duplicates = (
             Duplicate.objects.owned_by(user)
-            .annotate(
-                _all_photos=Count("photos"),
-                _in_library_photos=Count(
-                    "photos", filter=Q(photos__out_of_library=False)
-                ),
-            )
-            .exclude(_all_photos__gt=0, _in_library_photos__lt=2)
+            .annotate(photos_count=_shown_photo_count())
+            .filter(photos_count__gte=2)
         )
 
         # Count by type
@@ -535,14 +543,25 @@ class DuplicateStatsView(APIView):
         # Count photos in duplicate groups
         photos_in_duplicates = (
             Photo.objects.owned_by(user)
-            .filter(duplicates__isnull=False, out_of_library=False)
+            .filter(
+                duplicates__in=duplicates,
+                hidden=False,
+                in_trashcan=False,
+                removed=False,
+                out_of_library=False,
+            )
             .distinct()
             .count()
         )
 
         total_photos = (
             Photo.objects.owned_by(user)
-            .filter(hidden=False, in_trashcan=False, out_of_library=False)
+            .filter(
+                hidden=False,
+                in_trashcan=False,
+                removed=False,
+                out_of_library=False,
+            )
             .count()
         )
 

@@ -22,7 +22,8 @@ from collections.abc import Iterable
 from typing import TYPE_CHECKING
 
 from django.db import models, transaction
-from django.db.models import Model, QuerySet
+from django.db.models import F, Model, QuerySet
+from django.db.models.functions import Length
 from django.utils import timezone
 
 from api.models.scopes import OwnedQuerySet
@@ -67,6 +68,38 @@ def _refresh_counts(counted: Counted) -> None:
     refresh_person_face_counts(person_ids)
 
 
+def normalize_match_reasons(reasons: Iterable[str] | None) -> list[str]:
+    """Strip, drop empties, and deduplicate match reason codes preserving order."""
+    if not reasons:
+        return []
+    seen: set[str] = set()
+    normalized: list[str] = []
+    for raw in reasons:
+        if not isinstance(raw, str):
+            continue
+        code = raw.strip()
+        if code and code not in seen:
+            seen.add(code)
+            normalized.append(code)
+    return normalized
+
+
+def normalize_user_tags(tags: Iterable[str] | None) -> list[str]:
+    """Strip, drop empties, and deduplicate user tags preserving order."""
+    if not tags:
+        return []
+    seen: set[str] = set()
+    normalized: list[str] = []
+    for raw in tags:
+        if not isinstance(raw, str):
+            continue
+        tag = raw.strip()
+        if tag and tag not in seen:
+            seen.add(tag)
+            normalized.append(tag)
+    return normalized
+
+
 class Duplicate(models.Model):
     """
     Represents a group of duplicate photos that should be reviewed.
@@ -80,6 +113,8 @@ class Duplicate(models.Model):
         EXACT_COPY = "exact_copy", "Exact Copies"
         # Visually similar images (similar pHash or CLIP embeddings)
         VISUAL_DUPLICATE = "visual_duplicate", "Visual Duplicates"
+        # Fast metadata-only candidate matches (size/resolution/video duration)
+        QUICK_MATCH = "quick_match", "Quick Matches"
 
     class ReviewStatus(models.TextChoices):
         # User hasn't reviewed yet
@@ -146,6 +181,12 @@ class Duplicate(models.Model):
     # Optional note from user
     note = models.TextField(blank=True, null=True)
 
+    # Structured match reason codes (e.g. same_size, duration_within_1s, exact_md5)
+    match_reasons = models.JSONField(default=list, blank=True)
+
+    # User-assigned tags for this duplicate group
+    user_tags = models.JSONField(default=list, blank=True)
+
     objects = DuplicateQuerySet.as_manager()
 
     class Meta:
@@ -170,17 +211,12 @@ class Duplicate(models.Model):
         Automatically selects the best quality photo as the kept photo.
         Used as a suggestion for the user.
 
-        For EXACT_COPY: Picks the one with shortest path (likely "original")
-        For VISUAL_DUPLICATE: Highest resolution
+        For EXACT_COPY: Picks shortest path -> highest resolution -> largest size -> path -> pk.
+        For VISUAL_DUPLICATE / QUICK_MATCH: Highest resolution -> largest size -> shortest path -> path -> pk.
 
         Returns:
             The best Photo instance or None
         """
-        from django.db.models.functions import Length
-
-        # api.models.photo imports this module.
-        from api.models.photo import highest_resolution_first
-
         photos = self.photos.filter(
             in_trashcan=False, removed=False, out_of_library=False
         )
@@ -188,10 +224,21 @@ class Duplicate(models.Model):
             return None
 
         if self.duplicate_type == self.DuplicateType.EXACT_COPY:
-            # For exact copies, pick the one with shortest path (likely "original")
-            best = photos.order_by(Length("main_file__path")).first()
+            best = photos.order_by(
+                Length("main_file__path").asc(nulls_last=True),
+                (F("metadata__width") * F("metadata__height")).desc(nulls_last=True),
+                F("size").desc(),
+                F("main_file__path").asc(nulls_last=True),
+                "pk",
+            ).first()
         else:
-            best = highest_resolution_first(photos).first()
+            best = photos.order_by(
+                (F("metadata__width") * F("metadata__height")).desc(nulls_last=True),
+                F("size").desc(),
+                Length("main_file__path").asc(nulls_last=True),
+                F("main_file__path").asc(nulls_last=True),
+                "pk",
+            ).first()
 
         return best
 
@@ -424,6 +471,26 @@ class Duplicate(models.Model):
             photo.duplicates.add(self)
             photo.duplicates.remove(other_duplicate)
 
+        merged_reasons = normalize_match_reasons(
+            [*(self.match_reasons or []), *(other_duplicate.match_reasons or [])]
+        )
+        merged_tags = normalize_user_tags(
+            [*(self.user_tags or []), *(other_duplicate.user_tags or [])]
+        )
+        meta_fields: list[str] = []
+        if merged_reasons != (self.match_reasons or []):
+            self.match_reasons = merged_reasons
+            meta_fields.append("match_reasons")
+        if merged_tags != (self.user_tags or []):
+            self.user_tags = merged_tags
+            meta_fields.append("user_tags")
+        if not self.note and other_duplicate.note:
+            self.note = other_duplicate.note
+            meta_fields.append("note")
+        if meta_fields:
+            meta_fields.append("updated_at")
+            self.save(update_fields=meta_fields)
+
         self.calculate_potential_savings()
 
         # Delete the now-empty duplicate group
@@ -436,15 +503,17 @@ class Duplicate(models.Model):
         duplicate_type: str,
         photos: Iterable[Photo],
         similarity_score: float | None = None,
+        match_reasons: Iterable[str] | None = None,
     ) -> Duplicate | None:
         """
         Create a new duplicate group or merge into existing if any photo is already grouped.
 
         Args:
             owner: User who owns the photos
-            duplicate_type: Type of duplicate (EXACT_COPY or VISUAL_DUPLICATE)
+            duplicate_type: Type of duplicate (EXACT_COPY, VISUAL_DUPLICATE, or QUICK_MATCH)
             photos: Queryset or list of Photo objects to group
             similarity_score: Optional similarity score for visual duplicates
+            match_reasons: Optional structured reason codes for why the group matched
 
         Returns:
             The Duplicate instance (new or existing)
@@ -452,6 +521,8 @@ class Duplicate(models.Model):
         photo_list = list(photos)
         if len(photo_list) < 2:
             return None
+
+        normalized_reasons = normalize_match_reasons(match_reasons)
 
         # Check if any photo is already in a duplicate group of the same type
         existing_duplicates = cls.objects.filter(
@@ -477,12 +548,23 @@ class Duplicate(models.Model):
             target_duplicate._reopen_if_grown(photo_ids_before)
             # A merged group is at least as alike as its parts: keep the higher
             # score so the review page does not understate it (1.6.0.37).
+            update_fields: list[str] = []
             if similarity_score is not None and (
                 target_duplicate.similarity_score is None
                 or similarity_score > target_duplicate.similarity_score
             ):
                 target_duplicate.similarity_score = similarity_score
-                target_duplicate.save(update_fields=["similarity_score", "updated_at"])
+                update_fields.append("similarity_score")
+            if normalized_reasons:
+                merged_reasons = normalize_match_reasons(
+                    [*(target_duplicate.match_reasons or []), *normalized_reasons]
+                )
+                if merged_reasons != (target_duplicate.match_reasons or []):
+                    target_duplicate.match_reasons = merged_reasons
+                    update_fields.append("match_reasons")
+            if update_fields:
+                update_fields.append("updated_at")
+                target_duplicate.save(update_fields=update_fields)
             target_duplicate.calculate_potential_savings()
             return target_duplicate
         else:
@@ -491,6 +573,7 @@ class Duplicate(models.Model):
                 owner=owner,
                 duplicate_type=duplicate_type,
                 similarity_score=similarity_score,
+                match_reasons=normalized_reasons,
             )
 
             # Associate photos (ManyToMany)
