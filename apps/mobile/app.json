@@ -1,22 +1,21 @@
 {
   "expo": {
-    "name": "LibrePhotos",
-    "slug": "librephotos-mobile",
+    "name": "Lumarcade",
+    "slug": "lumarcade-mobile",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
-    "scheme": "librephotos",
+    "scheme": "lumarcade",
     "userInterfaceStyle": "automatic",
     "ios": {
       "icon": "./assets/expo.icon",
-      "bundleIdentifier": "com.librephotosmobile"
+      "bundleIdentifier": "asia.lumarcade.mobile"
     },
     "android": {
-      "package": "com.librephotosmobile",
+      "package": "asia.lumarcade.mobile",
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
+        "backgroundColor": "#0a0a0e",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
-        "backgroundImage": "./assets/images/android-icon-background.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
@@ -60,9 +59,9 @@
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#208AEF",
+          "backgroundColor": "#0a0a0e",
           "image": "./assets/images/splash-icon.png",
-          "imageWidth": 76
+          "imageWidth": 120
         }
       ],
       "expo-secure-store",
@@ -71,10 +70,16 @@
         "expo-notifications",
         {
           "icon": "./assets/images/android-icon-monochrome.png",
-          "color": "#208AEF"
+          "color": "#0a0a0e"
         }
       ],
       "expo-video",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Allow Lumarcade to scan server QR codes."
+        }
+      ],
       [
         "expo-media-library",
         {
@@ -85,7 +90,8 @@
           ]
         }
       ],
-      "./plugins/withAndroidRequestDeadline.js"
+      "./plugins/withAndroidRequestDeadline.js",
+      "./plugins/withAndroidLanCleartext.js"
     ],
     "experiments": {
       "typedRoutes": true,

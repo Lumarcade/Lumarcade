@@ -73,9 +73,7 @@ export function AccessCard() {
 
   const lanUrls = data?.lan_urls ?? [];
   const activeLanUrl = selectedUrl && lanUrls.includes(selectedUrl) ? selectedUrl : (lanUrls[0] ?? null);
-  const squares = useMemo(() => (activeLanUrl ? qrSquares(activeLanUrl) : null), [activeLanUrl]);
-
-  const uploadUrl = useMemo(() => {
+  const safeLanOrigin = useMemo(() => {
     if (!activeLanUrl || isPrivateDoor()) return null;
     try {
       const base = new URL(activeLanUrl);
@@ -85,13 +83,17 @@ export function AccessCard() {
         Number(base.port) === privateAlbumPort() ||
         base.username ||
         base.password
-      )
+      ) {
         return null;
-      return base.origin + "/upload/backup";
+      }
+      return base.origin;
     } catch {
       return null;
     }
   }, [activeLanUrl]);
+  const squares = useMemo(() => (safeLanOrigin ? qrSquares(safeLanOrigin) : null), [safeLanOrigin]);
+
+  const uploadUrl = useMemo(() => (safeLanOrigin ? `${safeLanOrigin}/upload/backup` : null), [safeLanOrigin]);
   const uploadQr = useMemo(() => (uploadUrl ? qrSquares(uploadUrl) : null), [uploadUrl]);
   if (!data) return null;
 

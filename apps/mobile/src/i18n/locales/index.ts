@@ -1,6 +1,7 @@
 import { de } from "./de";
 import { en } from "./en";
 import { fr } from "./fr";
+import { zh_Hans } from "./zh_Hans";
 
 export type LocaleMeta = { code: string; label: string; rtl?: boolean };
 
@@ -44,9 +45,21 @@ type Strings<T> = { readonly [K in keyof T]: T[K] extends string ? string : Stri
 
 export type LocaleStrings = Strings<typeof en>;
 
-export const BUNDLED_TRANSLATIONS: Readonly<Record<string, LocaleStrings>> = { en, de, fr };
+export const BUNDLED_TRANSLATIONS: Readonly<Record<string, LocaleStrings>> = { en, de, fr, zh_Hans };
 
 export const PICKABLE_LOCALES: LocaleMeta[] = AVAILABLE_LOCALES.filter((l) => Object.hasOwn(BUNDLED_TRANSLATIONS, l.code));
+
+export function detectSystemLocale(tag?: string): string {
+  const raw =
+    tag ??
+    (typeof Intl !== "undefined" ? Intl.DateTimeFormat().resolvedOptions().locale : "") ??
+    "";
+  const normalized = raw.trim().toLowerCase().replace(/_/g, "-");
+  if (normalized.startsWith("zh")) return "zh_Hans";
+  if (normalized.startsWith("de")) return "de";
+  if (normalized.startsWith("fr")) return "fr";
+  return "en";
+}
 
 const RTL_CODES = new Set(AVAILABLE_LOCALES.filter((l) => l.rtl).map((l) => l.code));
 

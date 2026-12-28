@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Alert, Linking, Pressable, ScrollView, Text, View } from "react-native";
+import { Alert, Linking, Platform, Pressable, ScrollView, Text, View } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslation } from "react-i18next";
 import { useDb, useReactiveQuery } from "@/db/provider";
@@ -315,6 +315,23 @@ export function BackupScreen() {
             disabled={busy || running}
             theme={theme}
           />
+        ) : null}
+
+        {Platform.OS === "android" ? (
+          <Card title={t("backup.androidTipsTitle")} testID="backup-android-tips">
+            <Text style={{ color: theme.muted, fontSize: 13, lineHeight: 19 }}>
+              {t("backup.androidTipsPermission")}
+            </Text>
+            <Text style={{ color: theme.muted, fontSize: 13, lineHeight: 19 }}>
+              {t("backup.androidTipsBattery")}
+            </Text>
+            <ActionButton
+              testID="backup-android-tips-settings"
+              label={t("backup.androidTipsOpenSettings")}
+              onPress={() => void Linking.openSettings()}
+              theme={theme}
+            />
+          </Card>
         ) : null}
 
         {albums.length === 0 ? (

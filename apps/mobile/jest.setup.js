@@ -224,3 +224,24 @@ jest.mock("expo-router", () => ({
   Tabs: Object.assign(() => null, { Screen: () => null }),
 }));
 globalThis.__mockRouter = mockRouter;
+
+// expo-camera → stub CameraView + useCameraPermissions so QR scanner tests run in Node/Jest.
+jest.mock("expo-camera", () => {
+  const React = require("react");
+  const { View } = require("react-native");
+  const state = {
+    permission: { granted: true, canAskAgain: true, status: "granted" },
+    requestPermission: jest.fn(async () => state.permission),
+  };
+  return {
+    CameraView: (props) => React.createElement(View, props),
+    useCameraPermissions: () => [state.permission, state.requestPermission],
+    __setMockPermission: (next) => {
+      state.permission = next;
+    },
+    __resetMockPermission: () => {
+      state.permission = { granted: true, canAskAgain: true, status: "granted" };
+      state.requestPermission = jest.fn(async () => state.permission);
+    },
+  };
+});

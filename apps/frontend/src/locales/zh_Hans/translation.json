@@ -516,7 +516,7 @@
     "accesscopy": "复制",
     "accesscopied": "已复制",
     "accessqrlabel": "局域网扫码直连二维码",
-    "accessqrhint": "手机连上家里同一个 Wi-Fi，用相机或微信扫一扫即可打开主图库（8000 端口）；私密空间（8001 端口）仅限家庭局域网访问。",
+    "accessqrhint": "手机连上同一 Wi-Fi 后，可用 Lumarcade 安卓 App「扫码连接电脑」或手机浏览器扫一扫直达主图库（仅含 8000 主站地址，不含账号密码、Token 或 8001 私密端口）。",
     "accessqrselect": "生成二维码",
     "databasebackup": "数据防丢备份",
     "databasebackupdescription": "相册整理、人脸姓名、收藏评分都保存在数据库里。系统每天会自动备份一次，你也可以随时手动备份。",

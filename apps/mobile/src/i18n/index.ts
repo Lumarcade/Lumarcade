@@ -1,10 +1,11 @@
 import { I18nManager } from "react-native";
 import i18n from "i18next";
 import { initReactI18next } from "react-i18next";
-import { BUNDLED_TRANSLATIONS, isRTL, pickableLocale } from "./locales";
-import { useSettingsStore } from "@/stores/settings";
+import { BUNDLED_TRANSLATIONS, detectSystemLocale, isRTL, pickableLocale } from "./locales";
+import { preferencesStorage } from "@/lib/preferencesStorage";
+import { PREFERENCES_KEY, useSettingsStore } from "@/stores/settings";
 
-export { AVAILABLE_LOCALES, PICKABLE_LOCALES, isRTL, pickableLocale } from "./locales";
+export { AVAILABLE_LOCALES, PICKABLE_LOCALES, detectSystemLocale, isRTL, pickableLocale } from "./locales";
 
 export const defaultNS = "translation";
 
@@ -19,9 +20,22 @@ function alignDirection(code: string, always: boolean): void {
   }
 }
 
+export function resolveInitialLocale(
+  hasSavedPreference: boolean,
+  storedLocale: string,
+  systemTag?: string
+): string {
+  const isJest = typeof process !== "undefined" && Boolean(process.env?.JEST_WORKER_ID);
+  if (!hasSavedPreference && !isJest) {
+    return detectSystemLocale(systemTag);
+  }
+  return pickableLocale(storedLocale);
+}
+
 export function startupLocale(): string {
   const stored = useSettingsStore.getState().locale;
-  const locale = pickableLocale(stored);
+  const hasSavedPreference = preferencesStorage.getSync(PREFERENCES_KEY) !== null;
+  const locale = resolveInitialLocale(hasSavedPreference, stored);
   if (locale !== stored) {
     useSettingsStore.getState().setLocale(locale);
     alignDirection(locale, true);

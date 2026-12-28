@@ -31,7 +31,13 @@ it("encodes only the protected upload URL and excludes the private port", async 
     );
   await render();
   const url = "http://phone.test:8000/upload/backup";
+  const mainOrigin = "http://phone.test:8000";
   expect(container.textContent).toContain(url);
+  expect(
+    [...container.querySelectorAll("svg[role=img] path")].some(
+      path => path.getAttribute("d") === qrSquares(mainOrigin).path
+    )
+  ).toBe(true);
   expect(
     [...container.querySelectorAll("svg[role=img] path")].some(path => path.getAttribute("d") === qrSquares(url).path)
   ).toBe(true);

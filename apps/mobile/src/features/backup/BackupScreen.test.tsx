@@ -1,5 +1,5 @@
 import { act, fireEvent, waitFor } from "@testing-library/react-native";
-import { Alert, type AlertButton } from "react-native";
+import { Alert, Linking, Platform, type AlertButton } from "react-native";
 import { sql } from "drizzle-orm";
 import { BackupScreen, SELECTION_SETTLE_MS } from "./BackupScreen";
 import { renderWithDb, settleDb } from "@/test/test-utils";
@@ -468,5 +468,20 @@ describe("BackupScreen", () => {
     // Retry is also how a user says "I turned Optimise iPhone Storage off".
     const row = await t.db.get<{ hash_state: string | null; }>(sql`SELECT hash_state FROM local_asset WHERE id = 'cloud'`);
     expect(row.hash_state).toBeNull();
+  });
+
+  it("shows vivo / Android anti-miss backup tips on Android and opens system settings", async () => {
+    const prevOs = Platform.OS;
+    Object.defineProperty(Platform, "OS", { value: "android", configurable: true });
+    const openSettings = jest.spyOn(Linking, "openSettings").mockResolvedValueOnce();
+    try {
+      const { getByTestId } = await renderWithDb(<BackupScreen />, t.db);
+      await waitFor(() => expect(getByTestId("backup-android-tips")).toBeTruthy());
+      fireEvent.press(getByTestId("backup-android-tips-settings"));
+      expect(openSettings).toHaveBeenCalledTimes(1);
+    } finally {
+      Object.defineProperty(Platform, "OS", { value: prevOs, configurable: true });
+      openSettings.mockRestore();
+    }
   });
 });

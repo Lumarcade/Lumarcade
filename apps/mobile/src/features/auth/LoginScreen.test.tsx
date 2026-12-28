@@ -140,6 +140,40 @@ describe("LoginScreen", () => {
     fireEvent.press(getByTestId("login-password-toggle"));
     expect(getByTestId("login-password").props.secureTextEntry).toBe(true);
   });
+
+  it("fills server URL from a scanned main-library QR code and rejects port 8001", () => {
+    const cam = jest.requireMock<{ __resetMockPermission: () => void }>("expo-camera");
+    cam.__resetMockPermission();
+    const client = makeMockClient(async () => new Response("{}", { status: 200 }));
+    const { getByTestId, queryByTestId } = renderWithProviders(<LoginScreen />, client);
+
+    fireEvent.press(getByTestId("login-scan-qr"));
+    expect(getByTestId("qr-camera-view")).toBeTruthy();
+
+    fireEvent(getByTestId("qr-camera-view"), "onBarcodeScanned", { data: "http://192.168.1.50:8001/" });
+    expect(getByTestId("qr-scan-error")).toBeTruthy();
+    expect(getByTestId("login-server").props.value).toBe("");
+
+    fireEvent(getByTestId("qr-camera-view"), "onBarcodeScanned", { data: "http://192.168.1.50:8000/" });
+    expect(getByTestId("login-server").props.value).toBe("http://192.168.1.50:8000");
+    expect(queryByTestId("qr-camera-view")).toBeNull();
+  });
+
+  it("offers manual fallback when camera permission is denied", () => {
+    const cam = jest.requireMock<{ __setMockPermission: (p: unknown) => void; __resetMockPermission: () => void }>("expo-camera");
+    cam.__setMockPermission({ granted: false, canAskAgain: false, status: "denied" });
+    try {
+      const client = makeMockClient(async () => new Response("{}", { status: 200 }));
+      const { getByTestId, queryByTestId } = renderWithProviders(<LoginScreen />, client);
+      fireEvent.press(getByTestId("login-scan-qr"));
+      expect(getByTestId("qr-permission-denied")).toBeTruthy();
+      expect(getByTestId("qr-open-settings")).toBeTruthy();
+      fireEvent.press(getByTestId("qr-manual-fallback"));
+      expect(queryByTestId("qr-permission-denied")).toBeNull();
+    } finally {
+      cam.__resetMockPermission();
+    }
+  });
 });
 
 describe("signInError", () => {

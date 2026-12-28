@@ -12,6 +12,7 @@ import { normalizeServerUrl, useSettingsStore } from "@/stores/settings";
 import { Icon } from "@/components/Icon";
 import { useTheme } from "@/theme";
 import { ForgotPassword } from "./ForgotPassword";
+import { QrScannerModal } from "./QrScannerModal";
 import { SsoSignIn } from "./SsoSignIn";
 
 export function signInError(error: unknown): "login.wrongCredentials" | "login.notLibrePhotos" | "login.unreachable" {
@@ -33,6 +34,7 @@ export function LoginScreen({ onSuccess }: { onSuccess?: () => void }) {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [qrOpen, setQrOpen] = useState(false);
 
   const queryClient = useQueryClient();
   const login = useMutation({
@@ -85,14 +87,25 @@ export function LoginScreen({ onSuccess }: { onSuccess?: () => void }) {
         contentContainerStyle={{ flexGrow: 1, justifyContent: "center", paddingHorizontal: 24, paddingVertical: 32, gap: 14 }}
       >
         <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 10, marginBottom: 12 }}>
-          <Image testID="login-logo" source={LOGO} style={{ width: 40, height: 40 }} tintColor={theme.text} contentFit="contain" />
-          <Text style={{ fontSize: 24, fontWeight: "700", color: theme.text }}>LibrePhotos</Text>
+          <Image testID="login-logo" source={LOGO} style={{ width: 40, height: 40 }} contentFit="contain" />
+          <Text style={{ fontSize: 24, fontWeight: "700", color: theme.text }}>{t("common.appName")}</Text>
         </View>
         <Text testID="login-title" style={{ fontSize: 22, fontWeight: "700", color: theme.text, textAlign: "center", marginBottom: 4 }}>
           {t("login.title")}
         </Text>
 
-        <Text style={labelStyle}>{t("login.serverUrl")}</Text>
+        <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+          <Text style={labelStyle}>{t("login.serverUrl")}</Text>
+          <Pressable
+            testID="login-scan-qr"
+            accessibilityRole="button"
+            onPress={() => setQrOpen(true)}
+            style={{ flexDirection: "row", alignItems: "center", gap: 4, paddingVertical: 4 }}
+          >
+            <Icon name="liveText" size={16} color={theme.brand} />
+            <Text style={{ color: theme.brand, fontSize: 13, fontWeight: "600" }}>{t("login.scanQr")}</Text>
+          </Pressable>
+        </View>
         <TextInput
           testID="login-server"
           value={server}
@@ -182,6 +195,15 @@ export function LoginScreen({ onSuccess }: { onSuccess?: () => void }) {
         <SsoSignIn server={server} onSignedIn={signedInWithSso} />
       </ScrollView>
       </KeyboardAvoidingView>
+      <QrScannerModal
+        visible={qrOpen}
+        onClose={() => setQrOpen(false)}
+        onScanned={(url) => {
+          setServer(url);
+          setError(null);
+          setQrOpen(false);
+        }}
+      />
     </SafeAreaView>
   );
 }
