@@ -144,7 +144,7 @@ jobs:
       REBUILD_FROM_REF: ${{ inputs.rebuild_from_ref }}
       REPLACE_ASSET: ${{ inputs.replace_asset && 'true' || 'false' }}
       # build_standalone.py's archive(); SHA256SUMS lists both zips.
-      STABLE_ZIP: librephotos-windows-x64.zip
+      STABLE_ZIP: lumarcade-windows-x64.zip
       STABLE_SETUP: Lumarcade-Setup.exe
       CHECKSUMS: SHA256SUMS
       SIGNING_CERTIFICATE: ${{ secrets.WINDOWS_SIGNING_CERTIFICATE }}
@@ -168,7 +168,7 @@ jobs:
           fi
           {
             echo "VERSION=$VERSION"
-            echo "VERSIONED_ZIP=librephotos-$VERSION-windows-x64.zip"
+            echo "VERSIONED_ZIP=lumarcade-$VERSION-windows-x64.zip"
             echo "VERSIONED_SETUP=Lumarcade-Setup-$VERSION.exe"
           } >> "$GITHUB_ENV"
       - uses: actions/checkout@v7
@@ -279,12 +279,12 @@ jobs:
           cat "$CHECKSUMS"
           sha256sum -c "$CHECKSUMS"
       - name: Quick check
-        working-directory: apps/backend/build/standalone/librephotos
+        working-directory: apps/backend/build/standalone/lumarcade
         shell: bash
         run: |
-          ./librephotos.exe --help
-          ./librephotos.exe --data-dir "$RUNNER_TEMP/librephotos-check" manage check
-          ./librephotos.exe --data-dir "$RUNNER_TEMP/librephotos-check" manage shell -c "from librephotos import windows_prompts; print('Windows Hello says', windows_prompts.Prompts().hello_availability())"
+          ./lumarcade.exe --help
+          ./lumarcade.exe --data-dir "$RUNNER_TEMP/librephotos-check" manage check
+          ./lumarcade.exe --data-dir "$RUNNER_TEMP/librephotos-check" manage shell -c "from librephotos import windows_prompts; print('Windows Hello says', windows_prompts.Prompts().hello_availability())"
       # Runs the zip users download: the server, the job cluster, every sidecar
       # that needs no model, a scan of three photos and the shutdown (#2319).
       - name: Smoke test
@@ -329,7 +329,7 @@ jobs:
         if: success() || steps.smoke.outcome == 'failure'
         with:
           name: librephotos-windows-x64
-          path: apps/backend/build/standalone/librephotos-windows-x64.zip
+          path: apps/backend/build/standalone/lumarcade-windows-x64.zip
           if-no-files-found: error
           compression-level: 0
       - uses: actions/upload-artifact@v7
@@ -351,7 +351,7 @@ jobs:
         working-directory: apps/backend
         shell: bash
         run: |
-          python scripts/smoke_installer.py build/standalone/librephotos \
+          python scripts/smoke_installer.py build/standalone/lumarcade \
             --previous-zip "$RUNNER_TEMP/previous-release/$STABLE_ZIP" \
             --work-dir "$RUNNER_TEMP/librephotos-installer-smoke"
       - name: Upload the installer smoke test's logs

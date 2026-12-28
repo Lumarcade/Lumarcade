@@ -42,6 +42,54 @@ class WindowsContracts(SimpleTestCase):
             for sample in [f"person{n}@example.test", f"192.168.0.{n}", f"C:/demo/{n}"]:
                 with self.subTest(sample=sample), self.assertRaises(ValueError):
                     notes(sample, "diagnostics")
+        notes("升级自 1.9.0.11，含 1.9.0.12 改进", "1.9.0.12")
+
+    def test_release_guard_accepts_lumarcade_and_legacy_packages(self):
+        import zipfile
+        from api.runtime import release_guard
+
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            new_zip = root / "lumarcade-1.9.0.12-windows-x64.zip"
+            with zipfile.ZipFile(new_zip, "w") as archive:
+                archive.writestr("lumarcade/lumarcade.exe", b"MZ")
+                archive.writestr("lumarcade/certifi/cacert.pem", b"CERT")
+            apk = root / "lumarcade-1.9.0.12-android-arm64.apk"
+            apk.write_bytes(b"APK")
+            sha = (
+                f"{release_guard.digest(new_zip)}  {new_zip.name}\n"
+                f"{release_guard.digest(apk)}  {apk.name}\n"
+            )
+            release_guard.check(
+                new_zip,
+                new_zip.name,
+                sha,
+                "统一打包命名",
+                "1.9.0.12",
+                extra_assets={apk.name: apk},
+            )
+
+            old_zip = root / "librephotos-1.9.0.11-windows-x64.zip"
+            with zipfile.ZipFile(old_zip, "w") as archive:
+                archive.writestr("librephotos/lumarcade.exe", b"MZ")
+            old_sha = f"{release_guard.digest(old_zip)}  {old_zip.name}\n"
+            release_guard.check(old_zip, old_zip.name, old_sha, "历史兼容", "1.9.0.11")
+
+            for bad_entries in (
+                {"lumarcade/data/x": b"1", "lumarcade/lumarcade.exe": b"MZ"},
+                {"lumarcade/a.sqlite3": b"1", "lumarcade/lumarcade.exe": b"MZ"},
+                {"lumarcade/lumarcade.exe": b"MZ", "librephotos/extra.txt": b"1"},
+                {"lumarcade/other.exe": b"MZ"},
+            ):
+                bad_zip = root / "bad.zip"
+                with zipfile.ZipFile(bad_zip, "w") as archive:
+                    for name, data in bad_entries.items():
+                        archive.writestr(name, data)
+                with self.subTest(bad_entries=list(bad_entries)), self.assertRaises(ValueError):
+                    release_guard.package(bad_zip)
+
+            with self.assertRaises(ValueError):
+                release_guard.check(old_zip, new_zip.name, sha, "不匹配", "1.9.0.12")
 
     @patch.object(comfyui_client.time, "sleep")
     @patch.object(comfyui_client.requests, "post")

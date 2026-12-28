@@ -59,11 +59,12 @@ from librephotos.installation import (
     SETUP_SWITCHES,
     UNINSTALL_KEY,
 )
+from librephotos.release_layout import WINDOWS
 from librephotos.standalone import CONSOLE_LOG_NAME, PREVIOUS_CONSOLE_LOG_NAME
 from librephotos.updater import LOG_NAME
 from librephotos.web_port import DEFAULT_PORT, OTHER_PORTS
 
-ZIP_NAME = "librephotos-windows-x64.zip"
+ZIP_NAME = WINDOWS.archive_name
 VIEWER_EXECUTABLE = "librephotos-viewer.exe"
 CHECKSUMS_NAME = "SHA256SUMS"
 UPDATE_MARKER = ".librephotos-update.json"
@@ -189,7 +190,7 @@ def stamp(dist: Path, version: str, target: Path) -> Path:
 def zip_program(program: Path, target: Path) -> Path:
     with zipfile.ZipFile(target, "w", zipfile.ZIP_STORED) as archive:
         for path in sorted(program.rglob("*")):
-            name = (Path("librephotos") / path.relative_to(program)).as_posix()
+            name = (Path(WINDOWS.top_dir) / path.relative_to(program)).as_posix()
             archive.write(path, name + "/" if path.is_dir() else name)
     return target
 
@@ -761,7 +762,7 @@ def stage_for_old_release(program: Path, feed_folder: Path, version: str) -> Pat
     staged = program.parent / f"librephotos-{version}"
     with zipfile.ZipFile(feed_folder / ZIP_NAME) as archive:
         archive.extractall(program.parent / "staging")
-    (program.parent / "staging" / "librephotos").rename(staged)
+    (program.parent / "staging" / WINDOWS.top_dir).rename(staged)
     shutil.rmtree(program.parent / "staging")
     marker = {"version": version, "sha256": "", "signed": False}
     (staged / UPDATE_MARKER).write_text(json.dumps(marker), encoding="utf-8")

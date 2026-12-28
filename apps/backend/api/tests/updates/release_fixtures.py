@@ -16,22 +16,29 @@ from librephotos import release_layout
 
 ASSET_HOST = "https://release-assets.githubusercontent.com/assets"
 LAYOUT = release_layout.current()
+TOP_DIR = LAYOUT.top_dir
 ZIP_NAME = LAYOUT.archive_name
 CHECKSUMS_NAME = LAYOUT.checksums_name
 PROGRAM = LAYOUT.binary_name
 
 
-def release_zip(version="1.5.0", entries=None, build_version=None, program=PROGRAM):
-    """The bytes of a release zip: librephotos/ with the exe and build_info."""
+def release_zip(
+    version="1.5.0",
+    entries=None,
+    build_version=None,
+    program=PROGRAM,
+    top_dir=TOP_DIR,
+):
+    """The bytes of a release zip: ``top_dir/`` with the exe and build_info."""
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
-        archive.writestr("librephotos/", b"")
-        archive.writestr(f"librephotos/{program}", b"MZ fake program")
+        archive.writestr(f"{top_dir}/", b"")
+        archive.writestr(f"{top_dir}/{program}", b"MZ fake program")
         archive.writestr(
-            "librephotos/build_info.json",
+            f"{top_dir}/build_info.json",
             json.dumps({"version": build_version or version, "git_hash": "abc"}),
         )
-        archive.writestr("librephotos/frontend_build/index.html", b"<html></html>")
+        archive.writestr(f"{top_dir}/frontend_build/index.html", b"<html></html>")
         for name, data in (entries or {}).items():
             archive.writestr(name, data)
     return buffer.getvalue()

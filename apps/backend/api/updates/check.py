@@ -35,7 +35,7 @@ INSTANCE_ID = re.compile(r"[0-9a-f]{32}")
 RELEASES_PER_PAGE = 30
 REQUEST_TIMEOUT_SECONDS = 10
 # The asset the Windows app updates from (scripts/build_standalone.py --zip).
-WINDOWS_ASSET = "librephotos-windows-x64.zip"
+WINDOWS_ASSET = release_layout.WINDOWS.archive_name
 
 WINDOWS, DOCKER, SOURCE = "windows", "docker", "source"
 MACOS = release_layout.MACOS_ARM64.install_type

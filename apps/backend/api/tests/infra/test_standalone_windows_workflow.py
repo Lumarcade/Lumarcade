@@ -145,7 +145,7 @@ class InstallerWorkflowTest(WorkflowSteps):
     def test_the_installer_scenarios_run_before_the_upload(self):
         smoke = self.steps[self.step_index("Installer smoke test")]
         self.assertIn(
-            "scripts/smoke_installer.py build/standalone/librephotos", smoke["run"]
+            "scripts/smoke_installer.py build/standalone/lumarcade", smoke["run"]
         )
         self.assertIn("--previous-zip", smoke["run"])
         self.assertLess(

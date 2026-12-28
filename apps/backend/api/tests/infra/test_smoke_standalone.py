@@ -64,14 +64,30 @@ class ProgramFolderTest(SimpleTestCase):
     def test_the_folder_with_the_executable_or_its_parent(self):
         with tempfile.TemporaryDirectory() as tmp:
             work = Path(tmp)
-            program = self.make_program(work / "build" / "librephotos")
+            program = self.make_program(work / "build" / "lumarcade")
 
             self.assertEqual(program.resolve(), smoke.program_folder(program, work))
             self.assertEqual(
                 program.resolve(), smoke.program_folder(program.parent, work)
             )
+            legacy = self.make_program(work / "legacy" / "librephotos")
+            self.assertEqual(
+                legacy.resolve(), smoke.program_folder(legacy.parent, work)
+            )
 
     def test_a_zip_is_extracted_into_the_work_folder(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = Path(tmp)
+            archive = work / "lumarcade-1.9.0.12-windows-x64.zip"
+            with zipfile.ZipFile(archive, "w") as bundle:
+                bundle.writestr(f"lumarcade/{smoke.EXECUTABLE}", b"MZ")
+
+            found = smoke.program_folder(archive, work)
+
+            self.assertEqual((work / "program" / "lumarcade").resolve(), found)
+            self.assertTrue((found / smoke.EXECUTABLE).is_file())
+
+    def test_a_legacy_zip_is_still_extracted(self):
         with tempfile.TemporaryDirectory() as tmp:
             work = Path(tmp)
             archive = work / "librephotos-windows-x64.zip"

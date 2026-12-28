@@ -149,8 +149,9 @@ class Layout:
 
 
 def program_folder(path: Path, work: Path) -> Path:
-    """The folder holding lumarcade.exe: ``path`` itself, its ``librephotos``
-    subfolder, or that folder inside the zip ``path``, extracted into ``work``."""
+    """The folder holding lumarcade.exe: ``path`` itself, its ``lumarcade`` or
+    legacy ``librephotos`` subfolder, or that folder inside the zip ``path``,
+    extracted into ``work``."""
     if path.suffix.lower() == ".zip":
         if not path.is_file():
             raise SmokeError(f"no zip at {path}")
@@ -158,10 +159,12 @@ def program_folder(path: Path, work: Path) -> Path:
         with zipfile.ZipFile(path) as bundle:
             bundle.extractall(target)
         path = target
-    for candidate in (path, path / "librephotos"):
+    for candidate in (path, path / "lumarcade", path / "librephotos"):
         if (candidate / EXECUTABLE).is_file():
             return candidate.resolve()
-    raise SmokeError(f"no {EXECUTABLE} in {path} or {path / 'librephotos'}")
+    raise SmokeError(
+        f"no {EXECUTABLE} in {path}, {path / 'lumarcade'}, or {path / 'librephotos'}"
+    )
 
 
 def free_ports(count: int) -> list[int]:

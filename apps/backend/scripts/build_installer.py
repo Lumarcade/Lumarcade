@@ -177,8 +177,8 @@ def main() -> None:
     parser.add_argument(
         "--dist",
         type=Path,
-        default=BACKEND / "build" / "standalone" / "librephotos",
-        help="the build's librephotos folder",
+        default=BACKEND / "build" / "standalone" / "lumarcade",
+        help="the build's lumarcade folder",
     )
     parser.add_argument(
         "--output-dir",

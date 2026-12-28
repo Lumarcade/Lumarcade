@@ -157,7 +157,7 @@ def compile_cached(backend, output, args, stats, compile_binary):
                 except (ValueError,OSError):
                     saved = {}
                 if saved.get("key")==key and (entry/"lumarcade.exe").is_file() and files(entry)==saved.get("files"):
-                    dist = output/"librephotos"
+                    dist = output/"lumarcade"
                     if dist.exists():
                         if dist.resolve()!=dist or not (output/"build-timings.json").is_file():
                             raise ValueError("use a fresh output directory")

@@ -101,7 +101,7 @@ class ReleaseLayoutTest(SimpleTestCase):
 
     def test_everything_else_keeps_the_windows_layout(self):
         self.assertEqual(release_layout.layout_for("win32", "AMD64"), WINDOWS)
-        self.assertEqual(WINDOWS.archive_name, "librephotos-windows-x64.zip")
+        self.assertEqual(WINDOWS.archive_name, "lumarcade-windows-x64.zip")
         self.assertEqual(WINDOWS.checksums_name, "SHA256SUMS")
         self.assertEqual(WINDOWS.signature_name, "SHA256SUMS.minisig")
         program = Path("C:/LibrePhotos/librephotos")
@@ -222,7 +222,7 @@ class MacUpdateCheckTest(SimpleTestCase):
 
     def test_a_mac_is_offered_only_releases_with_its_zip(self):
         releases = [
-            self.release("1.8.0", ["librephotos-windows-x64.zip"]),
+            self.release("1.8.0", [WINDOWS.archive_name]),
             self.release("1.7.0", ["librephotos-macos-arm64.zip"]),
         ]
         asset = check.STANDALONE_ASSETS[check.MACOS]

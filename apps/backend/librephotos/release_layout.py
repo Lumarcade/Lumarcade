@@ -54,14 +54,22 @@ class ReleaseLayout:
     install_type: str = "windows"
     alternate_top_dir: str = ""
     alternate_binary_name: str = ""
+    archive_prefix: str = "librephotos"
+    extra_top_dirs: tuple[str, ...] = ()
 
     @property
     def top_dirs(self) -> tuple[str, ...]:
-        return tuple(name for name in (self.top_dir, self.alternate_top_dir) if name)
+        return tuple(
+            dict.fromkeys(
+                name
+                for name in (self.top_dir, self.alternate_top_dir, *self.extra_top_dirs)
+                if name
+            )
+        )
 
     @property
     def archive_name(self) -> str:
-        return f"librephotos-{self.platform}.zip"
+        return f"{self.archive_prefix}-{self.platform}.zip"
 
     @property
     def signature_name(self) -> str:
@@ -114,11 +122,13 @@ class ReleaseLayout:
 
 WINDOWS = ReleaseLayout(
     platform="windows-x64",
-    top_dir="librephotos",
+    top_dir="lumarcade",
     binary_name="lumarcade.exe",
     launcher_parts=("lumarcade.exe",),
-    alternate_top_dir="Lumarcade",
+    alternate_top_dir="librephotos",
+    extra_top_dirs=("Lumarcade",),
     alternate_binary_name="librephotos.exe",
+    archive_prefix="lumarcade",
 )
 
 

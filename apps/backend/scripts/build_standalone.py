@@ -6,7 +6,7 @@ Needs a virtualenv with requirements.txt and requirements.standalone.txt
 installed, a C compiler Nuitka can use (MSVC on Windows; it downloads the rest
 itself) and, unless --skip-frontend, Node and Yarn for the frontend build.
 
-The result is <output-dir>/librephotos/: librephotos.exe next to everything it
+The result is <output-dir>/lumarcade/: lumarcade.exe (Windows) next to everything it
 loads at run time. See librephotos/standalone.py for what the binary does.
 """
 
@@ -27,7 +27,7 @@ from pathlib import Path
 BACKEND = Path(__file__).resolve().parents[1]
 FRONTEND = BACKEND.parent / "frontend"
 ENTRY = BACKEND / "librephotos_standalone.py"
-DIST_NAME = "librephotos"
+DIST_NAME = "lumarcade" if sys.platform == "win32" else "librephotos"
 BINARY_NAME = "lumarcade" if sys.platform == "win32" else DIST_NAME
 
 # The sidecars import their neighbours by bare name (``from openclip.openclip import
@@ -561,10 +561,11 @@ def archive_names(version, suffix):
     which release a downloaded file is, then the stable alias that the docs'
     and the landing page's releases/latest/download link names (#2318). A
     build nobody versioned (0.0.0) only gets the alias."""
-    stable = f"{DIST_NAME}-{suffix}"
+    prefix = "lumarcade" if suffix.startswith("windows-") else "librephotos"
+    stable = f"{prefix}-{suffix}"
     if version == "0.0.0":
         return [stable]
-    return [f"{DIST_NAME}-{version}-{suffix}", stable]
+    return [f"{prefix}-{version}-{suffix}", stable]
 
 
 def sha256_of(path):

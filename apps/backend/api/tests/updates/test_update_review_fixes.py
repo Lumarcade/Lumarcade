@@ -25,7 +25,7 @@ from api.tests.updates.release_fixtures import (
 )
 from api.updates import extract, install
 from api.updates.download import GITHUB, DownloadError
-from api.updates.extract import entry_parts
+from api.updates.extract import TOP_DIR, entry_parts
 from api.updates.install import Fetching, Installer
 from api.updates.stage import MARKER_NAME, ProgramFolder
 from api.updates.versions import is_newer, parse_version
@@ -210,7 +210,7 @@ class DeviceNamesTest(SimpleTestCase):
             "COM0",
         ):
             with self.subTest(name=name), self.assertRaises(DownloadError):
-                entry_parts(f"librephotos/{name}")
+                entry_parts(f"{TOP_DIR}/{name}")
 
 
 class CrossDriveTest(SimpleTestCase):

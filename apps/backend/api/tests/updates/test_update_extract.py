@@ -14,41 +14,41 @@ from django.test import SimpleTestCase
 from api.tests.updates.release_fixtures import PROGRAM, release_zip
 from api.updates import extract
 from api.updates.download import DownloadError
-from api.updates.extract import check_release, entry_parts, extract_release
+from api.updates.extract import TOP_DIR, check_release, entry_parts, extract_release
 
 
 class EntryPartsTest(SimpleTestCase):
     def test_entries_under_the_program_folder(self):
         self.assertEqual(
-            entry_parts("librephotos/static/app.js"),
-            ("librephotos", "static", "app.js"),
+            entry_parts(f"{TOP_DIR}/static/app.js"),
+            (TOP_DIR, "static", "app.js"),
         )
-        self.assertEqual(entry_parts("librephotos/"), ("librephotos",))
+        self.assertEqual(entry_parts(f"{TOP_DIR}/"), (TOP_DIR,))
 
     def test_anything_that_could_leave_the_folder_is_refused(self):
         for name in (
             "../evil.exe",
-            "librephotos/../../evil.exe",
+            f"{TOP_DIR}/../../evil.exe",
             "/etc/passwd",
             "C:/Windows/evil.dll",
-            "librephotos\\..\\evil.exe",
-            "librephotos/file.txt:stream",
+            f"{TOP_DIR}\\..\\evil.exe",
+            f"{TOP_DIR}/file.txt:stream",
             "other/librephotos.exe",
-            "librephotos/./x",
-            "librephotos//x",
-            "librephotos/con",
-            "librephotos/NUL.txt",
-            "librephotos/com1.py",
-            "librephotos/trailing.",
-            "librephotos/trailing ",
+            f"{TOP_DIR}/./x",
+            f"{TOP_DIR}//x",
+            f"{TOP_DIR}/con",
+            f"{TOP_DIR}/NUL.txt",
+            f"{TOP_DIR}/com1.py",
+            f"{TOP_DIR}/trailing.",
+            f"{TOP_DIR}/trailing ",
         ):
             with self.subTest(name=name), self.assertRaises(DownloadError) as raised:
                 entry_parts(name)
             self.assertEqual(raised.exception.code, "unsafe_zip")
 
     def test_ordinary_names_with_device_like_parts_are_fine(self):
-        self.assertEqual(entry_parts("librephotos/console.txt")[-1], "console.txt")
-        self.assertEqual(entry_parts("librephotos/aux_data/x")[1], "aux_data")
+        self.assertEqual(entry_parts(f"{TOP_DIR}/console.txt")[-1], "console.txt")
+        self.assertEqual(entry_parts(f"{TOP_DIR}/aux_data/x")[1], "aux_data")
 
 
 class ExtractReleaseTest(SimpleTestCase):
@@ -73,33 +73,42 @@ class ExtractReleaseTest(SimpleTestCase):
 
     def test_a_release_unpacks_into_its_folder(self):
         program = extract_release(self.zip_file(release_zip("1.5.0")), self.target)
-        self.assertEqual(program, self.target / "librephotos")
+        self.assertEqual(program, self.target / TOP_DIR)
         self.assertEqual((program / PROGRAM).read_bytes(), b"MZ fake program")
         self.assertTrue((program / "frontend_build" / "index.html").is_file())
         check_release(program, "1.5.0")
 
+    def test_a_legacy_librephotos_top_dir_also_unpacks(self):
+        legacy_target = self.root / "legacy"
+        legacy_target.mkdir()
+        program = extract_release(
+            self.zip_file(release_zip("1.5.0", top_dir="librephotos")), legacy_target
+        )
+        self.assertEqual(program, legacy_target / "librephotos")
+        check_release(program, "1.5.0")
+
     def test_zip_slip_writes_nothing_outside(self):
-        path = self.zip_file(release_zip(entries={"librephotos/../../evil.txt": b"x"}))
+        path = self.zip_file(release_zip(entries={f"{TOP_DIR}/../../evil.txt": b"x"}))
         with self.assertRaises(DownloadError) as raised:
             extract_release(path, self.target)
         self.assertEqual(raised.exception.code, "unsafe_zip")
         self.assertFalse((self.root / "evil.txt").exists())
 
     def test_links_and_duplicates_are_refused(self):
-        link = zipfile.ZipInfo("librephotos/link")
+        link = zipfile.ZipInfo(f"{TOP_DIR}/link")
         link.external_attr = (stat.S_IFLNK | 0o777) << 16
         with self.assertRaises(DownloadError):
             extract_release(self.raw_zip([(link, b"/etc/passwd")]), self.target)
         twice = [
-            (zipfile.ZipInfo("librephotos/a"), b"1"),
-            (zipfile.ZipInfo("librephotos/a"), b"2"),
+            (zipfile.ZipInfo(f"{TOP_DIR}/a"), b"1"),
+            (zipfile.ZipInfo(f"{TOP_DIR}/a"), b"2"),
         ]
         target = self.root / "second"
         target.mkdir()
         with self.assertRaises(DownloadError) as raised:
             extract_release(self.raw_zip(twice), target)
         self.assertEqual(raised.exception.code, "unsafe_zip")
-        self.assertEqual((target / "librephotos" / "a").read_bytes(), b"1")
+        self.assertEqual((target / TOP_DIR / "a").read_bytes(), b"1")
 
     def test_a_folder_entry_that_points_outside_is_refused(self):
         outside = self.root / "outside"

@@ -344,22 +344,26 @@ class ArchiveTest(SimpleTestCase):
 
     def test_a_release_gets_a_versioned_name_and_the_stable_one(self):
         self.assertEqual(
-            ["librephotos-1.4.0-windows-x64", "librephotos-windows-x64"],
+            ["lumarcade-1.4.0-windows-x64", "lumarcade-windows-x64"],
             self.build.archive_names("1.4.0", "windows-x64"),
+        )
+        self.assertEqual(
+            ["librephotos-1.4.0-linux-x64", "librephotos-linux-x64"],
+            self.build.archive_names("1.4.0", "linux-x64"),
         )
 
     def test_an_unversioned_build_only_gets_the_stable_name(self):
         self.assertEqual(
-            ["librephotos-windows-x64"],
+            ["lumarcade-windows-x64"],
             self.build.archive_names("0.0.0", "windows-x64"),
         )
 
     def test_the_zips_are_the_same_file_and_sha256sums_lists_both(self):
         with tempfile.TemporaryDirectory() as tmp:
             output = Path(tmp)
-            dist = output / "librephotos"
+            dist = output / "lumarcade"
             dist.mkdir()
-            (dist / "librephotos.exe").write_bytes(b"MZ")
+            (dist / "lumarcade.exe").write_bytes(b"MZ")
             with (
                 patch.object(self.build, "platform_suffix", return_value="windows-x64"),
                 patch.object(self.build, "checksums_name", return_value="SHA256SUMS"),
@@ -368,19 +372,19 @@ class ArchiveTest(SimpleTestCase):
                 zips = self.build.archive(dist, output, "1.4.0")
 
             self.assertEqual(
-                ["librephotos-1.4.0-windows-x64.zip", "librephotos-windows-x64.zip"],
+                ["lumarcade-1.4.0-windows-x64.zip", "lumarcade-windows-x64.zip"],
                 [path.name for path in zips],
             )
             versioned, stable = (path.read_bytes() for path in zips)
             self.assertEqual(versioned, stable)
             digest = hashlib.sha256(versioned).hexdigest()
             self.assertEqual(
-                f"{digest}  librephotos-1.4.0-windows-x64.zip\n"
-                f"{digest}  librephotos-windows-x64.zip\n",
+                f"{digest}  lumarcade-1.4.0-windows-x64.zip\n"
+                f"{digest}  lumarcade-windows-x64.zip\n",
                 (output / "SHA256SUMS").read_bytes().decode("utf-8"),
             )
             with zipfile.ZipFile(zips[1]) as bundle:
-                self.assertIn("librephotos/librephotos.exe", bundle.namelist())
+                self.assertIn("lumarcade/lumarcade.exe", bundle.namelist())
 
 
 class StandaloneExecutableTest(SimpleTestCase):
