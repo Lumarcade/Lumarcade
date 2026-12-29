@@ -1,4 +1,5 @@
 import { createApiClient, type ApiClient } from "@librephotos/api-client";
+import { privateDoorOrigin } from "@/features/vault/privateDoor";
 import { limited } from "@/lib/requests";
 import { useSettingsStore } from "@/stores/settings";
 import { useAuthStore } from "@/stores/auth";
@@ -24,8 +25,24 @@ function requireBaseUrl(): string {
   return url;
 }
 
+function requirePrivateDoorBaseUrl(): string {
+  const origin = privateDoorOrigin(requireBaseUrl());
+  if (!origin) throw new Error("Invalid LibrePhotos server URL for private door.");
+  return origin;
+}
+
 export const apiClient: ApiClient = createApiClient({
   baseUrl: requireBaseUrl,
+  tokens: sessionTokens,
+  fetch: (input, init) => limited(init?.signal, (signal) => globalThis.fetch(input, { ...init, signal })),
+  useCredentials: false,
+  onAuthError: () => {
+    if (lastFailureEndedSession()) useAuthStore.getState().onLoggedOut();
+  },
+});
+
+export const privateDoorApiClient: ApiClient = createApiClient({
+  baseUrl: requirePrivateDoorBaseUrl,
   tokens: sessionTokens,
   fetch: (input, init) => limited(init?.signal, (signal) => globalThis.fetch(input, { ...init, signal })),
   useCredentials: false,

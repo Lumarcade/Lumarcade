@@ -228,4 +228,13 @@ describe("ExploreScreen", () => {
     expect(getByTestId("explore-item-user-1")).toBeTruthy();
     expect(getByTestId("explore-item-things-3")).toBeTruthy();
   });
+
+  it("opens the native private space screen when pressing Private Space", async () => {
+    await markSeeded(t.db);
+    const { getByTestId } = await renderWithDb(<ExploreScreen />, t.db);
+
+    fireEvent.press(getByTestId("collections-private-space"));
+    await settleDb();
+    expect(router.push).toHaveBeenCalledWith("/vault");
+  });
 });

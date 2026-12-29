@@ -1,6 +1,5 @@
 import { useState } from "react";
-import { Linking, Pressable, ScrollView, Text, View } from "react-native";
-import * as WebBrowser from "expo-web-browser";
+import { Pressable, ScrollView, Text, View } from "react-native";
 import { useTranslation } from "react-i18next";
 import { useRouter, type Href } from "expo-router";
 import { ExploreSection, type ExploreItem } from "@/components/ExploreSection";
@@ -26,7 +25,6 @@ import {
 import { LIBRARY_VIEWS, QUICK_VIEWS, libraryHref } from "@/features/photos/libraryViews";
 import { useReactiveQuery } from "@/db/provider";
 import { useOnlineStatus } from "@/hooks/use-online-status";
-import { serverAddress } from "@/lib/apiClient";
 import { useAuthStore } from "@/stores/auth";
 import { useTheme, type ThemeColors } from "@/theme";
 import { useFacesReviewCount } from "@/features/faces/useFaceList";
@@ -36,20 +34,9 @@ import { useTagCovers, withFallbackCovers } from "./tagCovers";
 import { canManageAlbum } from "./useDeleteAlbum";
 import { joinSummary, shortDay } from "./albumSummary";
 
-const CARD_PREVIEW = 12;
+export { privateDoorUrl } from "@/features/vault/privateDoor";
 
-export function privateDoorUrl(serverUrl: string): string | null {
-  try {
-    const parsed = new URL(serverUrl);
-    parsed.port = "8001";
-    parsed.pathname = "/";
-    parsed.search = "";
-    parsed.hash = "";
-    return parsed.toString();
-  } catch {
-    return null;
-  }
-}
+const CARD_PREVIEW = 12;
 const PENDING = ["pending"] as const;
 const AVATAR_PREVIEW = 16;
 
@@ -229,11 +216,7 @@ export function ExploreScreen() {
 
         <Pressable
           testID="collections-private-space"
-          onPress={() => {
-            const url = privateDoorUrl(serverAddress());
-            if (!url) return;
-            void WebBrowser.openBrowserAsync(url).catch(() => Linking.openURL(url));
-          }}
+          onPress={() => router.push("/vault" as Href)}
           style={{
             marginHorizontal: 16,
             marginBottom: 8,

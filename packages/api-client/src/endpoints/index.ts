@@ -5343,8 +5343,11 @@ export async function updateVaultGesture(
 }
 
 /** Lock now; the grant this client holds stops working. */
-export async function lockVault(client: ApiClient): Promise<void> {
-  await client.post<unknown>("/vault/lock/");
+export async function lockVault(client: ApiClient, token?: string): Promise<void> {
+  await client.request<unknown>("/vault/lock/", {
+    method: "POST",
+    headers: vaultHeaders(token),
+  });
 }
 
 /**

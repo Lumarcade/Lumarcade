@@ -151,3 +151,166 @@ describe("vault roam", () => {
     expect(request.token).toBe(GRANT);
   });
 });
+
+describe("vault unlock, names, pull, and lock", () => {
+  it("unlocks with passphrase or gesture", async () => {
+    const sent: { url: string; body: unknown }[] = [];
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      sent.push({
+        url: String(input),
+        body: init?.body ? JSON.parse(String(init.body)) : null,
+      });
+      return new Response(
+        JSON.stringify({ token: GRANT, expires_at: "2026-12-30T03:00:00Z", unlocked: true }),
+        { status: 200, headers: { "content-type": "application/json" } }
+      );
+    });
+    const client = createApiClient({
+      baseUrl: "https://demo.example.com",
+      tokens: {
+        getAccessToken: () => FUTURE_JWT,
+        getRefreshToken: () => "r",
+        setAccessToken: () => {},
+        clearTokens: () => {},
+      },
+      fetch: fetchMock,
+    });
+
+    const passRes = await endpoints.unlockVault(client, { passphrase: "secret-passphrase" });
+    const gestureRes = await endpoints.unlockVault(client, { gesture: [0, 1, 2, 5] });
+
+    expect(passRes.token).toBe(GRANT);
+    expect(gestureRes.token).toBe(GRANT);
+    expect(sent).toEqual([
+      { url: `${API}/vault/unlock/`, body: { passphrase: "secret-passphrase" } },
+      { url: `${API}/vault/unlock/`, body: { gesture: [0, 1, 2, 5] } },
+    ]);
+  });
+
+  it("fetches pure-text vault names with query and X-Vault-Token", async () => {
+    const sent: { url: string; token: string | null }[] = [];
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      sent.push({
+        url: String(input),
+        token: new Headers(init?.headers).get("x-vault-token"),
+      });
+      return new Response(
+        JSON.stringify({
+          count: 1,
+          results: [
+            {
+              id: 42,
+              album_id: null,
+              name: "secret_note.jpg",
+              media_type: "photo",
+              size: 2048,
+              created_at: "2026-11-01T10:00:00Z",
+              has_library_photo: false,
+            },
+          ],
+        }),
+        { status: 200, headers: { "content-type": "application/json" } }
+      );
+    });
+    const client = createApiClient({
+      baseUrl: "https://demo.example.com",
+      tokens: {
+        getAccessToken: () => FUTURE_JWT,
+        getRefreshToken: () => "r",
+        setAccessToken: () => {},
+        clearTokens: () => {},
+      },
+      fetch: fetchMock,
+    });
+
+    const res = await endpoints.fetchVaultNames(client, GRANT, { query: "secret" });
+    const firstEntry = defined(res.results[0]);
+
+    expect(res.count).toBe(1);
+    expect(firstEntry).toEqual({
+      id: 42,
+      album_id: null,
+      name: "secret_note.jpg",
+      media_type: "photo",
+      size: 2048,
+      created_at: "2026-11-01T10:00:00Z",
+      has_library_photo: false,
+    });
+    expect("thumb_url" in firstEntry).toBe(false);
+    expect("file_url" in firstEntry).toBe(false);
+    expect(sent).toEqual([{ url: `${API}/vault/names/?q=secret`, token: GRANT }]);
+  });
+
+  it("pulls a single item on demand with X-Vault-Token", async () => {
+    const sent: { url: string; token: string | null }[] = [];
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      sent.push({
+        url: String(input),
+        token: new Headers(init?.headers).get("x-vault-token"),
+      });
+      return new Response(
+        JSON.stringify({
+          id: 42,
+          album_id: null,
+          name: "secret_note.jpg",
+          media_type: "photo",
+          size: 2048,
+          created_at: "2026-11-01T10:00:00Z",
+          trashed_at: null,
+          has_library_photo: false,
+          has_thumb: false,
+          thumb_url: null,
+          file_url: "/api/vault/items/42/file/?sig=abc",
+        }),
+        { status: 200, headers: { "content-type": "application/json" } }
+      );
+    });
+    const client = createApiClient({
+      baseUrl: "https://demo.example.com",
+      tokens: {
+        getAccessToken: () => FUTURE_JWT,
+        getRefreshToken: () => "r",
+        setAccessToken: () => {},
+        clearTokens: () => {},
+      },
+      fetch: fetchMock,
+    });
+
+    const pulled = await endpoints.pullVaultItem(client, 42, GRANT);
+
+    expect(pulled.has_thumb).toBe(false);
+    expect(pulled.thumb_url).toBeNull();
+    expect(pulled.file_url).toBe("/api/vault/items/42/file/?sig=abc");
+    expect(sent).toEqual([{ url: `${API}/vault/items/42/pull/`, token: GRANT }]);
+  });
+
+  it("locks vault with optional X-Vault-Token", async () => {
+    const sent: { url: string; method: string | undefined; token: string | null }[] = [];
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      sent.push({
+        url: String(input),
+        method: init?.method,
+        token: new Headers(init?.headers).get("x-vault-token"),
+      });
+      return new Response(null, { status: 204 });
+    });
+    const client = createApiClient({
+      baseUrl: "https://demo.example.com",
+      tokens: {
+        getAccessToken: () => FUTURE_JWT,
+        getRefreshToken: () => "r",
+        setAccessToken: () => {},
+        clearTokens: () => {},
+      },
+      fetch: fetchMock,
+    });
+
+    await endpoints.lockVault(client, GRANT);
+    await endpoints.lockVault(client);
+
+    expect(sent).toEqual([
+      { url: `${API}/vault/lock/`, method: "POST", token: GRANT },
+      { url: `${API}/vault/lock/`, method: "POST", token: null },
+    ]);
+  });
+});

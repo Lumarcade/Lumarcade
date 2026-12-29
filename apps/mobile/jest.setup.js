@@ -167,6 +167,7 @@ jest.mock("expo-image", () => {
   const Image = props => React.createElement(View, props);
   Image.prefetch = jest.fn(async () => true);
   Image.clearDiskCache = jest.fn(async () => true);
+  Image.clearMemoryCache = jest.fn(async () => true);
   // Nothing decodes here: an image loaded through the hook never arrives.
   const useImage = jest.fn(() => null);
   return { Image, useImage };
