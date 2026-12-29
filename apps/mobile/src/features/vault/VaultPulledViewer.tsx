@@ -1,5 +1,5 @@
-import { useEffect } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { useEffect, useMemo, useState } from "react";
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Image } from "expo-image";
 import { useVideoPlayer, VideoView } from "expo-video";
@@ -14,16 +14,45 @@ type Props = {
   serverUrl: string;
   onClose: () => void;
   onLock: () => void;
+  onRetry?: () => void;
+  onActivity?: () => void;
+  hasPrev?: boolean;
+  hasNext?: boolean;
+  onPrev?: () => void;
+  onNext?: () => void;
 };
 
 /**
  * Ephemeral single-item viewer for on-demand pulled vault media.
  * Uses port 8001 signed URLs with `X-Vault-Token` and disables all caching.
  */
-export function VaultPulledViewer({ item, grant, serverUrl, onClose, onLock }: Props) {
+export function VaultPulledViewer({
+  item,
+  grant,
+  serverUrl,
+  onClose,
+  onLock,
+  onRetry,
+  onActivity,
+  hasPrev = false,
+  hasNext = false,
+  onPrev,
+  onNext,
+}: Props) {
   const { t } = useTranslation();
   const uri = vaultMediaUrl(serverUrl, item.file_url);
-  const headers = vaultMediaHeaders(grant);
+  const headers = useMemo(() => vaultMediaHeaders(grant), [grant]);
+  const videoSource = useMemo(() => (uri ? { uri, headers } : null), [uri, headers]);
+  const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+
+  const handleRetry = () => {
+    onActivity?.();
+    setLoadError(false);
+    setAttempt((n) => n + 1);
+    onRetry?.();
+  };
 
   return (
     <SafeAreaView
@@ -77,41 +106,161 @@ export function VaultPulledViewer({ item, grant, serverUrl, onClose, onLock }: P
       </View>
 
       <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
-        {!uri ? (
-          <Text testID="vault-viewer-error" style={{ color: "#f87171", fontSize: 14, paddingHorizontal: 24, textAlign: "center" }}>
-            {t("vault.viewerError")}
-          </Text>
-        ) : item.media_type === "video" ? (
-          <PulledVideo uri={uri} headers={headers} />
+        {!uri || loadError ? (
+          <View style={{ alignItems: "center", gap: 12, paddingHorizontal: 24 }}>
+            <Text
+              testID="vault-viewer-error"
+              style={{ color: "#f87171", fontSize: 14, textAlign: "center" }}
+            >
+              {t("vault.viewerError")}
+            </Text>
+            {uri ? (
+              <Pressable
+                testID="vault-viewer-retry"
+                onPress={handleRetry}
+                style={{
+                  paddingHorizontal: 16,
+                  paddingVertical: 9,
+                  borderRadius: 999,
+                  backgroundColor: "rgba(255,255,255,0.16)",
+                }}
+              >
+                <Text style={{ color: "#ffffff", fontSize: 13, fontWeight: "600" }}>
+                  {t("vault.viewerRetry")}
+                </Text>
+              </Pressable>
+            ) : null}
+          </View>
+        ) : item.media_type === "video" && videoSource ? (
+          <PulledVideo
+            key={`${item.id}-${attempt}`}
+            source={videoSource}
+            onLoadingChange={setLoading}
+            onError={() => {
+              setLoading(false);
+              setLoadError(true);
+            }}
+          />
         ) : (
           <Image
+            key={`${item.id}-${attempt}`}
             testID="vault-pulled-image"
             source={{ uri, headers }}
             cachePolicy="none"
             contentFit="contain"
+            onLoadStart={() => {
+              setLoading(true);
+              setLoadError(false);
+            }}
+            onLoad={() => setLoading(false)}
+            onError={() => {
+              setLoading(false);
+              setLoadError(true);
+            }}
             style={{ width: "100%", flex: 1 }}
           />
         )}
+
+        {loading && !loadError && uri ? (
+          <View
+            pointerEvents="none"
+            style={[
+              StyleSheet.absoluteFill,
+              { alignItems: "center", justifyContent: "center" },
+            ]}
+          >
+            <ActivityIndicator color="#ffffff" />
+          </View>
+        ) : null}
       </View>
+
+      {hasPrev || hasNext ? (
+        <View
+          style={{
+            flexDirection: "row",
+            justifyContent: "space-between",
+            alignItems: "center",
+            paddingHorizontal: 20,
+            paddingVertical: 12,
+          }}
+        >
+          <Pressable
+            testID="vault-viewer-prev"
+            disabled={!hasPrev}
+            onPress={() => {
+              onActivity?.();
+              onPrev?.();
+            }}
+            style={{
+              paddingHorizontal: 16,
+              paddingVertical: 8,
+              borderRadius: 999,
+              backgroundColor: "rgba(255,255,255,0.14)",
+              opacity: hasPrev ? 1 : 0.35,
+            }}
+          >
+            <Text style={{ color: "#ffffff", fontSize: 13, fontWeight: "600" }}>
+              {t("vault.viewerPrev")}
+            </Text>
+          </Pressable>
+          <Pressable
+            testID="vault-viewer-next"
+            disabled={!hasNext}
+            onPress={() => {
+              onActivity?.();
+              onNext?.();
+            }}
+            style={{
+              paddingHorizontal: 16,
+              paddingVertical: 8,
+              borderRadius: 999,
+              backgroundColor: "rgba(255,255,255,0.14)",
+              opacity: hasNext ? 1 : 0.35,
+            }}
+          >
+            <Text style={{ color: "#ffffff", fontSize: 13, fontWeight: "600" }}>
+              {t("vault.viewerNext")}
+            </Text>
+          </Pressable>
+        </View>
+      ) : null}
     </SafeAreaView>
   );
 }
 
-function PulledVideo({ uri, headers }: { uri: string; headers: Record<string, string> }) {
-  const player = useVideoPlayer({ uri, headers }, (instance) => {
+function PulledVideo({
+  source,
+  onLoadingChange,
+  onError,
+}: {
+  source: { uri: string; headers: Record<string, string> };
+  onLoadingChange: (loading: boolean) => void;
+  onError: () => void;
+}) {
+  const player = useVideoPlayer(source, (instance) => {
     instance.loop = false;
     instance.play();
   });
 
   useEffect(() => {
+    const sub = player.addListener?.("statusChange", (payload: { status?: string }) => {
+      if (payload?.status === "loading") {
+        onLoadingChange(true);
+      } else if (payload?.status === "readyToPlay" || payload?.status === "idle") {
+        onLoadingChange(false);
+      } else if (payload?.status === "error") {
+        onError();
+      }
+    });
     return () => {
+      sub?.remove?.();
       try {
         player.pause();
       } catch {
         // Native player may already be released on unmount.
       }
     };
-  }, [player]);
+  }, [onError, onLoadingChange, player]);
 
   return (
     <VideoView

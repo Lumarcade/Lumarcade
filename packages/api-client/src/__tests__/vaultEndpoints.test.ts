@@ -313,4 +313,70 @@ describe("vault unlock, names, pull, and lock", () => {
       { url: `${API}/vault/lock/`, method: "POST", token: null },
     ]);
   });
+
+  it("passes albumId to fetchVaultNames and X-Vault-Token to status, thumbStatus, and trashedItems", async () => {
+    const sent: { url: string; token: string | null }[] = [];
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      sent.push({
+        url,
+        token: new Headers(init?.headers).get("x-vault-token"),
+      });
+      if (url.includes("/vault/status/")) {
+        return new Response(
+          JSON.stringify({
+            has_passphrase: true,
+            unlocked: true,
+            expires_at: "2026-12-30T03:00:00Z",
+            has_gesture: false,
+            gesture_enabled: false,
+            default_unlock_method: "passphrase",
+          }),
+          { status: 200, headers: { "content-type": "application/json" } }
+        );
+      }
+      if (url.includes("/vault/thumbs/status/")) {
+        return new Response(JSON.stringify({ pending: 2 }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        });
+      }
+      if (url.includes("/vault/names/")) {
+        return new Response(JSON.stringify({ count: 0, results: [] }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        });
+      }
+      return new Response(JSON.stringify(page([item(9)], null)), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    });
+    const client = createApiClient({
+      baseUrl: "https://demo.example.com",
+      tokens: {
+        getAccessToken: () => FUTURE_JWT,
+        getRefreshToken: () => "r",
+        setAccessToken: () => {},
+        clearTokens: () => {},
+      },
+      fetch: fetchMock,
+    });
+
+    const status = await endpoints.fetchVaultStatus(client, GRANT);
+    const thumbs = await endpoints.fetchVaultThumbStatus(client, GRANT);
+    const names = await endpoints.fetchVaultNames(client, GRANT, { query: "trip", albumId: 7 });
+    const trashed = await endpoints.fetchVaultTrashedItems(client, GRANT);
+
+    expect(status.unlocked).toBe(true);
+    expect(thumbs.pending).toBe(2);
+    expect(names.count).toBe(0);
+    expect(trashed.map(row => row.id)).toEqual([9]);
+    expect(sent).toEqual([
+      { url: `${API}/vault/status/`, token: GRANT },
+      { url: `${API}/vault/thumbs/status/`, token: GRANT },
+      { url: `${API}/vault/names/?q=trip&album_id=7`, token: GRANT },
+      { url: `${API}/vault/items/?trashed=true&page_size=200`, token: GRANT },
+    ]);
+  });
 });

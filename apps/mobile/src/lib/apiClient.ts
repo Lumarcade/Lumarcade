@@ -1,5 +1,6 @@
 import { createApiClient, type ApiClient } from "@librephotos/api-client";
 import { privateDoorOrigin } from "@/features/vault/privateDoor";
+import { getCachedDoorOrigin, setCachedDoorOrigin } from "@/features/vault/vaultSession";
 import { limited } from "@/lib/requests";
 import { useSettingsStore } from "@/stores/settings";
 import { useAuthStore } from "@/stores/auth";
@@ -26,9 +27,16 @@ function requireBaseUrl(): string {
 }
 
 function requirePrivateDoorBaseUrl(): string {
-  const origin = privateDoorOrigin(requireBaseUrl());
-  if (!origin) throw new Error("Invalid LibrePhotos server URL for private door.");
-  return origin;
+  const raw = useSettingsStore.getState().serverUrl;
+  if (raw) {
+    const origin = privateDoorOrigin(raw);
+    if (!origin) throw new Error("Invalid LibrePhotos server URL for private door.");
+    setCachedDoorOrigin(origin);
+    return origin;
+  }
+  const cached = getCachedDoorOrigin();
+  if (cached) return cached;
+  throw new Error("No LibrePhotos server configured — sign in again to set the server URL.");
 }
 
 export const apiClient: ApiClient = createApiClient({
@@ -46,9 +54,7 @@ export const privateDoorApiClient: ApiClient = createApiClient({
   tokens: sessionTokens,
   fetch: (input, init) => limited(init?.signal, (signal) => globalThis.fetch(input, { ...init, signal })),
   useCredentials: false,
-  onAuthError: () => {
-    if (lastFailureEndedSession()) useAuthStore.getState().onLoggedOut();
-  },
+  onAuthError: () => {},
 });
 
 export const RENEWAL_TIMEOUT_MS = 60_000;

@@ -2,6 +2,7 @@ import { create } from "zustand";
 import { decodeJwtExp } from "@librephotos/api-client";
 import { tokenStorage } from "@/lib/tokenStorage";
 import { useSettingsStore } from "@/stores/settings";
+import { clearVaultSession, setCachedDoorOrigin } from "@/features/vault/vaultSession";
 import { endSession, sessionEndedByServer, startSession, userIdOf, type TellServer } from "@/features/auth/session";
 import type { LogoutResult } from "@/sync/account";
 
@@ -67,11 +68,15 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     set({ status: "authenticated", userId: userIdOf(access, refresh), notice: null });
   },
   onLoggedOut() {
+    clearVaultSession();
+    setCachedDoorOrigin(null);
     if (get().status === "unauthenticated") return;
     void sessionEndedByServer();
     set({ status: "unauthenticated", userId: null });
   },
   onLoggedOutLocally(notice = null) {
+    clearVaultSession();
+    setCachedDoorOrigin(null);
     set({ status: "unauthenticated", userId: null, notice });
   },
   async logOut(tellServer) {
@@ -80,6 +85,8 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       result = await endSession(tellServer);
       return result;
     } finally {
+      clearVaultSession();
+      setCachedDoorOrigin(null);
       set({ status: "unauthenticated", userId: null, notice: noticeOf(result) });
     }
   },

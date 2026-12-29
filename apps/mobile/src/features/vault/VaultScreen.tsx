@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   AppState,
@@ -18,6 +18,7 @@ import {
   ApiError,
   endpoints,
   type ApiClient,
+  type VaultAlbum,
   type VaultItem,
   type VaultNameEntry,
   type VaultStatus,
@@ -26,19 +27,41 @@ import { Icon } from "@/components/Icon";
 import { ScreenHeader } from "@/components/ScreenHeader";
 import { VaultGesturePad } from "@/features/vault/VaultGesturePad";
 import { VaultPulledViewer } from "@/features/vault/VaultPulledViewer";
-import { privateDoorUrl, VAULT_GRANT_TTL_MS } from "@/features/vault/privateDoor";
+import {
+  privateDoorHostLabel,
+  privateDoorOrigin,
+  privateDoorUrl,
+  VAULT_GRANT_TTL_MS,
+  VAULT_KEEPALIVE_INTERVAL_MS,
+  VAULT_PLAYBACK_IDLE_TIMEOUT_MS,
+  vaultMediaHeaders,
+  vaultMediaUrl,
+} from "@/features/vault/privateDoor";
+import {
+  clearVaultSession,
+  getVaultSession,
+  setVaultSession,
+  touchVaultSession,
+} from "@/features/vault/vaultSession";
 import { apiClient, privateDoorApiClient, serverAddress } from "@/lib/apiClient";
 import { formatBytes, formatShortDate } from "@/lib/format";
 import { useTheme } from "@/theme";
 
 type UnlockMethod = "passphrase" | "gesture";
-type LockReason = "manual" | "timeout" | "background" | "expired_403" | "unmount";
+type LockReason = "manual" | "timeout" | "background" | "expired_403";
+type VaultScope = "all" | "trash" | number;
+type MediaFilter = "all" | "photo" | "video";
+type BrowseMode = "list" | "cards";
 
 type Props = {
   mainClient?: ApiClient;
   privateClient?: ApiClient;
   getServerUrl?: () => string;
 };
+
+function isVaultItem(entry: VaultItem | VaultNameEntry): entry is VaultItem {
+  return "file_url" in entry && "has_thumb" in entry;
+}
 
 function mapVaultError(error: unknown, t: (key: string) => string): string {
   if (error instanceof ApiError) {
@@ -62,10 +85,10 @@ function parseExpiryMs(expiresAt: string | null | undefined): number {
 
 /**
  * Native in-app private space (port 8001):
- * - Ephemeral in-memory unlock grant & results only (never persisted or cached).
- * - Unlocked view shows a pure-text name list/search without thumbnails.
- * - Tapping one entry mints a single no-store signed URL for on-demand viewing.
- * - Exiting the viewer, timing out, or backgrounding immediately clears memory and locks.
+ * - Ephemeral in-memory unlock grant & results only (never persisted to disk or photo library).
+ * - Reuses live in-memory grant across in-app page switches without re-prompting.
+ * - Supports album/trash scope, photo/video filter, search, list & card modes, and on-demand pull.
+ * - Relaxes foreground timeout during active playback via keep-alive; locks immediately on background/manual lock.
  */
 export function VaultScreen({
   mainClient = apiClient,
@@ -74,25 +97,37 @@ export function VaultScreen({
 }: Props) {
   const { t, i18n } = useTranslation();
   const theme = useTheme();
+  const serverUrl = getServerUrl();
+  const doorOrigin = privateDoorOrigin(serverUrl);
+  const hostLabel = privateDoorHostLabel(serverUrl);
+
+  const initialSession = useMemo(() => getVaultSession(doorOrigin), [doorOrigin]);
 
   const [status, setStatus] = useState<VaultStatus | null>(null);
   const [statusLoading, setStatusLoading] = useState(true);
-  const [grant, setGrant] = useState<string | null>(null);
-  const [expiresAtMs, setExpiresAtMs] = useState<number | null>(null);
+  const [grant, setGrant] = useState<string | null>(() => initialSession?.token ?? null);
+  const [expiresAtMs, setExpiresAtMs] = useState<number | null>(() => initialSession?.expiresAtMs ?? null);
   const [unlockMode, setUnlockMode] = useState<UnlockMethod>("passphrase");
   const [passphrase, setPassphrase] = useState("");
   const [unlocking, setUnlocking] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [canRetryLoad, setCanRetryLoad] = useState(false);
   const [noticeMessage, setNoticeMessage] = useState<string | null>(null);
 
+  const [scope, setScope] = useState<VaultScope>("all");
+  const [mediaFilter, setMediaFilter] = useState<MediaFilter>("all");
+  const [browseMode, setBrowseMode] = useState<BrowseMode>("list");
+  const [albums, setAlbums] = useState<VaultAlbum[]>([]);
   const [searchInput, setSearchInput] = useState("");
   const [debouncedQuery, setDebouncedQuery] = useState("");
   const [names, setNames] = useState<VaultNameEntry[]>([]);
-  const [namesLoading, setNamesLoading] = useState(false);
+  const [items, setItems] = useState<VaultItem[]>([]);
+  const [listLoading, setListLoading] = useState(false);
+  const [refreshSeq, setRefreshSeq] = useState(0);
   const [pullingId, setPullingId] = useState<number | null>(null);
   const [pulledItem, setPulledItem] = useState<VaultItem | null>(null);
 
-  const grantRef = useRef<string | null>(null);
+  const grantRef = useRef<string | null>(initialSession?.token ?? null);
   const requestSeqRef = useRef(0);
   const pullSeqRef = useRef(0);
   const mountedRef = useRef(true);
@@ -101,29 +136,41 @@ export function VaultScreen({
     void Image.clearMemoryCache?.().catch(() => undefined);
   }, []);
 
+  const renewSessionWindow = useCallback((ttlMs: number) => {
+    const updated = touchVaultSession(ttlMs);
+    const nextExpiry = updated ? updated.expiresAtMs : Date.now() + ttlMs;
+    if (mountedRef.current) {
+      setExpiresAtMs(nextExpiry);
+    }
+  }, []);
+
   const lockSession = useCallback(
     (reason: LockReason) => {
       const prevGrant = grantRef.current;
       grantRef.current = null;
       requestSeqRef.current += 1;
       pullSeqRef.current += 1;
+      clearVaultSession();
       clearMemoryImageCache();
 
       if (prevGrant) {
         void endpoints.lockVault(privateClient, prevGrant).catch(() => undefined);
       }
 
-      if (!mountedRef.current || reason === "unmount") return;
+      if (!mountedRef.current) return;
 
       setGrant(null);
       setExpiresAtMs(null);
+      setAlbums([]);
       setNames([]);
-      setNamesLoading(false);
+      setItems([]);
+      setListLoading(false);
       setSearchInput("");
       setDebouncedQuery("");
       setPulledItem(null);
       setPullingId(null);
       setPassphrase("");
+      setCanRetryLoad(false);
 
       if (reason === "timeout") {
         setNoticeMessage(t("vault.lockedByTimeout"));
@@ -136,10 +183,33 @@ export function VaultScreen({
     [clearMemoryImageCache, privateClient, t]
   );
 
+  const handleApiError = useCallback(
+    (error: unknown, { allowRetry = false }: { allowRetry?: boolean } = {}) => {
+      if (error instanceof ApiError && error.status === 403) {
+        if (error.serverCode === "private_door_lan_only") {
+          setCanRetryLoad(allowRetry);
+          setErrorMessage(mapVaultError(error, t));
+          return;
+        }
+        if (error.serverCode === "vault_bad_signature") {
+          setCanRetryLoad(allowRetry);
+          setErrorMessage(t("vault.viewerError"));
+          return;
+        }
+        lockSession("expired_403");
+        return;
+      }
+      setCanRetryLoad(allowRetry);
+      setErrorMessage(mapVaultError(error, t));
+    },
+    [lockSession, t]
+  );
+
   const loadStatus = useCallback(async () => {
     setStatusLoading(true);
+    const cached = getVaultSession(privateDoorOrigin(getServerUrl()));
     try {
-      const next = await endpoints.fetchVaultStatus(mainClient);
+      const next = await endpoints.fetchVaultStatus(mainClient, cached?.token);
       if (!mountedRef.current) return;
       setStatus(next);
       if (!next.gesture_enabled) {
@@ -147,26 +217,35 @@ export function VaultScreen({
       } else if (next.default_unlock_method === "gesture") {
         setUnlockMode("gesture");
       }
+      if (cached && !next.unlocked) {
+        clearVaultSession();
+        grantRef.current = null;
+        setGrant(null);
+        setExpiresAtMs(null);
+        setNoticeMessage(t("vault.lockedByTimeout"));
+      }
     } catch {
       if (!mountedRef.current) return;
       setStatus(null);
     } finally {
       if (mountedRef.current) setStatusLoading(false);
     }
-  }, [mainClient]);
+  }, [getServerUrl, mainClient, t]);
 
   useEffect(() => {
     mountedRef.current = true;
     void loadStatus();
     return () => {
       mountedRef.current = false;
-      lockSession("unmount");
+      requestSeqRef.current += 1;
+      pullSeqRef.current += 1;
+      clearMemoryImageCache();
     };
-  }, [loadStatus, lockSession]);
+  }, [clearMemoryImageCache, loadStatus]);
 
   useEffect(() => {
     const sub = AppState.addEventListener("change", (nextState) => {
-      if (nextState !== "active") {
+      if (nextState === "background") {
         lockSession("background");
       }
     });
@@ -182,6 +261,31 @@ export function VaultScreen({
     return () => clearTimeout(timer);
   }, [expiresAtMs, grant, lockSession]);
 
+  // Foreground keep-alive while viewing/streaming a pulled item so long playback does not get kicked.
+  useEffect(() => {
+    if (!grant || !pulledItem) return;
+    renewSessionWindow(VAULT_PLAYBACK_IDLE_TIMEOUT_MS);
+
+    const timer = setInterval(() => {
+      const activeGrant = grantRef.current;
+      if (!activeGrant) return;
+      void endpoints
+        .fetchVaultThumbStatus(privateClient, activeGrant)
+        .then(() => {
+          if (!mountedRef.current || grantRef.current !== activeGrant) return;
+          renewSessionWindow(VAULT_PLAYBACK_IDLE_TIMEOUT_MS);
+        })
+        .catch((error: unknown) => {
+          if (!mountedRef.current || grantRef.current !== activeGrant) return;
+          if (error instanceof ApiError && error.status === 403 && error.serverCode !== "private_door_lan_only") {
+            lockSession("expired_403");
+          }
+        });
+    }, VAULT_KEEPALIVE_INTERVAL_MS);
+
+    return () => clearInterval(timer);
+  }, [grant, lockSession, privateClient, pulledItem, renewSessionWindow]);
+
   useEffect(() => {
     const timer = setTimeout(() => {
       setDebouncedQuery(searchInput.trim());
@@ -189,48 +293,99 @@ export function VaultScreen({
     return () => clearTimeout(timer);
   }, [searchInput]);
 
+  // Load album list once unlocked (gracefully degrades if server returns non-403 error).
+  useEffect(() => {
+    if (!grant) return;
+    let cancelled = false;
+    void endpoints
+      .fetchVaultAlbums(privateClient, grant)
+      .then((list) => {
+        if (!cancelled && mountedRef.current && grantRef.current === grant) {
+          setAlbums(list);
+        }
+      })
+      .catch((error: unknown) => {
+        if (cancelled || !mountedRef.current || grantRef.current !== grant) return;
+        if (error instanceof ApiError && error.status === 403 && error.serverCode !== "private_door_lan_only") {
+          lockSession("expired_403");
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [grant, lockSession, privateClient]);
+
+  // Load active scope items (list mode uses pure-text /vault/names/; cards/trash use full items).
   useEffect(() => {
     if (!grant) return;
     const seq = ++requestSeqRef.current;
-    setNamesLoading(true);
+    const selectedAlbumId = typeof scope === "number" ? scope : null;
+    const inTrash = scope === "trash";
+    const useGridItems = inTrash || browseMode === "cards";
+
+    setListLoading(true);
     setErrorMessage(null);
+    setCanRetryLoad(false);
+
+    if (useGridItems) {
+      const request = inTrash
+        ? endpoints.fetchVaultTrashedItems(privateClient, grant)
+        : selectedAlbumId !== null
+          ? endpoints.fetchVaultAlbumItems(privateClient, selectedAlbumId, grant)
+          : endpoints.fetchVaultItems(privateClient, grant);
+
+      void request
+        .then((res) => {
+          if (!mountedRef.current || requestSeqRef.current !== seq || grantRef.current !== grant) return;
+          setItems(res);
+          renewSessionWindow(VAULT_GRANT_TTL_MS);
+        })
+        .catch((error: unknown) => {
+          if (!mountedRef.current || requestSeqRef.current !== seq || grantRef.current !== grant) return;
+          handleApiError(error, { allowRetry: true });
+        })
+        .finally(() => {
+          if (mountedRef.current && requestSeqRef.current === seq) {
+            setListLoading(false);
+          }
+        });
+      return;
+    }
 
     void endpoints
-      .fetchVaultNames(privateClient, grant, { query: debouncedQuery })
+      .fetchVaultNames(privateClient, grant, { query: debouncedQuery, albumId: selectedAlbumId })
       .then((res) => {
         if (!mountedRef.current || requestSeqRef.current !== seq || grantRef.current !== grant) return;
         setNames(res.results);
-        setExpiresAtMs(Date.now() + VAULT_GRANT_TTL_MS);
+        renewSessionWindow(VAULT_GRANT_TTL_MS);
       })
       .catch((error: unknown) => {
         if (!mountedRef.current || requestSeqRef.current !== seq || grantRef.current !== grant) return;
-        if (error instanceof ApiError && error.status === 403) {
-          const isLanOnly = error.serverCode === "private_door_lan_only";
-          lockSession(isLanOnly ? "manual" : "expired_403");
-          if (isLanOnly) setErrorMessage(mapVaultError(error, t));
-          return;
-        }
-        setErrorMessage(mapVaultError(error, t));
+        handleApiError(error, { allowRetry: true });
       })
       .finally(() => {
         if (mountedRef.current && requestSeqRef.current === seq) {
-          setNamesLoading(false);
+          setListLoading(false);
         }
       });
-  }, [debouncedQuery, grant, lockSession, privateClient, t]);
+  }, [browseMode, debouncedQuery, grant, handleApiError, privateClient, refreshSeq, renewSessionWindow, scope]);
 
   const performUnlock = useCallback(
     async (credentials: { passphrase?: string; gesture?: number[] }) => {
       setErrorMessage(null);
+      setCanRetryLoad(false);
       setNoticeMessage(null);
       setUnlocking(true);
       try {
         const res = await endpoints.unlockVault(privateClient, credentials);
         if (!mountedRef.current) return;
+        const expiryMs = parseExpiryMs(res.expires_at);
+        const origin = privateDoorOrigin(getServerUrl()) ?? "";
         grantRef.current = res.token;
+        setVaultSession({ token: res.token, doorOrigin: origin, expiresAtMs: expiryMs });
         setPassphrase("");
         setGrant(res.token);
-        setExpiresAtMs(parseExpiryMs(res.expires_at));
+        setExpiresAtMs(expiryMs);
       } catch (error: unknown) {
         if (!mountedRef.current) return;
         setErrorMessage(mapVaultError(error, t));
@@ -238,7 +393,7 @@ export function VaultScreen({
         if (mountedRef.current) setUnlocking(false);
       }
     },
-    [privateClient, t]
+    [getServerUrl, privateClient, t]
   );
 
   const handlePassphraseSubmit = () => {
@@ -255,29 +410,24 @@ export function VaultScreen({
   );
 
   const handlePullItem = useCallback(
-    (entry: VaultNameEntry) => {
+    (itemId: number) => {
       const activeGrant = grantRef.current;
       if (!activeGrant) return;
       const seq = ++pullSeqRef.current;
-      setPullingId(entry.id);
+      setPullingId(itemId);
       setErrorMessage(null);
+      setCanRetryLoad(false);
 
       void endpoints
-        .pullVaultItem(privateClient, entry.id, activeGrant)
+        .pullVaultItem(privateClient, itemId, activeGrant)
         .then((item) => {
           if (!mountedRef.current || pullSeqRef.current !== seq || grantRef.current !== activeGrant) return;
           setPulledItem(item);
-          setExpiresAtMs(Date.now() + VAULT_GRANT_TTL_MS);
+          renewSessionWindow(VAULT_PLAYBACK_IDLE_TIMEOUT_MS);
         })
         .catch((error: unknown) => {
           if (!mountedRef.current || pullSeqRef.current !== seq || grantRef.current !== activeGrant) return;
-          if (error instanceof ApiError && error.status === 403) {
-            const isLanOnly = error.serverCode === "private_door_lan_only";
-            lockSession(isLanOnly ? "manual" : "expired_403");
-            if (isLanOnly) setErrorMessage(mapVaultError(error, t));
-            return;
-          }
-          setErrorMessage(mapVaultError(error, t));
+          handleApiError(error);
         })
         .finally(() => {
           if (mountedRef.current && pullSeqRef.current === seq) {
@@ -285,7 +435,7 @@ export function VaultScreen({
           }
         });
     },
-    [lockSession, privateClient, t]
+    [handleApiError, privateClient, renewSessionWindow]
   );
 
   const closePulledViewer = useCallback(() => {
@@ -293,13 +443,43 @@ export function VaultScreen({
     setPulledItem(null);
     setPullingId(null);
     clearMemoryImageCache();
-  }, [clearMemoryImageCache]);
+    if (grantRef.current) {
+      renewSessionWindow(VAULT_GRANT_TTL_MS);
+    }
+  }, [clearMemoryImageCache, renewSessionWindow]);
 
   const openInBrowser = () => {
     const url = privateDoorUrl(getServerUrl());
     if (!url) return;
     void WebBrowser.openBrowserAsync(url).catch(() => Linking.openURL(url));
   };
+
+  const filteredNames = useMemo(() => {
+    if (mediaFilter === "all") return names;
+    return names.filter((entry) => entry.media_type === mediaFilter);
+  }, [mediaFilter, names]);
+
+  const filteredItems = useMemo(() => {
+    const q = debouncedQuery.toLowerCase();
+    return items.filter((item) => {
+      if (mediaFilter !== "all" && item.media_type !== mediaFilter) return false;
+      if (q && !item.name.toLowerCase().includes(q)) return false;
+      return true;
+    });
+  }, [debouncedQuery, items, mediaFilter]);
+
+  const inTrash = scope === "trash";
+  const isCardGrid = browseMode === "cards" && !inTrash;
+  const useItemSource = inTrash || browseMode === "cards";
+  const displayCount = useItemSource ? filteredItems.length : filteredNames.length;
+
+  const activeViewerIndex = useMemo(() => {
+    if (!pulledItem || !useItemSource) return -1;
+    return filteredItems.findIndex((item) => item.id === pulledItem.id);
+  }, [filteredItems, pulledItem, useItemSource]);
+
+  const hasPrev = activeViewerIndex > 0;
+  const hasNext = activeViewerIndex >= 0 && activeViewerIndex < filteredItems.length - 1;
 
   const isUnlocked = grant !== null;
   const showGestureOption = status === null || status.gesture_enabled;
@@ -310,30 +490,51 @@ export function VaultScreen({
       <ScreenHeader
         testID="vault-screen-title"
         title={t("vault.title")}
-        subtitle={t("vault.portBadge")}
+        subtitle={hostLabel ? `${t("vault.portBadge")} · ${hostLabel}` : t("vault.portBadge")}
         fallback="/albums"
         closeIcon
         right={
           isUnlocked ? (
-            <Pressable
-              testID="vault-lock-button"
-              accessibilityRole="button"
-              accessibilityLabel={t("vault.lock")}
-              onPress={() => lockSession("manual")}
-              style={{
-                flexDirection: "row",
-                alignItems: "center",
-                gap: 6,
-                paddingHorizontal: 12,
-                paddingVertical: 8,
-                borderRadius: 999,
-                backgroundColor: theme.card,
-                marginRight: 4,
-              }}
-            >
-              <Icon name="lock" size={16} color={theme.text} />
-              <Text style={{ color: theme.text, fontSize: 13, fontWeight: "600" }}>{t("vault.lock")}</Text>
-            </Pressable>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginRight: 4 }}>
+              <Pressable
+                testID="vault-open-browser-header"
+                accessibilityRole="button"
+                accessibilityLabel={t("vault.openInBrowser")}
+                onPress={openInBrowser}
+                style={{
+                  flexDirection: "row",
+                  alignItems: "center",
+                  gap: 4,
+                  paddingHorizontal: 10,
+                  paddingVertical: 8,
+                  borderRadius: 999,
+                  backgroundColor: theme.card,
+                }}
+              >
+                <Icon name="link" size={15} color={theme.brand} />
+                <Text style={{ color: theme.brand, fontSize: 12, fontWeight: "600" }}>
+                  {t("vault.openWebShort")}
+                </Text>
+              </Pressable>
+              <Pressable
+                testID="vault-lock-button"
+                accessibilityRole="button"
+                accessibilityLabel={t("vault.lock")}
+                onPress={() => lockSession("manual")}
+                style={{
+                  flexDirection: "row",
+                  alignItems: "center",
+                  gap: 6,
+                  paddingHorizontal: 12,
+                  paddingVertical: 8,
+                  borderRadius: 999,
+                  backgroundColor: theme.card,
+                }}
+              >
+                <Icon name="lock" size={16} color={theme.text} />
+                <Text style={{ color: theme.text, fontSize: 13, fontWeight: "600" }}>{t("vault.lock")}</Text>
+              </Pressable>
+            </View>
           ) : null
         }
       />
@@ -559,6 +760,169 @@ export function VaultScreen({
       ) : (
         <View style={{ flex: 1 }}>
           <View style={{ paddingHorizontal: 16, paddingTop: 6, paddingBottom: 10, gap: 10 }}>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={{ gap: 8, paddingVertical: 2 }}
+            >
+              <Pressable
+                testID="vault-scope-all"
+                onPress={() => setScope("all")}
+                style={{
+                  paddingHorizontal: 12,
+                  paddingVertical: 6,
+                  borderRadius: 999,
+                  backgroundColor: scope === "all" ? theme.brand : theme.card,
+                }}
+              >
+                <Text
+                  style={{
+                    color: scope === "all" ? "#ffffff" : theme.text,
+                    fontSize: 13,
+                    fontWeight: "600",
+                  }}
+                >
+                  {t("vault.scopeAll")}
+                </Text>
+              </Pressable>
+              {albums.map((album) => {
+                const active = scope === album.id;
+                return (
+                  <Pressable
+                    key={album.id}
+                    testID={`vault-scope-album-${album.id}`}
+                    onPress={() => setScope(album.id)}
+                    style={{
+                      paddingHorizontal: 12,
+                      paddingVertical: 6,
+                      borderRadius: 999,
+                      backgroundColor: active ? theme.brand : theme.card,
+                    }}
+                  >
+                    <Text
+                      style={{
+                        color: active ? "#ffffff" : theme.text,
+                        fontSize: 13,
+                        fontWeight: "600",
+                      }}
+                    >
+                      {`${album.title} (${album.item_count})`}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+              <Pressable
+                testID="vault-scope-trash"
+                onPress={() => setScope("trash")}
+                style={{
+                  paddingHorizontal: 12,
+                  paddingVertical: 6,
+                  borderRadius: 999,
+                  backgroundColor: scope === "trash" ? theme.danger : theme.card,
+                }}
+              >
+                <Text
+                  style={{
+                    color: scope === "trash" ? "#ffffff" : theme.text,
+                    fontSize: 13,
+                    fontWeight: "600",
+                  }}
+                >
+                  {t("vault.scopeTrash")}
+                </Text>
+              </Pressable>
+            </ScrollView>
+
+            <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                {(
+                  [
+                    { key: "all", testID: "vault-filter-all", label: t("vault.filterAll") },
+                    { key: "photo", testID: "vault-filter-photo", label: t("vault.filterPhotos") },
+                    { key: "video", testID: "vault-filter-video", label: t("vault.filterVideos") },
+                  ] as const
+                ).map((opt) => {
+                  const active = mediaFilter === opt.key;
+                  return (
+                    <Pressable
+                      key={opt.key}
+                      testID={opt.testID}
+                      onPress={() => setMediaFilter(opt.key)}
+                      style={{
+                        paddingHorizontal: 10,
+                        paddingVertical: 6,
+                        borderRadius: 10,
+                        backgroundColor: active ? theme.brand : theme.card,
+                      }}
+                    >
+                      <Text
+                        style={{
+                          color: active ? "#ffffff" : theme.muted,
+                          fontSize: 12,
+                          fontWeight: "600",
+                        }}
+                      >
+                        {opt.label}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+
+              {!inTrash ? (
+                <View
+                  style={{
+                    flexDirection: "row",
+                    backgroundColor: theme.card,
+                    borderRadius: 10,
+                    padding: 3,
+                    gap: 3,
+                  }}
+                >
+                  <Pressable
+                    testID="vault-mode-list"
+                    onPress={() => setBrowseMode("list")}
+                    style={{
+                      paddingHorizontal: 10,
+                      paddingVertical: 5,
+                      borderRadius: 8,
+                      backgroundColor: browseMode === "list" ? theme.brand : "transparent",
+                    }}
+                  >
+                    <Text
+                      style={{
+                        color: browseMode === "list" ? "#ffffff" : theme.muted,
+                        fontSize: 12,
+                        fontWeight: "600",
+                      }}
+                    >
+                      {t("vault.modeList")}
+                    </Text>
+                  </Pressable>
+                  <Pressable
+                    testID="vault-mode-cards"
+                    onPress={() => setBrowseMode("cards")}
+                    style={{
+                      paddingHorizontal: 10,
+                      paddingVertical: 5,
+                      borderRadius: 8,
+                      backgroundColor: browseMode === "cards" ? theme.brand : "transparent",
+                    }}
+                  >
+                    <Text
+                      style={{
+                        color: browseMode === "cards" ? "#ffffff" : theme.muted,
+                        fontSize: 12,
+                        fontWeight: "600",
+                      }}
+                    >
+                      {t("vault.modeCards")}
+                    </Text>
+                  </Pressable>
+                </View>
+              ) : null}
+            </View>
+
             <View
               style={{
                 backgroundColor: theme.card,
@@ -568,7 +932,7 @@ export function VaultScreen({
               }}
             >
               <Text style={{ color: theme.muted, fontSize: 12, lineHeight: 17 }}>
-                {t("vault.pulloutHint")}
+                {isCardGrid ? t("vault.cardsHint") : t("vault.pulloutHint")}
               </Text>
             </View>
 
@@ -576,6 +940,10 @@ export function VaultScreen({
               <View
                 testID="vault-error-banner"
                 style={{
+                  flexDirection: "row",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  gap: 10,
                   padding: 10,
                   borderRadius: 10,
                   backgroundColor: theme.card,
@@ -583,7 +951,23 @@ export function VaultScreen({
                   borderColor: theme.danger,
                 }}
               >
-                <Text style={{ color: theme.danger, fontSize: 13 }}>{errorMessage}</Text>
+                <Text style={{ flex: 1, color: theme.danger, fontSize: 13 }}>{errorMessage}</Text>
+                {canRetryLoad ? (
+                  <Pressable
+                    testID="vault-retry-load"
+                    onPress={() => setRefreshSeq((n) => n + 1)}
+                    style={{
+                      paddingHorizontal: 10,
+                      paddingVertical: 5,
+                      borderRadius: 8,
+                      backgroundColor: theme.background,
+                    }}
+                  >
+                    <Text style={{ color: theme.text, fontSize: 12, fontWeight: "600" }}>
+                      {t("vault.retry")}
+                    </Text>
+                  </Pressable>
+                ) : null}
               </View>
             ) : null}
 
@@ -627,25 +1011,123 @@ export function VaultScreen({
             </View>
 
             <Text testID="vault-name-count" style={{ color: theme.muted, fontSize: 12 }}>
-              {t("vault.itemCount", { count: names.length })}
+              {t("vault.itemCount", { count: displayCount })}
             </Text>
           </View>
 
-          {namesLoading && names.length === 0 ? (
+          {listLoading && displayCount === 0 ? (
             <View style={{ paddingTop: 36, alignItems: "center", gap: 10 }}>
               <ActivityIndicator color={theme.brand} />
-              <Text style={{ color: theme.muted, fontSize: 13 }}>{t("vault.loadingNames")}</Text>
+              <Text style={{ color: theme.muted, fontSize: 13 }}>
+                {useItemSource ? t("vault.loadingItems") : t("vault.loadingNames")}
+              </Text>
             </View>
+          ) : isCardGrid ? (
+            <FlatList
+              key="cards"
+              testID="vault-card-grid"
+              data={filteredItems}
+              numColumns={2}
+              keyExtractor={(item) => String(item.id)}
+              columnWrapperStyle={{ gap: 10 }}
+              contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 32, gap: 10 }}
+              ListEmptyComponent={
+                <View testID="vault-name-empty" style={{ paddingVertical: 36, alignItems: "center" }}>
+                  <Text style={{ color: theme.muted, fontSize: 14 }}>
+                    {debouncedQuery ? t("vault.noMatch") : t("vault.emptyNames")}
+                  </Text>
+                </View>
+              }
+              renderItem={({ item }) => {
+                const thumbUri =
+                  item.has_thumb && item.thumb_url ? vaultMediaUrl(serverUrl, item.thumb_url) : null;
+                const headers = grant ? vaultMediaHeaders(grant) : undefined;
+                return (
+                  <Pressable
+                    testID={`vault-card-${item.id}`}
+                    onPress={() => {
+                      renewSessionWindow(VAULT_PLAYBACK_IDLE_TIMEOUT_MS);
+                      setPulledItem(item);
+                    }}
+                    style={{
+                      flex: 1,
+                      backgroundColor: theme.card,
+                      borderRadius: 14,
+                      overflow: "hidden",
+                    }}
+                  >
+                    <View
+                      style={{
+                        aspectRatio: 1,
+                        backgroundColor: theme.background,
+                        alignItems: "center",
+                        justifyContent: "center",
+                      }}
+                    >
+                      {thumbUri && headers ? (
+                        <Image
+                          testID={`vault-card-thumb-${item.id}`}
+                          source={{ uri: thumbUri, headers }}
+                          cachePolicy="none"
+                          contentFit="cover"
+                          style={{ width: "100%", height: "100%" }}
+                        />
+                      ) : (
+                        <Icon
+                          name={item.media_type === "video" ? "video" : "photo"}
+                          size={28}
+                          color={theme.muted}
+                        />
+                      )}
+                      {item.media_type === "video" ? (
+                        <View
+                          style={{
+                            position: "absolute",
+                            right: 8,
+                            bottom: 8,
+                            paddingHorizontal: 6,
+                            paddingVertical: 3,
+                            borderRadius: 6,
+                            backgroundColor: "rgba(0,0,0,0.65)",
+                            flexDirection: "row",
+                            alignItems: "center",
+                            gap: 4,
+                          }}
+                        >
+                          <Icon name="video" size={12} color="#ffffff" />
+                          <Text style={{ color: "#ffffff", fontSize: 10, fontWeight: "600" }}>
+                            {t("vault.video")}
+                          </Text>
+                        </View>
+                      ) : null}
+                    </View>
+                    <View style={{ padding: 10, gap: 2 }}>
+                      <Text numberOfLines={1} style={{ color: theme.text, fontSize: 13, fontWeight: "600" }}>
+                        {item.name}
+                      </Text>
+                      <Text numberOfLines={1} style={{ color: theme.muted, fontSize: 11 }}>
+                        {formatBytes(item.size)}
+                      </Text>
+                    </View>
+                  </Pressable>
+                );
+              }}
+            />
           ) : (
             <FlatList
+              key="list"
               testID="vault-name-list"
-              data={names}
+              data={useItemSource ? filteredItems : filteredNames}
               keyExtractor={(item) => String(item.id)}
               contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 32, gap: 8 }}
               ListEmptyComponent={
                 <View testID="vault-name-empty" style={{ paddingVertical: 36, alignItems: "center" }}>
                   <Text style={{ color: theme.muted, fontSize: 14 }}>
-                    {debouncedQuery ? t("vault.noMatch") : t("vault.emptyNames")}
+                    {debouncedQuery
+                      ? t("vault.noMatch")
+                      : inTrash
+                        ? t("vault.emptyTrash")
+                        : t("vault.emptyNames")}
                   </Text>
                 </View>
               }
@@ -663,7 +1145,14 @@ export function VaultScreen({
                   <Pressable
                     testID={`vault-name-row-${item.id}`}
                     disabled={pullingId !== null}
-                    onPress={() => handlePullItem(item)}
+                    onPress={() => {
+                      if (useItemSource && isVaultItem(item)) {
+                        renewSessionWindow(VAULT_PLAYBACK_IDLE_TIMEOUT_MS);
+                        setPulledItem(item);
+                      } else {
+                        handlePullItem(item.id);
+                      }
+                    }}
                     style={{
                       flexDirection: "row",
                       alignItems: "center",
@@ -704,11 +1193,32 @@ export function VaultScreen({
 
       {pulledItem && grant ? (
         <VaultPulledViewer
+          key={pulledItem.id}
           item={pulledItem}
           grant={grant}
-          serverUrl={getServerUrl()}
+          serverUrl={serverUrl}
           onClose={closePulledViewer}
           onLock={() => lockSession("manual")}
+          onActivity={() => renewSessionWindow(VAULT_PLAYBACK_IDLE_TIMEOUT_MS)}
+          onRetry={inTrash ? undefined : () => handlePullItem(pulledItem.id)}
+          hasPrev={hasPrev}
+          hasNext={hasNext}
+          onPrev={
+            hasPrev
+              ? () => {
+                  const prev = filteredItems[activeViewerIndex - 1];
+                  if (prev) setPulledItem(prev);
+                }
+              : undefined
+          }
+          onNext={
+            hasNext
+              ? () => {
+                  const next = filteredItems[activeViewerIndex + 1];
+                  if (next) setPulledItem(next);
+                }
+              : undefined
+          }
         />
       ) : null}
     </SafeAreaView>
