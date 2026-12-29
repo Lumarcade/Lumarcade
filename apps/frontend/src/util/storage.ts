@@ -56,6 +56,8 @@ export const STORAGE_KEYS = {
   settingsMode: "lp:settings.mode.v1",
   // Global Privacy Veil / Boss Key disguise mode and hotkey preference.
   privacyVeilConfig: "lp:privacy.veil.v1",
+  // Folder explorer toggle to include folders with 0 indexed items.
+  folderShowEmpty: "lp:folder.showEmpty.v1",
 } as const;
 
 export type StorageKey = (typeof STORAGE_KEYS)[keyof typeof STORAGE_KEYS];

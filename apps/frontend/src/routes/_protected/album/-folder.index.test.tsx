@@ -8,11 +8,25 @@ import type React from "react";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { SHOW_EMPTY_FOLDERS_STORAGE_KEY } from "../../../components/album/useShowEmptyFolders";
 import i18n from "../../../i18n";
 
 const stubs = vi.hoisted(() => ({
   component: undefined as React.ComponentType | undefined,
-  folders: { subfolders: [] as unknown[], isLoading: false, isFetching: false },
+  subfoldersArgs: [] as Array<{ path?: string; opts?: { includeEmpty?: boolean } }>,
+  folders: {
+    subfolders: [] as unknown[],
+    currentPath: undefined as string | null | undefined,
+    libraryRoots: [] as string[] | undefined,
+    isLoading: false,
+    isFetching: false,
+  } as {
+    subfolders: unknown[];
+    currentPath?: string | null;
+    libraryRoots?: string[];
+    isLoading: boolean;
+    isFetching: boolean;
+  },
   // The query behind the list, which answered: nothing failed
   query: { isError: false, isFetching: false, data: { pages: [] }, refetch: () => Promise.resolve() },
 }));
@@ -31,7 +45,10 @@ vi.mock("@tanstack/react-router", () => ({
   useElementScrollRestoration: () => undefined,
 }));
 vi.mock("../../../api_client/albums/hooks", () => ({
-  useAllFolderSubfolders: () => ({ ...stubs.folders, query: stubs.query }),
+  useAllFolderSubfolders: (path?: string, opts?: { includeEmpty?: boolean }) => {
+    stubs.subfoldersArgs.push({ path, opts });
+    return { ...stubs.folders, query: stubs.query };
+  },
 }));
 
 let root: Root | undefined;
@@ -56,6 +73,15 @@ beforeAll(async () => {
 afterEach(async () => {
   await act(async () => root?.unmount());
   container?.remove();
+  window.localStorage.clear();
+  stubs.subfoldersArgs = [];
+  stubs.folders = {
+    subfolders: [],
+    currentPath: undefined,
+    libraryRoots: [],
+    isLoading: false,
+    isFetching: false,
+  };
 });
 
 async function renderPage() {
@@ -121,9 +147,63 @@ describe("the Folders page", () => {
   });
 
   it("does not claim there are none while the first answer is out", async () => {
-    stubs.folders = { subfolders: [], isLoading: true, isFetching: true };
+    stubs.folders = {
+      subfolders: [],
+      currentPath: undefined,
+      libraryRoots: [],
+      isLoading: true,
+      isFetching: true,
+    };
     await renderPage();
 
     expect(container.querySelector("h3")).toBeNull();
+  });
+
+  it("hides empty folders by default, toggles includeEmpty with accurate count, and deduplicates single root", async () => {
+    stubs.folders = {
+      subfolders: [
+        { name: "trip", path: "X:\\trip", photo_count: 3 },
+        { name: "empty", path: "X:\\empty", photo_count: 0 },
+      ],
+      currentPath: "X:\\",
+      libraryRoots: ["X:\\"],
+      isLoading: false,
+      isFetching: false,
+    };
+    await renderPage();
+
+    expect(stubs.subfoldersArgs.at(-1)?.opts).toEqual({ includeEmpty: false });
+    expect(container.textContent).toContain("2 folders with items");
+
+    const rootsBar = container.querySelector('[data-testid="folder-roots-bar"]');
+    expect(rootsBar).not.toBeNull();
+    expect(rootsBar?.textContent?.match(/X:\\/g)).toHaveLength(1);
+
+    const toggle = container.querySelector<HTMLInputElement>('[data-testid="toggle-show-empty-folders"]');
+    expect(toggle?.checked).toBe(false);
+
+    await act(async () => {
+      toggle?.click();
+    });
+
+    expect(stubs.subfoldersArgs.at(-1)?.opts).toEqual({ includeEmpty: true });
+    expect(window.localStorage.getItem(SHOW_EMPTY_FOLDERS_STORAGE_KEY)).toBe("true");
+    expect(container.textContent).toContain("2 folders total");
+    expect(container.textContent).not.toContain("2 folders with items");
+  });
+
+  it("keeps additional library roots clickable when distinct from currentPath", async () => {
+    stubs.folders = {
+      subfolders: [{ name: "trip", path: "X:\\trip", photo_count: 3 }],
+      currentPath: "X:\\",
+      libraryRoots: ["X:\\", "Y:\\Photos"],
+      isLoading: false,
+      isFetching: false,
+    };
+    await renderPage();
+
+    const rootsBar = container.querySelector('[data-testid="folder-roots-bar"]');
+    expect(rootsBar?.textContent?.match(/X:\\/g)).toHaveLength(1);
+    expect(rootsBar?.textContent?.match(/Y:\\Photos/g)).toHaveLength(1);
   });
 });

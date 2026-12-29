@@ -6617,6 +6617,9 @@
   },
   "folderExplorer": {
     "currentPathLabel": "Current path",
+    "showEmptyFolders": "Show empty folders",
+    "totalFoldersCount_one": "{{count}} folder total",
+    "totalFoldersCount_other": "{{count}} folders total",
     "subfoldersTitle": "Subfolders ({{count}})",
     "onlySubfoldersTitle": "This folder contains subfolders only",
     "onlySubfoldersDesc": "There are no direct photos or videos at this level. Open a subfolder above to continue.",

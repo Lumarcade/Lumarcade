@@ -6745,6 +6745,9 @@
   },
   "folderExplorer": {
     "currentPathLabel": "当前路径",
+    "showEmptyFolders": "显示空文件夹",
+    "totalFoldersCount_one": "共 {{count}} 个文件夹",
+    "totalFoldersCount_other": "共 {{count}} 个文件夹",
     "subfoldersTitle": "子文件夹 ({{count}})",
     "onlySubfoldersTitle": "当前目录只有子文件夹",
     "onlySubfoldersDesc": "这一层没有直接存放照片或视频，点击上方子文件夹可继续浏览。",

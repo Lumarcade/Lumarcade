@@ -100,3 +100,53 @@ class FolderExplorer1ATests(TestCase):
             {"path": os.path.join(self.root, "ExcludedDir"), "include_empty": "1"},
         )
         self.assertEqual(res_excluded.status_code, 403)
+
+    def test_special_chars_folder_subfolders_and_direct_only(self):
+        special_dir = os.path.join(self.root, "1photo&video")
+        child_dir = os.path.join(special_dir, "Sub&A #1+ 旅行")
+        empty_sub = os.path.join(special_dir, "Empty&Sub")
+        os.makedirs(empty_sub, exist_ok=True)
+        self._add_photo(child_dir, "nested&1.jpg")
+
+        # 0 direct photos in 1photo&video, 1 in nested subfolder
+        res_direct = self.client.get(
+            "/api/days/", {"folder": special_dir, "direct_only": "1"}
+        )
+        self.assertEqual(res_direct.status_code, 200)
+        self.assertEqual(
+            sum(g["numberOfItems"] for g in res_direct.json()["results"]), 0
+        )
+
+        res_recursive = self.client.get("/api/days/", {"folder": special_dir})
+        self.assertEqual(res_recursive.status_code, 200)
+        self.assertEqual(
+            sum(g["numberOfItems"] for g in res_recursive.json()["results"]), 1
+        )
+
+        res_child_direct = self.client.get(
+            "/api/days/", {"folder": child_dir, "direct_only": "1"}
+        )
+        self.assertEqual(res_child_direct.status_code, 200)
+        self.assertEqual(
+            sum(g["numberOfItems"] for g in res_child_direct.json()["results"]), 1
+        )
+
+        # Subfolders listing with default include_empty=0: only non-empty subfolder, path intact
+        res_sub_default = self.client.get(
+            "/api/folders/subfolders/", {"path": special_dir}
+        )
+        self.assertEqual(res_sub_default.status_code, 200)
+        self.assertEqual(res_sub_default.json()["current_path"], special_dir)
+        self.assertEqual(
+            [r["name"] for r in res_sub_default.json()["results"]], ["Sub&A #1+ 旅行"]
+        )
+
+        # With include_empty=1: both Empty&Sub and Sub&A #1+ 旅行
+        res_sub_empty = self.client.get(
+            "/api/folders/subfolders/", {"path": special_dir, "include_empty": "1"}
+        )
+        self.assertEqual(res_sub_empty.status_code, 200)
+        self.assertEqual(
+            [r["name"] for r in res_sub_empty.json()["results"]],
+            ["Empty&Sub", "Sub&A #1+ 旅行"],
+        )

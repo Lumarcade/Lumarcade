@@ -176,4 +176,43 @@ describe("directory trees", () => {
     });
     expect(backfill.total_queued).toBe(2);
   });
+
+  it("encodes &, #, +, spaces, and CJK in folder explorer queries and toggles include_empty", async () => {
+    const specialPath = "X:\\1photo&video\\旅行 #1+";
+    const emptySubfolders = {
+      count: 0,
+      next: null,
+      previous: null,
+      results: [],
+      page: 1,
+      page_size: 100,
+      num_pages: 1,
+      current_path: specialPath,
+      parent_path: "X:\\1photo&video",
+      library_roots: ["X:\\"],
+    };
+
+    const { client: subClient, requests: subReqs } = fakeServer(emptySubfolders);
+    await endpoints.fetchFolderSubfolders(subClient, { path: specialPath });
+    await endpoints.fetchFolderSubfolders(subClient, { path: specialPath, includeEmpty: true });
+    expect(defined(subReqs[0]).url).toBe(
+      `${API}/folders/subfolders/?path=X%3A%5C1photo%26video%5C%E6%97%85%E8%A1%8C+%231%2B`,
+    );
+    expect(defined(subReqs[0]).url).not.toContain("include_empty");
+    expect(defined(subReqs[1]).url).toBe(
+      `${API}/folders/subfolders/?path=X%3A%5C1photo%26video%5C%E6%97%85%E8%A1%8C+%231%2B&include_empty=1`,
+    );
+
+    const { client: allClient, requests: allReqs } = fakeServer(emptySubfolders);
+    await endpoints.fetchAllFolderSubfolders(allClient, { path: specialPath, includeEmpty: true });
+    expect(defined(allReqs[0]).url).toBe(
+      `${API}/folders/subfolders/?path=X%3A%5C1photo%26video%5C%E6%97%85%E8%A1%8C+%231%2B&include_empty=1`,
+    );
+
+    const { client: daysClient, requests: daysReqs } = fakeServer({ results: [] });
+    await endpoints.fetchDayList(daysClient, { folder: specialPath, direct_only: true });
+    expect(defined(daysReqs[0]).url).toBe(
+      `${API}/days/?folder=X%3A%5C1photo%26video%5C%E6%97%85%E8%A1%8C+%231%2B&direct_only=true`,
+    );
+  });
 });
