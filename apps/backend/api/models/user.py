@@ -168,8 +168,8 @@ class User(AbstractUser):
 
     min_cluster_size = models.IntegerField(default=0)
     confidence_unknown_face = models.FloatField(default=0.5)
-    min_samples = models.IntegerField(default=1)
-    cluster_selection_epsilon = models.FloatField(default=0.95)
+    min_samples = models.IntegerField(default=2)
+    cluster_selection_epsilon = models.FloatField(default=0.0)
     # Detected faces lower than this share of the big thumbnail's shorter side
     # are not saved (#2749): strangers far in the background. 0 keeps all.
     min_face_size = models.FloatField(

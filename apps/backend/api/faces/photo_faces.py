@@ -27,7 +27,7 @@ from django.utils import timezone
 import api.models
 from api.editing.faces import region_frame
 from api.faces import extractor, video_faces
-from api.faces.extractor import detection_of
+from api.faces.extractor import detection_of, pose_of
 from api.faces.geometry import (
     FACE_OVERLAP_IOU_THRESHOLD,
     box_in_picture,
@@ -201,6 +201,10 @@ def _detect_and_save_faces(
         _save_scan(scan, _found_faces(scan, regions), [], [], scanned=False)
         raise
     regions = _face_regions(photo, thumbnail_path, detected) or []
+    if photo.video and api.models.face.Face.objects.filter(
+        photo=photo, video_time__isnull=False, deleted=False, encoding=""
+    ).exists():
+        video_faces.reencode_frame_faces(photo)
     return _save_scan(
         scan,
         _found_faces(scan, regions),
@@ -353,6 +357,8 @@ def _frame_faces(
                 face.video_time,
                 det_score=face.det_score,
                 relative_size=face.relative_size,
+                pose_yaw=face.pose_yaw,
+                pose_pitch=face.pose_pitch,
             ),
         )
         for face in video_faces.frame_faces(photo)
@@ -369,6 +375,11 @@ def _save_frame_faces(
     """
     if not frames:
         return
+    existing_frame_faces = list(
+        api.models.face.Face.objects.filter(
+            photo=scan.photo, video_time__isnull=False, deleted=False
+        )
+    )
     with_encoding = api.models.face.Face.objects.filter(photo=scan.photo).exclude(
         encoding=""
     )
@@ -376,6 +387,14 @@ def _save_frame_faces(
     kept = video_faces.distinct_people([face for face, _ in frames], known)
     detected = {id(face): crop for face, crop in frames}
     for face in kept:
+        if any(
+            existing.video_time is not None
+            and abs(face.video_time - existing.video_time) <= 0.5
+            and calculate_iou(face.location, box_of(existing))
+            >= FACE_OVERLAP_IOU_THRESHOLD
+            for existing in existing_frame_faces
+        ):
+            continue
         scan.save(detected[id(face)], None)
 
 
@@ -454,6 +473,7 @@ def _found_faces(
             continue
         top, right, bottom, left = location
         encoding_array, det_score = detection_of(face_location)
+        pose_yaw, pose_pitch = pose_of(face_location)
         face_image = PIL.Image.fromarray(
             scan.big_thumbnail_image[top:bottom, left:right]
         )
@@ -465,6 +485,8 @@ def _found_faces(
                     encoding_array,
                     det_score=det_score,
                     relative_size=relative_size(location, width, height),
+                    pose_yaw=pose_yaw,
+                    pose_pitch=pose_pitch,
                 ),
                 _get_or_create_named_person(photo, person_name),
             )
@@ -509,12 +531,19 @@ def _give_detection_to_overlapping_face(
         best_face.encoding = detected.encoding.tobytes().hex()
         best_face.unmatched_by = ""
         best_face.save(update_fields=["encoding", "unmatched_by"])
-    if detected.det_score is None:
-        return
-    rows = api.models.face.Face.objects.filter(pk=best_face.pk)
-    if any(face.pk == best_face.pk for face in saved):
-        rows = rows.filter(det_score__isnull=True)
-    rows.update(det_score=detected.det_score)
+    if detected.det_score is not None:
+        rows = api.models.face.Face.objects.filter(pk=best_face.pk)
+        if any(face.pk == best_face.pk for face in saved):
+            rows = rows.filter(det_score__isnull=True)
+        rows.update(det_score=detected.det_score)
+    if detected.pose_yaw is not None:
+        api.models.face.Face.objects.filter(
+            pk=best_face.pk, pose_yaw__isnull=True
+        ).update(pose_yaw=detected.pose_yaw)
+    if detected.pose_pitch is not None:
+        api.models.face.Face.objects.filter(
+            pk=best_face.pk, pose_pitch__isnull=True
+        ).update(pose_pitch=detected.pose_pitch)
 
 
 def _most_overlapping_face(
@@ -595,6 +624,8 @@ class DetectedFace:
     video_time: float | None = None
     det_score: float | None = None
     relative_size: float | None = None
+    pose_yaw: float | None = None
+    pose_pitch: float | None = None
     jpeg: bytes = field(init=False, repr=False)
     sharpness: float | None = field(init=False)
 
@@ -627,6 +658,8 @@ def save_detected_face(
         det_score=detected.det_score,
         sharpness=detected.sharpness,
         relative_size=detected.relative_size,
+        pose_yaw=detected.pose_yaw,
+        pose_pitch=detected.pose_pitch,
     )
     face.image.save(image_path, ContentFile(detected.jpeg), save=False)
     try:

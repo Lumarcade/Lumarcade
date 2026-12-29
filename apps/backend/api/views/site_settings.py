@@ -268,6 +268,7 @@ class SiteSettingsView(APIView):
     @extend_schema(request=SiteSettingsRequest, responses=SiteSettingsSerializer)
     def post(self, request: Request, format: str | None = None) -> Response:
         data = parse_body(request, SiteSettingsRequest)
+        previous_face_model = str(getattr(site_config, "FACE_RECOGNITION_MODEL", ""))
         # Each request field is the lower-case name of its constance key.
         for key, value in data.items():
             setattr(site_config, key.upper(), value)
@@ -289,7 +290,13 @@ class SiteSettingsView(APIView):
             # running, and parallel downloads write the same partial file.
             start_model_download(admin)
 
-        return self.get(request, format=format)
+        response = self.get(request, format=format)
+        if (
+            "face_recognition_model" in data
+            and str(data["face_recognition_model"]) != previous_face_model
+        ):
+            response.data["needs_face_rebuild"] = True
+        return response
 
 
 class TrashRetentionPreviewView(APIView):

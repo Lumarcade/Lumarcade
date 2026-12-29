@@ -151,9 +151,28 @@ def get_face_encodings(
     ]
 
 
-def detect_faces(
+def _parse_pose(raw: object) -> tuple[float | None, float | None]:
+    if not isinstance(raw, dict):
+        return None, None
+    yaw = raw.get("yaw")
+    pitch = raw.get("pitch")
+    return (
+        float(yaw) if isinstance(yaw, int | float) else None,
+        float(pitch) if isinstance(pitch, int | float) else None,
+    )
+
+
+def detect_faces_with_pose(
     image_path: str,
-) -> list[tuple[list[int], npt.NDArray[float64] | None, float | None]]:
+) -> list[
+    tuple[
+        list[int],
+        npt.NDArray[float64] | None,
+        float | None,
+        float | None,
+        float | None,
+    ]
+]:
     payload: dict[str, object] = {
         "source": image_path,
         "model_name": face_model_name(),
@@ -162,13 +181,30 @@ def detect_faces(
     locations = response["face_locations"]
     encodings = _one_per_face(response.get("encodings"), len(locations))
     det_scores = _one_per_face(response.get("det_scores"), len(locations))
-    return [
-        (
-            location,
-            None if encoding is None else np.array(encoding),
-            float(det_score) if isinstance(det_score, int | float) else None,
+    poses = _one_per_face(response.get("poses"), len(locations))
+    results = []
+    for location, encoding, det_score, pose in zip(
+        locations, encodings, det_scores, poses
+    ):
+        pose_yaw, pose_pitch = _parse_pose(pose)
+        results.append(
+            (
+                location,
+                None if encoding is None else np.array(encoding),
+                float(det_score) if isinstance(det_score, int | float) else None,
+                pose_yaw,
+                pose_pitch,
+            )
         )
-        for location, encoding, det_score in zip(locations, encodings, det_scores)
+    return results
+
+
+def detect_faces(
+    image_path: str,
+) -> list[tuple[list[int], npt.NDArray[float64] | None, float | None]]:
+    return [
+        (location, encoding, det_score)
+        for location, encoding, det_score, _, _ in detect_faces_with_pose(image_path)
     ]
 
 

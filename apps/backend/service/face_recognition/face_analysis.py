@@ -450,11 +450,11 @@ class FaceAnalysis:
         self.recognizer = recognizer
 
     def get(self, image: ImageArray) -> list[Face]:
-        """Every face in *image* (H x W x 3, uint8) with its embedding.
+        """Every face in *image* (H x W x 3, uint8, BGR order) with its embedding.
 
-        The sidecar has always passed RGB although insightface expects BGR
-        (cv2's order): the stored embeddings were made that way, so swapping
-        the channels now would set new faces apart from the old ones.
+        ``image`` is in BGR order (cv2 / InsightFace convention, converted from
+        RGB by the sidecar before calling ``get()``), so ``blob_from_images``
+        reverses BGR to RGB before feeding SCRFD and ArcFaceONNX.
         """
         bboxes, kpss = self.detector.detect(image)
         faces = []

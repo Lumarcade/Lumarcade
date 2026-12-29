@@ -12,3 +12,4 @@ export * from "./useDateRuleOptionsQuery";
 export * from "./useUserSettingDefaultsQuery";
 export * from "./useCheckDateRuleMutation";
 export * from "./useDateRulesTestQuery";
+export * from "./useRebuildFacesMutation";

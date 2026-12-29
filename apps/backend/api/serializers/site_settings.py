@@ -545,6 +545,11 @@ class SiteSettingsSerializer(serializers.Serializer[None]):
         help_text="Whether search engines may index the public gallery. Sent to"
         " everyone: the gallery page says noindex otherwise."
     )
+    needs_face_rebuild = serializers.BooleanField(
+        required=False,
+        help_text="True after changing face_recognition_model when old face"
+        " vectors should be cleared and rebuilt.",
+    )
 
 
 class TrashRetentionPreviewQuery(serializers.Serializer[None]):

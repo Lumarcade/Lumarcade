@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import math
 import os
 from http import HTTPStatus
 
@@ -24,7 +25,7 @@ from service.face_recognition.face_analysis import (
 from service.onnx_session import active_device
 
 face_analysis_models: dict[str, FaceAnalysis] = {}
-DEFAULT_MODEL_NAME = "buffalo_sc"
+DEFAULT_MODEL_NAME = "antelopev2"
 # How much a requested region (drawn by hand, or read from XMP) must overlap a
 # detected face to take its embedding. A drawn box is looser than the
 # detector's, so this is well below 1; a neighbour's face shares far less.
@@ -138,6 +139,41 @@ def _model_missing(error: FaceModelPackMissingError) -> ResponseReturnValue:
     return {"error": error_text(error)}, HTTPStatus.FAILED_DEPENDENCY
 
 
+def _to_bgr_array(picture: Image.Image) -> npt.NDArray[np.uint8]:
+    # PIL opens images in RGB; FaceAnalysis / blob_from_images expects BGR (cv2 order)
+    # and swaps channels back to RGB before feeding SCRFD and ArcFaceONNX.
+    return np.ascontiguousarray(np.array(picture.convert("RGB"))[..., ::-1])
+
+
+def _estimate_pose(kps: object) -> dict[str, float] | None:
+    """Lightweight 5-point landmark pose estimate (yaw, pitch in degrees)."""
+    if kps is None:
+        return None
+    pts = np.asarray(kps, dtype=np.float64)
+    if pts.shape != (5, 2) or not np.all(np.isfinite(pts)):
+        return None
+    le, re, nose, lm, rm = pts[0], pts[1], pts[2], pts[3], pts[4]
+    eye_vec = re - le
+    eye_dist = float(np.hypot(eye_vec[0], eye_vec[1]))
+    if eye_dist < 1e-3:
+        return None
+    ux = eye_vec / eye_dist
+    uy = np.array([-ux[1], ux[0]], dtype=np.float64)
+    eye_mid = 0.5 * (le + re)
+    mouth_mid = 0.5 * (lm + rm)
+    if float(np.dot(mouth_mid - eye_mid, uy)) < 0:
+        uy = -uy
+    face_h = float(np.dot(mouth_mid - eye_mid, uy))
+    if face_h < 1e-3:
+        return None
+    dx_norm = float(np.dot(nose - eye_mid, ux)) / (0.5 * eye_dist)
+    yaw = math.degrees(math.asin(float(np.clip(dx_norm, -1.0, 1.0))))
+    nose_ratio = float(np.dot(nose - eye_mid, uy)) / face_h
+    dy_norm = (nose_ratio - 0.5) * 2.0
+    pitch = math.degrees(math.asin(float(np.clip(dy_norm, -1.0, 1.0))))
+    return {"yaw": round(yaw, 2), "pitch": round(pitch, 2)}
+
+
 @app.route("/face-encodings", methods=["POST"])
 def create_face_encodings() -> ResponseReturnValue:
     source, face_locations, model_name = json_fields(
@@ -145,7 +181,7 @@ def create_face_encodings() -> ResponseReturnValue:
     )
 
     try:
-        image = np.array(Image.open(source).convert("RGB"))
+        image = _to_bgr_array(Image.open(source))
         face_analysis = _get_face_analysis(model_name)
         detected_faces = face_analysis.get(image)
         matched_faces = _find_best_face_match(face_locations, detected_faces)
@@ -177,7 +213,7 @@ def create_face_locations() -> ResponseReturnValue:
         return {"error": str(exc)}, 422
 
     try:
-        image = np.array(picture.convert("RGB"))
+        image = _to_bgr_array(picture)
         face_analysis = _get_face_analysis(model_name)
         faces = face_analysis.get(image)
         face_locations = [_to_face_location(face.bbox) for face in faces]
@@ -186,6 +222,7 @@ def create_face_locations() -> ResponseReturnValue:
         # which ran detection and recognition over the whole picture again.
         face_encodings = [face.embedding.tolist() for face in faces]
         det_scores = [float(face.det_score) for face in faces]
+        poses = [_estimate_pose(getattr(face, "kps", None)) for face in faces]
     except FaceModelPackMissingError as exc:
         return _model_missing(exc)
     except Exception as exc:
@@ -197,6 +234,7 @@ def create_face_locations() -> ResponseReturnValue:
         "face_locations": face_locations,
         "encodings": face_encodings,
         "det_scores": det_scores,
+        "poses": poses,
     }, 200
 
 

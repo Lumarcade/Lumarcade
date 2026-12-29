@@ -5,7 +5,7 @@
  */
 import { User } from "@librephotos/api-client";
 import { MantineProvider } from "@mantine/core";
-import React, { act } from "react";
+import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { defined } from "../../util/defined.test-utils";
@@ -111,11 +111,13 @@ function checkedLabel(radios = epsilonRadios()): string | undefined {
 describe("FaceOptionsCard: Cluster Selection Epsilon", () => {
   it("offers distances on the unit-length scale, Off to Very High", async () => {
     await render(0.95);
-    expect(epsilonRadios().map(radio => radio.value)).toEqual(["0", "0.9", "0.95", "1", "1.05"]);
+    expect(epsilonRadios().map(radio => radio.value)).toEqual(["0", "0.75", "0.85", "0.9", "0.95", "1", "1.05"]);
   });
 
   it.each([
     [0, "settings.size.off"],
+    [0.75, "settings.size.strict"],
+    [0.85, "settings.size.tight"],
     [0.9, "settings.size.small"],
     [0.95, "settings.size.normal"],
     [1, "settings.size.high"],
@@ -125,10 +127,15 @@ describe("FaceOptionsCard: Cluster Selection Epsilon", () => {
     expect(checkedLabel()).toBe(label);
   });
 
+  it("preserves a custom or legacy saved epsilon value", async () => {
+    await render(0.8);
+    expect(checkedLabel()).toBe("0.8");
+  });
+
   it("saves the distance of the chosen option", async () => {
     await render(0.95);
     await act(async () => {
-      defined(epsilonRadios()[3]).click();
+      defined(epsilonRadios()[5]).click();
     });
     expect(onChange).toHaveBeenCalledWith({ cluster_selection_epsilon: 1 });
   });

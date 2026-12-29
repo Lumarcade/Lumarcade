@@ -61,9 +61,14 @@ logger = logging.getLogger(__name__)
 class _FaceMatrix(TypedDict):
     encoding: npt.NDArray[float64]
     id: list[int]
+    person_id: list[int | None]
 
 
 ENCODING_PAGE = 2000
+CLUSTER_CENTROID_MIN_COSINE = 0.50
+CLUSTER_SPAN_MIN_COSINE = 0.45
+CLUSTER_SPLIT_MIN_COSINE = 0.52
+CLUSTER_UPGMA_PREGROUP_THRESHOLD = 1500
 
 
 # The numpy implementations load on first use: the API server imports this
@@ -231,10 +236,15 @@ def cluster_all_faces(user: User, job_id: uuid.UUID | str | None = None) -> bool
 class _EncodingRows:
     capacity: int
     ids: list[int] = field(default_factory=list)
+    person_ids: list[int | None] = field(default_factory=list)
     matrix: npt.NDArray[float64] | None = None
 
     def add(
-        self, face_id: int, encoding: npt.NDArray[float64], key: int | None = None
+        self,
+        face_id: int,
+        encoding: npt.NDArray[float64],
+        key: int | None = None,
+        person_id: int | None = None,
     ) -> None:
         if self.matrix is None:
             self.matrix = np.empty((max(1, self.capacity), len(encoding)))
@@ -252,11 +262,16 @@ class _EncodingRows:
             return
         self.matrix[len(self.ids)] = encoding
         self.ids.append(face_id if key is None else key)
+        self.person_ids.append(person_id)
 
     def data(self) -> _FaceMatrix:
         if self.matrix is None:
-            return {"encoding": np.empty((0, 0)), "id": []}
-        return {"encoding": self.matrix[: len(self.ids)], "id": self.ids}
+            return {"encoding": np.empty((0, 0)), "id": [], "person_id": []}
+        return {
+            "encoding": self.matrix[: len(self.ids)],
+            "id": self.ids,
+            "person_id": self.person_ids,
+        }
 
 
 def _encoding_pages(
@@ -278,8 +293,8 @@ def collect_face_encodings(user: User, watermark: int) -> _FaceMatrix:
     faces = Face.objects.owned_by(user).for_recognition().filter(id__lte=watermark)
     rows = _EncodingRows(faces.count())
     for page in _encoding_pages(faces):
-        for face_id, _, encoding in page:
-            rows.add(face_id, stored_encoding(encoding))
+        for face_id, person_id, encoding in page:
+            rows.add(face_id, stored_encoding(encoding), person_id=person_id)
     return rows.data()
 
 
@@ -328,6 +343,136 @@ class ClusterPlan:
     target_count: int
 
 
+def _split_by_average_linkage(
+    vectors: npt.NDArray[float64], min_cosine: float
+) -> list[list[int]]:
+    """Average-linkage (UPGMA) agglomerative split stopping below ``min_cosine``."""
+    n = len(vectors)
+    if n <= 1:
+        return [list(range(n))] if n == 1 else []
+
+    if n > CLUSTER_UPGMA_PREGROUP_THRESHOLD:
+        groups: list[list[int]] = []
+        rep_vecs: list[npt.NDArray[float64]] = []
+        for idx in range(n):
+            vec = vectors[idx]
+            if rep_vecs:
+                sims = np.asarray(rep_vecs) @ vec
+                best = int(np.argmax(sims))
+                if float(sims[best]) >= 0.75:
+                    groups[best].append(idx)
+                    continue
+            groups.append([idx])
+            rep_vecs.append(vec)
+    else:
+        groups = [[idx] for idx in range(n)]
+
+    k = len(groups)
+    if k <= 1:
+        return groups
+
+    # Exact average cosine between initial groups: sum_i sum_j (v_i . v_j) / (|A|*|B|)
+    sums = np.vstack([vectors[g].sum(axis=0) for g in groups])
+    sizes = np.array([len(g) for g in groups], dtype=np.float64)
+    sim = (sums @ sums.T) / np.outer(sizes, sizes)
+    np.fill_diagonal(sim, -np.inf)
+    active = [True] * k
+
+    while True:
+        best_flat = int(np.argmax(sim))
+        i, j = divmod(best_flat, k)
+        best_sim = float(sim[i, j])
+        if not np.isfinite(best_sim) or best_sim < min_cosine:
+            break
+        if i > j:
+            i, j = j, i
+        si, sj = sizes[i], sizes[j]
+        s_new = si + sj
+        groups[i].extend(groups[j])
+        groups[j] = []
+        active[j] = False
+        sizes[i] = s_new
+
+        for m in range(k):
+            if not active[m] or m == i:
+                continue
+            avg_sim = (si * sim[i, m] + sj * sim[j, m]) / s_new
+            sim[i, m] = avg_sim
+            sim[m, i] = avg_sim
+
+        sim[j, :] = -np.inf
+        sim[:, j] = -np.inf
+        sim[i, i] = -np.inf
+
+    return [g for g, is_active in zip(groups, active) if is_active and g]
+
+
+def _refine_unnamed_cluster(
+    member_indices: npt.NDArray[intp],
+    encodings: npt.NDArray[float64],
+    min_cluster_size: int,
+) -> tuple[list[list[int]], list[int]]:
+    """Verify cosine purity of an unnamed HDBSCAN cluster and split chained merges."""
+    n = len(member_indices)
+    if n <= 1:
+        return [member_indices.tolist()], []
+
+    x = encodings[member_indices]
+    if n > 1000:
+        stride = max(1, n // 512)
+        sample = x[::stride][:512]
+        sim_mat = sample @ sample.T
+    else:
+        sim_mat = x @ x.T
+    tri = sim_mat[np.triu_indices(len(sim_mat), k=1)]
+    needs_split = bool(
+        tri.size > 0
+        and (
+            float(tri.min()) < CLUSTER_SPAN_MIN_COSINE
+            or float(np.percentile(tri, 10)) < CLUSTER_SPAN_MIN_COSINE
+        )
+    )
+
+    candidate_subs = (
+        _split_by_average_linkage(x, CLUSTER_SPLIT_MIN_COSINE)
+        if needs_split
+        else [list(range(n))]
+    )
+
+    refined: list[list[int]] = []
+    rejected_local: list[int] = []
+    for sub in candidate_subs:
+        kept = list(sub)
+        dropped_here = False
+        for _ in range(2):
+            if not kept:
+                break
+            centroid = unit_length(x[kept].sum(axis=0))
+            if not np.any(centroid):
+                rejected_local.extend(kept)
+                kept = []
+                dropped_here = True
+                break
+            sims = x[kept] @ centroid
+            next_kept = [idx for idx, s in zip(kept, sims) if float(s) >= CLUSTER_CENTROID_MIN_COSINE]
+            if len(next_kept) < len(kept):
+                dropped = set(kept) - set(next_kept)
+                rejected_local.extend(sorted(dropped))
+                kept = next_kept
+                dropped_here = True
+            else:
+                break
+
+        if not kept:
+            continue
+        if (needs_split or dropped_here) and len(kept) < min_cluster_size:
+            rejected_local.extend(kept)
+        else:
+            refined.append([int(member_indices[i]) for i in kept])
+
+    return refined, [int(member_indices[i]) for i in rejected_local]
+
+
 def plan_clusters(user: User, watermark: int) -> ClusterPlan:
     """Cluster the encodings of the user's faces; nothing is written."""
     data = collect_face_encodings(user, watermark)
@@ -335,6 +480,7 @@ def plan_clusters(user: User, watermark: int) -> ClusterPlan:
     if target_count == 0:
         return ClusterPlan([], 1, 0)
 
+    min_cluster_size = resolve_min_cluster_size(user, target_count)
     clt = build_clusterer(user, target_count)
     logger.info("Before finding clusters")
     clt.fit(data["encoding"])
@@ -342,17 +488,70 @@ def plan_clusters(user: User, watermark: int) -> ClusterPlan:
 
     sorted_indexes = group_indexes_by_label(clt.labels_)
     logger.info("Found %s clusters", len(sorted_indexes))
-    groups: list[tuple[int, list[int]]] = []
-    cluster_count = 0
+
+    person_ids = data["person_id"]
+    encodings = data["encoding"]
+    refined_groups: list[list[int]] = []
+    unknown_indices: list[int] = []
+
     for label_id in sorted(
         sorted_indexes, key=lambda key: np.size(sorted_indexes[key]), reverse=True
     ):
-        cluster_id = int(label_id)
-        if label_id != UNKNOWN_CLUSTER_ID:
-            cluster_count += 1
-            cluster_id = cluster_count
-        groups.append((cluster_id, [data["id"][i] for i in sorted_indexes[label_id]]))
-    return ClusterPlan(groups, len(str(len(sorted_indexes))), target_count)
+        idx_arr = sorted_indexes[label_id]
+        if int(label_id) == UNKNOWN_CLUSTER_ID:
+            unknown_indices.extend(int(i) for i in idx_arr)
+            continue
+
+        labeled_idx = [int(i) for i in idx_arr if person_ids[int(i)] is not None]
+        unlabeled_idx = [int(i) for i in idx_arr if person_ids[int(i)] is None]
+
+        if not labeled_idx:
+            subclusters, rejected = _refine_unnamed_cluster(
+                idx_arr, encodings, min_cluster_size
+            )
+            refined_groups.extend(subclusters)
+            unknown_indices.extend(rejected)
+        else:
+            if unlabeled_idx:
+                by_person: dict[int, list[int]] = defaultdict(list)
+                for idx in labeled_idx:
+                    pid = person_ids[idx]
+                    assert pid is not None
+                    by_person[pid].append(idx)
+                centroids = [
+                    unit_length(encodings[idxs].sum(axis=0))
+                    for idxs in by_person.values()
+                ]
+                kept_unlabeled: list[int] = []
+                for idx in unlabeled_idx:
+                    max_cos = max(float(np.dot(encodings[idx], c)) for c in centroids)
+                    if max_cos >= CLUSTER_CENTROID_MIN_COSINE:
+                        kept_unlabeled.append(idx)
+                    else:
+                        unknown_indices.append(idx)
+                refined_groups.append(labeled_idx + kept_unlabeled)
+            else:
+                refined_groups.append(labeled_idx)
+
+    refined_groups.sort(key=len, reverse=True)
+    groups: list[tuple[int, list[int]]] = []
+    cluster_count = 0
+    for grp in refined_groups:
+        cluster_count += 1
+        groups.append((cluster_count, [data["id"][i] for i in grp]))
+    if unknown_indices:
+        groups.append((UNKNOWN_CLUSTER_ID, [data["id"][i] for i in unknown_indices]))
+
+    # Keep largest-first order across all groups, placing UNKNOWN_CLUSTER_ID
+    # before same-sized numbered clusters to match np.unique label order.
+    groups.sort(
+        key=lambda item: (
+            -len(item[1]),
+            0 if item[0] == UNKNOWN_CLUSTER_ID else 1,
+            item[0],
+        )
+    )
+    return ClusterPlan(groups, len(str(max(1, len(groups)))), target_count)
 
 
 def write_clusters(
@@ -528,6 +727,38 @@ def rejected_people_of(face_ids: Iterable[int]) -> dict[int, set[int]]:
     return rejected
 
 
+def cosine_to_confidence(cosine: float) -> float:
+    """Map unit-vector cosine similarity into a calibrated [0.0, 0.999] confidence.
+
+    * <= 0.35 -> 0.0
+    * 0.50    -> 0.70 (matches frontend default minConfidence=0.70)
+    * 0.65    -> 0.95
+    * 0.85+   -> 0.99..0.999
+    """
+    if cosine <= 0.35:
+        return 0.0
+    if cosine <= 0.50:
+        return 0.70 * (cosine - 0.35) / 0.15
+    if cosine <= 0.65:
+        return 0.70 + 0.25 * (cosine - 0.50) / 0.15
+    if cosine <= 0.85:
+        return 0.95 + 0.04 * (cosine - 0.65) / 0.20
+    return min(0.999, 0.99 + 0.009 * min(1.0, (cosine - 0.85) / 0.15))
+
+
+def _compute_person_centroids(
+    encodings: npt.NDArray[float64], ids: Sequence[int]
+) -> dict[int, npt.NDArray[float64]]:
+    sums: dict[int, npt.NDArray[float64]] = {}
+    for vec, pid in zip(encodings, ids):
+        key = int(pid)
+        if key in sums:
+            sums[key] = sums[key] + vec
+        else:
+            sums[key] = vec.copy()
+    return {pid: unit_length(vec) for pid, vec in sums.items()}
+
+
 @dataclass
 class _Classifiers:
     """What ``train_faces`` predicts the person of an unlabelled face with."""
@@ -540,6 +771,10 @@ class _Classifiers:
     unknown_cluster: Cluster
     # The birth dates of the user's people that have one (#2752).
     birth_dates: Mapping[int, datetime.date] = field(default_factory=dict)
+    # Unit centroids per person/cluster id for cosine confidence calibration.
+    person_centroids: Mapping[int, npt.NDArray[float64]] = field(default_factory=dict)
+    # When there are 0 manually named faces, bypass overfit single-centroid MLP softmax.
+    use_cosine_only_for_cluster: bool = False
 
     def predicted_persons(self) -> dict[int, Person]:
         """The people the classifiers can predict that still exist, by id.
@@ -594,6 +829,7 @@ def assign_face_predictions(
     classification_probabilities: Sequence[float] | npt.NDArray[float64],
     classifiers: _Classifiers,
     persons: Mapping[int, Person],
+    encoding: npt.NDArray[float64] | None = None,
 ) -> None:
     face.cluster_probability = 0.0
     face.classification_probability = 0.0
@@ -601,10 +837,46 @@ def assign_face_predictions(
     # Find the probability in the probability array corresponding to the person
     # that we currently believe the face is, even a simulated "unknown" person
     if face.cluster_id != classifiers.unknown_cluster.id:
-        face.cluster_person, face.cluster_probability = existing_prediction(
-            persons,
-            *likeliest_class(classifiers.cluster.classes_, cluster_probabilities),
-        )
+        if (
+            classifiers.use_cosine_only_for_cluster
+            and encoding is not None
+            and classifiers.person_centroids
+        ):
+            calibrated_probs = [
+                cosine_to_confidence(
+                    float(np.dot(encoding, classifiers.person_centroids[int(pid)]))
+                )
+                if float(prob) > 0 and int(pid) in classifiers.person_centroids
+                else 0.0
+                for pid, prob in zip(classifiers.cluster.classes_, cluster_probabilities)
+            ]
+            cluster_person_id, cluster_prob = likeliest_class(
+                classifiers.cluster.classes_, calibrated_probs
+            )
+            face.cluster_person, face.cluster_probability = existing_prediction(
+                persons, cluster_person_id, cluster_prob
+            )
+        else:
+            cluster_person_id, cluster_prob = likeliest_class(
+                classifiers.cluster.classes_, cluster_probabilities
+            )
+            if (
+                cluster_person_id is not None
+                and encoding is not None
+                and int(cluster_person_id) in classifiers.person_centroids
+            ):
+                cal_prob = cosine_to_confidence(
+                    float(
+                        np.dot(
+                            encoding,
+                            classifiers.person_centroids[int(cluster_person_id)],
+                        )
+                    )
+                )
+                cluster_prob = min(float(cluster_prob), cal_prob)
+            face.cluster_person, face.cluster_probability = existing_prediction(
+                persons, cluster_person_id, cluster_prob
+            )
 
     if classifiers.person:
         classification_person, classification_probability = likeliest_class(
@@ -613,6 +885,21 @@ def assign_face_predictions(
         if classification_person is None:
             face.classification_person = None
         elif classification_person:
+            if (
+                encoding is not None
+                and int(classification_person) in classifiers.person_centroids
+            ):
+                cal_prob = cosine_to_confidence(
+                    float(
+                        np.dot(
+                            encoding,
+                            classifiers.person_centroids[int(classification_person)],
+                        )
+                    )
+                )
+                classification_probability = min(
+                    float(classification_probability), cal_prob
+                )
             face.classification_person, face.classification_probability = (
                 existing_prediction(
                     persons, classification_person, classification_probability
@@ -651,9 +938,12 @@ def classify_face_page(
 
     for idx, (
         face_id,
+        encoding,
         cluster_probabilities,
         classification_probabilities,
-    ) in enumerate(zip(page_id, cluster_probs, classification_probs)):
+    ) in enumerate(
+        zip(page_id, page_encodings, cluster_probs, classification_probs)
+    ):
         face = faces_by_id.get(face_id)
         if face is None:
             continue
@@ -668,6 +958,7 @@ def classify_face_page(
             ),
             classifiers,
             persons,
+            encoding=encoding,
         )
         face_stack.append(face)
         if commit_time < datetime.datetime.now():
@@ -779,6 +1070,7 @@ def train_and_predict(user: User, lrj: LongRunningJob) -> bool:
     cluster_classifier = fit_mlp(known["encoding"], np.array(known["id"]))
     logger.info("After cluster fitting")
     dimension = known["encoding"].shape[1]
+    person_centroids = _compute_person_centroids(known["encoding"], known["id"])
     del rows, known
 
     checkpoint_data = lrj.get_checkpoint()
@@ -797,6 +1089,8 @@ def train_and_predict(user: User, lrj: LongRunningJob) -> bool:
         cluster=cluster_classifier,
         unknown_cluster=get_unknown_cluster(user=user),
         birth_dates=birth_dates_of(user),
+        person_centroids=person_centroids,
+        use_cosine_only_for_cluster=(labelled == 0),
     )
     for encodings, ids in unlabelled_pages(user, dimension, after=after_face_id):
         lrj.stop_if_cancelled()

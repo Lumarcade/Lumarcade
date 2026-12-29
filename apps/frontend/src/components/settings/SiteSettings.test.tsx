@@ -3,7 +3,7 @@
  */
 import type { SiteSettingsUpdate } from "@librephotos/api-client";
 import { MantineProvider } from "@mantine/core";
-import React, { act } from "react";
+import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { defined } from "../../util/defined.test-utils";
@@ -11,6 +11,9 @@ import { SiteSettings } from "./SiteSettings";
 
 const mocks = vi.hoisted(() => ({
   save: vi.fn<(input: SiteSettingsUpdate) => Promise<boolean>>(),
+  rebuildFaces: vi.fn<() => Promise<unknown>>(),
+  notifySuccess: vi.fn<(message: string) => void>(),
+  notifyError: vi.fn<(message: string) => void>(),
   settingsQuery: {
     isLoading: false,
     dataUpdatedAt: 1,
@@ -25,7 +28,7 @@ const mocks = vi.hoisted(() => ({
       captioning_model: "lfm2_vl_450m",
       tagging_model: "openclip_vitb32",
       ocr_model: "None",
-      face_recognition_model: "buffalo_sc",
+      face_recognition_model: "antelopev2",
       nextcloud_enabled: false,
       auto_create_user_directory: false,
     },
@@ -36,7 +39,19 @@ vi.mock("react-i18next", () => ({
   initReactI18next: { type: "3rdParty", init: () => undefined },
   useTranslation: () => ({ t: (key: string) => key }),
 }));
-vi.mock("../../api_client/settings/hooks", () => ({ useGetSettingsQuery: () => mocks.settingsQuery }));
+vi.mock("../../service/notifications", () => ({
+  notification: {
+    success: (message: string) => mocks.notifySuccess(message),
+    error: (message: string) => mocks.notifyError(message),
+  },
+}));
+vi.mock("../../api_client/settings/hooks", () => ({
+  useGetSettingsQuery: () => mocks.settingsQuery,
+  useRebuildFacesMutation: () => ({
+    mutateAsync: () => mocks.rebuildFaces(),
+    isPending: false,
+  }),
+}));
 vi.mock("./useSaveSiteSettings", () => ({
   useSaveSiteSettingsAsync: () => mocks.save,
   useSaveSiteSettings: () => (input: SiteSettingsUpdate) => void mocks.save(input),
@@ -87,6 +102,9 @@ let root: ReturnType<typeof createRoot>;
 
 beforeEach(async () => {
   mocks.save.mockReset().mockResolvedValue(true);
+  mocks.rebuildFaces.mockReset().mockResolvedValue({ status: true });
+  mocks.notifySuccess.mockReset();
+  mocks.notifyError.mockReset();
   container = document.createElement("div");
   document.body.appendChild(container);
   root = createRoot(container);
@@ -229,5 +247,21 @@ describe("SiteSettings", () => {
   it("renders the model settings without saving anything", () => {
     expect(container.textContent).toContain("sitesettings.ocr_model_header");
     expect(mocks.save).not.toHaveBeenCalled();
+  });
+
+  it("opens rebuild confirmation and calls rebuildFaces mutation on confirm", async () => {
+    const trigger = [...container.querySelectorAll("button")].find(
+      btn => btn.textContent === "sitesettings.face_rebuild_button"
+    );
+    expect(trigger).toBeDefined();
+    await act(async () => defined(trigger).click());
+    await vi.waitFor(() => expect(document.body.textContent).toContain("sitesettings.face_rebuild_confirm_title"));
+
+    const confirmBtn = [...document.body.querySelectorAll("button")].find(
+      btn => btn.textContent === "sitesettings.face_rebuild_confirm_action"
+    );
+    await act(async () => defined(confirmBtn).click());
+    expect(mocks.rebuildFaces).toHaveBeenCalledTimes(1);
+    expect(mocks.notifySuccess).toHaveBeenCalledWith("sitesettings.face_rebuild_started");
   });
 });

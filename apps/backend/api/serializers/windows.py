@@ -299,6 +299,16 @@ class DuplicateMetaResponse(s.Serializer):
     match_reasons = s.ListField(child=s.CharField())
 
 
+class FaceRebuildResponse(s.Serializer):
+    status = s.BooleanField()
+    job_id = s.CharField(allow_null=True)
+    job_ids = s.ListField(child=s.CharField())
+    cleared_encodings = s.IntegerField()
+    deleted_video_frame_faces = s.IntegerField()
+    videos_marked_for_rescan = s.IntegerField()
+    preserved_named_faces = s.IntegerField()
+
+
 class PendingFolderItemSerializer(s.Serializer):
     id = s.CharField()
     name = s.CharField()

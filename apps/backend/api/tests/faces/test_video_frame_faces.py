@@ -84,7 +84,10 @@ class _FakeFaceService:
 def _write_frame(
     input_path: str, seconds: float, output_path: str, transfer: str | None = None
 ) -> None:
-    Image.new("RGB", (WIDTH, HEIGHT), "white").save(output_path)
+    image = Image.new("L", (WIDTH, HEIGHT), 0)
+    for x in range(0, WIDTH, 8):
+        image.paste(255, (x, 0, x + 4, HEIGHT))
+    image.convert("RGB").save(output_path)
 
 
 class FrameTimesTest(SimpleTestCase):

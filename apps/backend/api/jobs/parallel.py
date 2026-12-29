@@ -114,7 +114,7 @@ def face_device(reported: str | None) -> str:
 
 
 def face_model() -> str:
-    return str(getattr(config, "FACE_RECOGNITION_MODEL", "buffalo_sc"))
+    return str(getattr(config, "FACE_RECOGNITION_MODEL", "antelopev2"))
 
 
 def sidecar_mb(service: str) -> int:

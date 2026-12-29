@@ -28,7 +28,8 @@ class UserSettingDefaultsTest(TestCase):
             min_samples=8, datetime_rules=json.dumps([])
         )
         defaults = self.defaults()
-        self.assertEqual(1, defaults["min_samples"])
+        self.assertEqual(2, defaults["min_samples"])
+        self.assertEqual(0.0, defaults["cluster_selection_epsilon"])
         self.assertNotEqual([], json.loads(defaults["datetime_rules"]))
 
     def test_the_standard_time_zone_is_the_one_a_new_account_gets(self):

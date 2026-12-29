@@ -45,7 +45,7 @@ class FaceRecognitionServiceTest(SimpleTestCase):
         self.assertEqual(matches, [face_one, face_two])
 
     def test_normalize_model_name_falls_back_to_default(self):
-        self.assertEqual(_normalize_model_name("not-a-model"), "buffalo_sc")
+        self.assertEqual(_normalize_model_name("not-a-model"), "antelopev2")
 
 
 class UnmatchedRegionTest(SimpleTestCase):
@@ -179,7 +179,7 @@ class FaceLocationsErrorStatusTest(SimpleTestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(
             response.get_json(),
-            {"face_locations": [], "encodings": [], "det_scores": []},
+            {"face_locations": [], "encodings": [], "det_scores": [], "poses": []},
         )
 
     def test_a_model_failure_answers_500(self):
@@ -236,5 +236,77 @@ class FaceAnalysisCacheTest(SimpleTestCase):
             face_main._get_face_analysis("not-a-model")
 
         analysis.assert_called_once_with(
-            os.path.join(face_main.FACE_MODEL_ROOT, "models", "buffalo_sc")
+            os.path.join(face_main.FACE_MODEL_ROOT, "models", "antelopev2")
         )
+
+
+class SidecarChannelAndPoseTest(SimpleTestCase):
+    def setUp(self):
+        face_main.app.config["TESTING"] = True
+        self.client = test_client(face_main.app)
+
+    def test_rgb_image_is_converted_to_bgr_before_face_analysis_get(self):
+        seen_images = []
+
+        def fake_get(image):
+            seen_images.append(image.copy())
+            return [
+                SimpleNamespace(
+                    bbox=(0, 0, 2, 2),
+                    embedding=np.array([1.0]),
+                    det_score=0.9,
+                    kps=None,
+                )
+            ]
+
+        analysis = SimpleNamespace(get=fake_get)
+        with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as handle:
+            # Pure red in RGB: (255, 0, 0) -> BGR must be (0, 0, 255).
+            Image.new("RGB", (4, 4), (255, 0, 0)).save(handle, format="PNG")
+        self.addCleanup(os.remove, handle.name)
+
+        with patch.object(face_main, "_get_face_analysis", return_value=analysis):
+            loc_res = self.client.post("/face-locations", json={"source": handle.name})
+            enc_res = self.client.post(
+                "/face-encodings",
+                json={"source": handle.name, "face_locations": [[0, 2, 2, 0]]},
+            )
+
+        self.assertEqual(loc_res.status_code, 200)
+        self.assertEqual(enc_res.status_code, 200)
+        self.assertEqual(len(seen_images), 2)
+        for img in seen_images:
+            self.assertEqual(img[0, 0].tolist(), [0, 0, 255])
+
+    def test_pose_estimation_from_five_landmarks(self):
+        frontal_kps = np.array(
+            [
+                [30.0, 40.0],
+                [70.0, 40.0],
+                [50.0, 60.0],
+                [35.0, 80.0],
+                [65.0, 80.0],
+            ],
+            dtype=np.float32,
+        )
+        frontal = face_main._estimate_pose(frontal_kps)
+        self.assertIsNotNone(frontal)
+        assert frontal is not None
+        self.assertAlmostEqual(frontal["yaw"], 0.0, places=2)
+        self.assertAlmostEqual(frontal["pitch"], 0.0, places=2)
+
+        turned_kps = frontal_kps.copy()
+        turned_kps[2, 0] = 68.0  # nose shifted strongly right
+        turned = face_main._estimate_pose(turned_kps)
+        self.assertIsNotNone(turned)
+        assert turned is not None
+        self.assertGreater(abs(turned["yaw"]), 30.0)
+
+        pitched_kps = frontal_kps.copy()
+        pitched_kps[2, 1] = 44.0  # nose shifted strongly up
+        pitched = face_main._estimate_pose(pitched_kps)
+        self.assertIsNotNone(pitched)
+        assert pitched is not None
+        self.assertGreater(abs(pitched["pitch"]), 20.0)
+
+        self.assertIsNone(face_main._estimate_pose(None))

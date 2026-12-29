@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING, Any
 import PIL.Image
 
 from api.faces.geometry import FACE_OVERLAP_IOU_THRESHOLD, Box, calculate_iou
-from api.faces.recognition import detect_faces
+from api.faces.recognition import detect_faces, detect_faces_with_pose
 from api.lazy_import import LazyModule
 from api.metadata.orientation import (
     SHOWN_ORIENTATION_TAGS,
@@ -32,7 +32,20 @@ if TYPE_CHECKING:
         | tuple[
             int, int, int, int, str | None, npt.NDArray[float64] | None, float | None
         ]
+        | tuple[
+            int,
+            int,
+            int,
+            int,
+            str | None,
+            npt.NDArray[float64] | None,
+            float | None,
+            float | None,
+            float | None,
+        ]
     )
+
+_ORIGINAL_DETECT_FACES = detect_faces
 
 if TYPE_CHECKING:
     import numpy as np
@@ -307,12 +320,36 @@ def _read_regions(
 
 
 def extract_from_face_service(big_thumbnail_path: str) -> list[FaceLocation]:
-    """Detected faces as (top, right, bottom, left, None, encoding).
+    """Detected faces as (top, right, bottom, left, None, encoding, det_score[, yaw, pitch]).
 
     A face-service error propagates: answering "no faces" for it would mark
     the photo as scanned and it would never be scanned again (#2199).
     """
     face_locations: list[FaceLocation] = []
+    if detect_faces is _ORIGINAL_DETECT_FACES:
+        for location, encoding, det_score, pose_yaw, pose_pitch in detect_faces_with_pose(
+            big_thumbnail_path
+        ):
+            top, right, bottom, left = location
+            if pose_yaw is not None or pose_pitch is not None:
+                face_locations.append(
+                    (
+                        top,
+                        right,
+                        bottom,
+                        left,
+                        None,
+                        encoding,
+                        det_score,
+                        pose_yaw,
+                        pose_pitch,
+                    )
+                )
+            else:
+                face_locations.append(
+                    (top, right, bottom, left, None, encoding, det_score)
+                )
+        return face_locations
     for location, encoding, det_score in detect_faces(big_thumbnail_path):
         top, right, bottom, left = location
         face_locations.append((top, right, bottom, left, None, encoding, det_score))
@@ -322,7 +359,12 @@ def extract_from_face_service(big_thumbnail_path: str) -> list[FaceLocation]:
 def detection_of(
     face_location: FaceLocation,
 ) -> tuple[npt.NDArray[float64] | None, float | None]:
-    match face_location:
-        case (_, _, _, _, _, encoding, det_score):
-            return encoding, det_score
+    if len(face_location) >= 7:
+        return face_location[5], face_location[6]  # type: ignore[misc,return-value]
+    return None, None
+
+
+def pose_of(face_location: FaceLocation) -> tuple[float | None, float | None]:
+    if len(face_location) >= 9:
+        return face_location[7], face_location[8]  # type: ignore[misc,return-value]
     return None, None

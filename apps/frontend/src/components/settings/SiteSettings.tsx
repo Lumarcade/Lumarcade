@@ -2,9 +2,10 @@ import type { SiteSettings as SiteSettingsValues } from "@librephotos/api-client
 import { Button, Grid, Group, Modal, Select, Stack, Switch, Text, TextInput, Title } from "@mantine/core";
 import { useDisclosure } from "@mantine/hooks";
 import type { TFunction } from "i18next";
-import React from "react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useGetSettingsQuery } from "../../api_client/settings/hooks";
+import { useGetSettingsQuery, useRebuildFacesMutation } from "../../api_client/settings/hooks";
+import { notification } from "../../service/notifications";
 import { ErrorState } from "../common/ErrorState";
 import { PageLoader } from "../common/PageLoader";
 import { useListFailure } from "../common/useListFailure";
@@ -94,11 +95,11 @@ function normalizeOcrModel(model: string | null | undefined) {
 }
 
 const FACE_RECOGNITION_MODELS: ModelOption[] = [
-  { value: "buffalo_sc", label: "buffalo_sc", hint: "lightweight_default" },
+  { value: "buffalo_sc", label: "buffalo_sc", hint: "fastest" },
   { value: "buffalo_s", label: "buffalo_s" },
   { value: "buffalo_m", label: "buffalo_m" },
   { value: "buffalo_l", label: "buffalo_l", hint: "most_accurate" },
-  { value: "antelopev2", label: "antelopev2" },
+  { value: "antelopev2", label: "antelopev2", hint: "default" },
 ];
 
 /** Product names stay as they are; "None" and the hints after a name are translated. */
@@ -152,9 +153,6 @@ function SiteSettingsForm({ settings }: Readonly<{ settings: SiteSettingsValues 
   const captioningModel = useSiteSettingDraft(settings.captioning_model, value => ({ captioning_model: value }));
   // A model picked here waits as the draft while the confirmation is open.
   const ocrModel = useSiteSettingDraft(normalizeOcrModel(settings.ocr_model), value => ({ ocr_model: value }));
-  const faceRecognitionModel = useSiteSettingDraft(settings.face_recognition_model, value => ({
-    face_recognition_model: value,
-  }));
   const { t } = useTranslation();
   const [opened, { open, close }] = useDisclosure(false);
   const mapProvider = MAP_API_PROVIDERS.find(provider => provider.value === mapApiProvider.value);
@@ -342,26 +340,80 @@ function SiteSettingsForm({ settings }: Readonly<{ settings: SiteSettingsValues 
                 }}
               />
             </Grid.Col>
-            <Grid.Col span={LABEL_SPAN}>
-              <Stack gap={0}>
-                <Text>{t("sitesettings.face_recognition_model_header")}</Text>
-                <Text fz="sm" c="dimmed">
-                  {t("sitesettings.face_recognition_model_description")}
-                </Text>
-              </Stack>
-            </Grid.Col>
-            <Grid.Col span={CONTROL_SPAN}>
-              <Select
-                searchable
-                allowDeselect={false}
-                data={translateOptions(FACE_RECOGNITION_MODELS, t, t("sitesettings.model_none"))}
-                value={faceRecognitionModel.value}
-                onChange={model => void faceRecognitionModel.commit(model ?? "buffalo_sc")}
-              />
-            </Grid.Col>
+            <FaceRecognitionModelSetting initialModel={settings.face_recognition_model} />
           </Grid>
         </Stack>
       </SettingsCard>
+    </>
+  );
+}
+
+function FaceRecognitionModelSetting({ initialModel }: Readonly<{ initialModel: string }>) {
+  const { t } = useTranslation();
+  const faceRecognitionModel = useSiteSettingDraft(initialModel, value => ({
+    face_recognition_model: value,
+  }));
+  const rebuildFaces = useRebuildFacesMutation();
+  const [rebuildOpened, { open: openRebuild, close: closeRebuild }] = useDisclosure(false);
+  const [needsRebuild, setNeedsRebuild] = useState(false);
+
+  const handleRebuildFaces = async () => {
+    try {
+      await rebuildFaces.mutateAsync();
+      setNeedsRebuild(false);
+      closeRebuild();
+      notification.success(t("sitesettings.face_rebuild_started"));
+    } catch {
+      notification.error(t("sitesettings.face_rebuild_failed"));
+    }
+  };
+
+  return (
+    <>
+      <Modal opened={rebuildOpened} onClose={closeRebuild} title={t("sitesettings.face_rebuild_confirm_title")}>
+        <Stack>
+          <Text>{t("sitesettings.face_rebuild_confirm_body")}</Text>
+          <Group justify="flex-end">
+            <Button variant="default" onClick={closeRebuild} disabled={rebuildFaces.isPending}>
+              {t("cancel")}
+            </Button>
+            <Button onClick={() => void handleRebuildFaces()} loading={rebuildFaces.isPending}>
+              {t("sitesettings.face_rebuild_confirm_action")}
+            </Button>
+          </Group>
+        </Stack>
+      </Modal>
+      <Grid.Col span={LABEL_SPAN}>
+        <Stack gap={4}>
+          <Text>{t("sitesettings.face_recognition_model_header")}</Text>
+          <Text fz="sm" c="dimmed">
+            {t("sitesettings.face_recognition_model_description")}
+          </Text>
+          <Text fz="xs" c="dimmed" fw={needsRebuild ? 600 : undefined}>
+            {needsRebuild ? t("sitesettings.face_rebuild_needed_notice") : t("sitesettings.face_rebuild_hint")}
+          </Text>
+        </Stack>
+      </Grid.Col>
+      <Grid.Col span={CONTROL_SPAN}>
+        <Stack gap="xs">
+          <Select
+            searchable
+            allowDeselect={false}
+            data={translateOptions(FACE_RECOGNITION_MODELS, t, t("sitesettings.model_none"))}
+            value={faceRecognitionModel.value}
+            onChange={model => {
+              const next = model ?? "antelopev2";
+              if (next !== initialModel) {
+                setNeedsRebuild(true);
+              }
+              void faceRecognitionModel.commit(next);
+            }}
+          />
+          <Button variant="light" size="xs" onClick={openRebuild} loading={rebuildFaces.isPending}>
+            {t("sitesettings.face_rebuild_button")}
+          </Button>
+        </Stack>
+      </Grid.Col>
     </>
   );
 }

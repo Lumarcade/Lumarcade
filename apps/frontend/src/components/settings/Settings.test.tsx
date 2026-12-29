@@ -1,6 +1,7 @@
 import { MantineProvider } from "@mantine/core";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import React, { act } from "react";
+import type React from "react";
+import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import i18n from "../../i18n";
@@ -90,7 +91,7 @@ beforeEach(async () => {
     confidence_person: 0.9,
     confidence_unknown_face: 0.5,
     min_cluster_size: 0,
-    min_samples: 1,
+    min_samples: 2,
     cluster_selection_epsilon: 0.1,
     save_face_tags_to_disk: false,
     llm_settings: {},
@@ -245,7 +246,7 @@ describe("Settings areas", () => {
   });
 
   it("names what differs from the standard on the closed part", async () => {
-    mocks.defaults = { ...mocks.user, cluster_selection_epsilon: 0.95, default_timezone: "UTC" };
+    mocks.defaults = { ...mocks.user, cluster_selection_epsilon: 0.0, default_timezone: "UTC" };
     mocks.user = { ...mocks.user, default_timezone: "Europe/Berlin" };
     await renderPage();
 

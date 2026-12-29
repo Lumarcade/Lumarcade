@@ -150,6 +150,7 @@ export const SiteSettings = z.object({
   public_gallery: z.string().optional(),
   // Whether search engines may index the gallery; the gallery page says noindex otherwise.
   public_gallery_indexable: z.boolean().optional(),
+  needs_face_rebuild: z.boolean().optional(),
   // Error reporting (#2938), staff only; older backends lack all three. Where new error reports
   // go: "off" (kept on the server), "own_server" (SENTRY_DSN) or "maintainers". A string, so a
   // choice a newer server adds does not fail the answer. A 400 `error_reporting_unavailable`
@@ -182,6 +183,7 @@ export type SiteSettingsUpdate = Partial<
     | "error_reporting_own_server"
     | "error_reporting_maintainers"
     | "update_check_count_locked"
+    | "needs_face_rebuild"
   > & {
     [K in SiteFeatureName as `${K}_enabled`]: boolean;
   }
@@ -197,6 +199,17 @@ export const TrashRetentionPreview = z.object({
   user_count: z.number(),
 });
 export type TrashRetentionPreview = z.infer<typeof TrashRetentionPreview>;
+
+export const FaceRebuildResponse = z.object({
+  status: z.boolean(),
+  job_id: z.string().nullable(),
+  job_ids: z.string().array(),
+  cleared_encodings: z.number(),
+  deleted_video_frame_faces: z.number(),
+  videos_marked_for_rescan: z.number(),
+  preserved_named_faces: z.number(),
+});
+export type FaceRebuildResponse = z.infer<typeof FaceRebuildResponse>;
 
 export const RemovedNaturePack = z.object({ removed: z.number() });
 export type RemovedNaturePack = z.infer<typeof RemovedNaturePack>;

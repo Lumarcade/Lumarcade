@@ -26,6 +26,11 @@ else:
 
 FACES_DIR = "faces"
 
+RECOGNITION_MIN_DET_SCORE = 0.65
+RECOGNITION_MIN_SHARPNESS = 15.0
+RECOGNITION_MAX_ABS_YAW = 30.0
+RECOGNITION_MAX_ABS_PITCH = 20.0
+
 
 def face_photo_shown_q(through: str = "") -> Q:
     """Faces whose photo the photo lists show (``visible_photo_q``), as a ``Q``.
@@ -52,28 +57,56 @@ class FaceQuerySet(OwnedQuerySet["Face"]):
         """The faces clustering and training learn from and predict.
 
         Not deleted (a deleted crop is often no face at all), with an
-        encoding, and on a photo the lists show. Ordered by id, so a run sees
-        the faces in the same order every time.
+        encoding, on a shown main-library photo, and meeting quality gates for
+        unnamed faces. Manually named faces are never filtered out by quality.
+        Ordered by id, so a run sees the faces in the same order every time.
         """
+        quality_ok = (
+            (Q(det_score__isnull=True) | Q(det_score__gte=RECOGNITION_MIN_DET_SCORE))
+            & (
+                Q(sharpness__isnull=True)
+                | Q(sharpness__gte=RECOGNITION_MIN_SHARPNESS)
+            )
+            & (
+                Q(pose_yaw__isnull=True)
+                | Q(
+                    pose_yaw__gte=-RECOGNITION_MAX_ABS_YAW,
+                    pose_yaw__lte=RECOGNITION_MAX_ABS_YAW,
+                )
+            )
+            & (
+                Q(pose_pitch__isnull=True)
+                | Q(
+                    pose_pitch__gte=-RECOGNITION_MAX_ABS_PITCH,
+                    pose_pitch__lte=RECOGNITION_MAX_ABS_PITCH,
+                )
+            )
+        )
         return (
             self.on_shown_photos()
-            .filter(deleted=False, encoding__isnull=False)
+            .filter(
+                photo__out_of_library=False,
+                deleted=False,
+                encoding__isnull=False,
+            )
             .exclude(encoding="")
+            .filter(Q(person__isnull=False) | quality_ok)
             .order_by("id")
         )
 
     def _waiting_for_encoding(self) -> Self:
         """Faces without an encoding that Generate Face Embeddings is for.
 
-        Not deleted, on a photo in the library (not in the trash, its file
-        not gone), and not from a video's later frames: the scan saves those
-        with their encoding, and their frame is gone to make one again
-        from (#2761).
+        Not deleted, on a main-library photo (not in the trash, its file
+        not gone, not in private space), and not from a video's later frames:
+        the scan saves those with their encoding, and their frame is gone to
+        make one again from (#2761).
         """
         return self.filter(
             encoding="",
             deleted=False,
             video_time__isnull=True,
+            photo__out_of_library=False,
             photo__in_trashcan=False,
             photo__removed=False,
         )
@@ -169,6 +202,8 @@ class Face(models.Model):
     det_score = models.FloatField(null=True, blank=True)
     sharpness = models.FloatField(null=True, blank=True)
     relative_size = models.FloatField(null=True, blank=True)
+    pose_yaw = models.FloatField(null=True, blank=True)
+    pose_pitch = models.FloatField(null=True, blank=True)
 
     objects = FaceQuerySet.as_manager()
 

@@ -116,6 +116,15 @@ class PrivateDoorTest(APITestCase):
             response = self.private_get(f"/api/windows/photos/{photo.image_hash}/similar/")
             self.assertEqual(response.status_code, 404)
 
+    def test_windows_face_rebuild_is_blocked_on_private_door(self):
+        self.user.is_staff = True
+        self.user.save(update_fields=["is_staff"])
+        self.open_door()
+        response = self.private_post(
+            "/api/windows/faces/rebuild/", {}, "application/json"
+        )
+        self.assertEqual(response.status_code, 403)
+
     def test_a_document_is_the_lock_page_without_the_grant(self) -> None:
         self.set_passphrase()
         response = self.private_get("/")

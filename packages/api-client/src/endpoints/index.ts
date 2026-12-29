@@ -2911,6 +2911,14 @@ export async function triggerIngestBackfill(
   );
 }
 
+/** Clear old main-library face vectors and queue re-extraction & clustering. */
+export async function rebuildFaces(
+  client: ApiClient,
+): Promise<S.FaceRebuildResponse> {
+  const res = await client.post<unknown>("/windows/faces/rebuild/", {});
+  return parseResponse(S.FaceRebuildResponse, res, "rebuild face vectors");
+}
+
 /* ---- sharing ----------------------------------------------------------- */
 
 /**
