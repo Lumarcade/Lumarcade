@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { Linking, Pressable, ScrollView, Text, View } from "react-native";
+import * as WebBrowser from "expo-web-browser";
 import { useTranslation } from "react-i18next";
 import { useRouter, type Href } from "expo-router";
 import { ExploreSection, type ExploreItem } from "@/components/ExploreSection";
@@ -25,6 +26,7 @@ import {
 import { LIBRARY_VIEWS, QUICK_VIEWS, libraryHref } from "@/features/photos/libraryViews";
 import { useReactiveQuery } from "@/db/provider";
 import { useOnlineStatus } from "@/hooks/use-online-status";
+import { serverAddress } from "@/lib/apiClient";
 import { useAuthStore } from "@/stores/auth";
 import { useTheme, type ThemeColors } from "@/theme";
 import { useFacesReviewCount } from "@/features/faces/useFaceList";
@@ -35,6 +37,19 @@ import { canManageAlbum } from "./useDeleteAlbum";
 import { joinSummary, shortDay } from "./albumSummary";
 
 const CARD_PREVIEW = 12;
+
+export function privateDoorUrl(serverUrl: string): string | null {
+  try {
+    const parsed = new URL(serverUrl);
+    parsed.port = "8001";
+    parsed.pathname = "/";
+    parsed.search = "";
+    parsed.hash = "";
+    return parsed.toString();
+  } catch {
+    return null;
+  }
+}
 const PENDING = ["pending"] as const;
 const AVATAR_PREVIEW = 16;
 
@@ -212,6 +227,33 @@ export function ExploreScreen() {
           })}
         </View>
 
+        <Pressable
+          testID="collections-private-space"
+          onPress={() => {
+            const url = privateDoorUrl(serverAddress());
+            if (!url) return;
+            void WebBrowser.openBrowserAsync(url).catch(() => Linking.openURL(url));
+          }}
+          style={{
+            marginHorizontal: 16,
+            marginBottom: 8,
+            paddingHorizontal: 14,
+            paddingVertical: 12,
+            borderRadius: 14,
+            backgroundColor: theme.card,
+            flexDirection: "row",
+            alignItems: "center",
+            gap: 12,
+          }}
+        >
+          <Icon name="lock" size={20} color={theme.brand} />
+          <View style={{ flex: 1 }}>
+            <Text style={{ color: theme.text, fontSize: 15, fontWeight: "600" }}>{t("explore.privateSpace")}</Text>
+            <Text style={{ color: theme.muted, fontSize: 12, marginTop: 2 }}>{t("explore.privateSpaceHint")}</Text>
+          </View>
+          <Icon name="viewAll" size={18} color={theme.muted} />
+        </Pressable>
+
         <ExploreSection
           sectionKey="user"
           title={t("explore.myAlbums")}
@@ -352,6 +394,13 @@ export function ExploreScreen() {
               theme={theme}
             />
           ))}
+          <MoreRow
+            testID="collections-more-roam"
+            icon="explore"
+            label={t("tabs.roam")}
+            onPress={() => router.push("/roam")}
+            theme={theme}
+          />
           <MoreRow
             testID="collections-more-sharing"
             icon="sharing"

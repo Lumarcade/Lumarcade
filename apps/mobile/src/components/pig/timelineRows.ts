@@ -28,17 +28,19 @@ function groupByDay(items: readonly TimelineItem[], groupBy: GroupBy): DayGroup[
   return groups;
 }
 
-function shortDay(group: DayGroup, width: number, height: number): DaySegment | null {
+function shortDay(group: DayGroup, width: number, height: number, minWidth: number): DaySegment | null {
   if (group.items.length > width) return null;
   const photos = rowAtHeight(group.items, height);
   const needed = rowWidth(photos);
   if (needed > width) return null;
-  return { ...group, photos, width: Math.max(needed, SHARED_DAY_MIN_WIDTH) };
+  return { ...group, photos, width: Math.max(needed, minWidth) };
 }
 
 export function toRows(items: readonly TimelineItem[], { width, scale = 1, groupBy = "day" }: RowLayout): ListRow[] {
   if (width <= 0) return [];
   const height = targetRowHeight(width, scale);
+  const dayMinWidth =
+    width < 520 ? Math.min(SHARED_DAY_MIN_WIDTH, Math.floor((width - 2 * SHARED_LINE_GAP) / 3)) : SHARED_DAY_MIN_WIDTH;
   const rows: ListRow[] = [];
   let line: DaySegment[] = [];
   let used = 0;
@@ -60,7 +62,7 @@ export function toRows(items: readonly TimelineItem[], { width, scale = 1, group
   };
 
   for (const group of groupByDay(items, groupBy)) {
-    const segment = groupBy === "day" ? shortDay(group, width, height) : null;
+    const segment = groupBy === "day" ? shortDay(group, width, height, dayMinWidth) : null;
     if (segment === null) {
       closeLine();
       pushGroup(group);

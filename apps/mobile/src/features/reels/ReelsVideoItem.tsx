@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import { Image } from "expo-image";
 import { useVideoPlayer, VideoView } from "expo-video";
@@ -7,7 +7,7 @@ import { Icon } from "@/components/Icon";
 import type { PigPhoto } from "@librephotos/api-client";
 import type { ReelsPlaybackRate } from "./reelsPlayback";
 
-export function ReelsVideoItem({
+export const ReelsVideoItem = memo(function ReelsVideoItem({
   photo,
   videoUri,
   posterUri,
@@ -48,6 +48,7 @@ export function ReelsVideoItem({
         <ActiveReelsPlayer
           hash={hash}
           videoUri={videoUri}
+          posterUri={posterUri}
           headers={headers}
           width={width}
           height={height}
@@ -104,11 +105,12 @@ export function ReelsVideoItem({
       />
     </View>
   );
-}
+});
 
 function ActiveReelsPlayer({
   hash,
   videoUri,
+  posterUri,
   headers,
   width,
   height,
@@ -118,6 +120,7 @@ function ActiveReelsPlayer({
 }: {
   hash: string;
   videoUri: string;
+  posterUri: string;
   headers: Record<string, string>;
   width: number;
   height: number;
@@ -127,10 +130,12 @@ function ActiveReelsPlayer({
 }) {
   const { t } = useTranslation();
   const [paused, setPaused] = useState(false);
+  const [ready, setReady] = useState(false);
   const saveRef = useRef(onSavePosition);
   saveRef.current = onSavePosition;
 
-  const player = useVideoPlayer({ uri: videoUri, headers }, (instance) => {
+  const source = useMemo(() => ({ uri: videoUri, headers }), [videoUri, headers]);
+  const player = useVideoPlayer(source, (instance) => {
     instance.loop = true;
     instance.playbackRate = playbackRate;
     if (initialPosition > 0.5) {
@@ -138,6 +143,13 @@ function ActiveReelsPlayer({
     }
     instance.play();
   });
+
+  useEffect(() => {
+    const sub = player.addListener("statusChange", ({ status }) => {
+      if (status === "readyToPlay") setReady(true);
+    });
+    return () => sub.remove();
+  }, [player]);
 
   useEffect(() => {
     player.playbackRate = playbackRate;
@@ -173,9 +185,18 @@ function ActiveReelsPlayer({
       onPress={togglePlay}
       style={{ width, height, justifyContent: "center", alignItems: "center" }}
     >
+      {!ready ? (
+        <Image
+          source={{ uri: posterUri, headers }}
+          style={{ position: "absolute", width, height }}
+          contentFit="contain"
+          cachePolicy="disk"
+        />
+      ) : null}
       <VideoView
         testID={`reels-video-${hash}`}
         player={player}
+        surfaceType="textureView"
         style={{ width, height }}
         contentFit="contain"
         nativeControls={false}

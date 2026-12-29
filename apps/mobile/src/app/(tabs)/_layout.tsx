@@ -74,9 +74,8 @@ export default function TabsLayout() {
       <Tabs.Screen
         name="roam"
         options={{
+          href: null,
           title: t("tabs.roam"),
-          tabBarLabel: t("tabs.roam"),
-          tabBarIcon: tabIcon("compass", "compass-outline"),
         }}
       />
       <Tabs.Screen

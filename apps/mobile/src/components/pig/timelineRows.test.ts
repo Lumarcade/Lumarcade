@@ -32,7 +32,15 @@ describe("toRows", () => {
 
   it("leaves room for a narrow day's heading", () => {
     const [line] = toRows([...photos("2021-02-27", 1, 0.5), ...photos("2021-01-09", 1, 0.5)], { width: PHONE });
-    expect(line.kind === "packed" && line.segments.every((segment) => segment.width >= 128)).toBe(true);
+    expect(line.kind === "packed" && line.segments.every((segment) => segment.width >= 120)).toBe(true);
+  });
+
+  it("packs three narrow days on one phone line without dead right space", () => {
+    const [line] = toRows(
+      [...photos("2021-02-27", 1, 0.5), ...photos("2021-01-09", 1, 0.5), ...photos("2021-01-08", 1, 0.5)],
+      { width: PHONE }
+    );
+    expect(line.kind === "packed" && line.segments.length === 3).toBe(true);
   });
 
   it("keeps a long day under its own heading", () => {

@@ -1481,6 +1481,8 @@ export const fr = {
     facesToCheck: "{{count}} à vérifier",
     map: "Carte",
     foldersOffline: "Les dossiers sont sur le serveur — reconnectez-vous pour les parcourir.",
+    privateSpace: "Espace privé",
+    privateSpaceHint: "Ouvrir le coffre isolé (port 8001) dans le navigateur",
   },
   places: {
     mapTitle: "Carte",

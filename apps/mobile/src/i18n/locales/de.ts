@@ -1481,6 +1481,8 @@ export const de = {
     facesToCheck: "{{count}} zu prüfen",
     map: "Karte",
     foldersOffline: "Ordner liegen auf dem Server — verbinde dich erneut, um sie zu durchsuchen.",
+    privateSpace: "Privater Bereich",
+    privateSpaceHint: "Isolierten Tresor (Port 8001) im Browser öffnen",
   },
   places: {
     mapTitle: "Karte",

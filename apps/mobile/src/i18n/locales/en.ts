@@ -1519,6 +1519,8 @@ export const en = {
     facesToCheck: "{{count}} to check",
     map: "Map",
     foldersOffline: "Folders live on the server — reconnect to browse them.",
+    privateSpace: "Private Space",
+    privateSpaceHint: "Open isolated vault (port 8001) in browser",
   },
   places: {
     mapTitle: "Map",

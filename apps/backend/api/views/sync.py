@@ -292,13 +292,16 @@ class BaseSyncView[ModelT: models.Model](APIView):
 def synced_photos(user: User) -> QuerySet[Photo]:
     """The photos ``user``'s phone mirrors.
 
-    Their own, hidden, trashed and removed ones too (the app filters those),
-    and the photos shared with them that their owner has not hidden, trashed
-    or removed (GHSA-57r4-v566-3rcw, GHSA-9j7w-vxf9-x93c). A subquery, so a
-    photo shared with several users is one row.
+    Their own (excluding photos moved into the Private Vault), hidden, trashed
+    and removed ones too (the app filters those), and the photos shared with
+    them that their owner has not hidden, trashed, removed, or vaulted
+    (GHSA-57r4-v566-3rcw, GHSA-9j7w-vxf9-x93c). A subquery, so a photo shared
+    with several users is one row.
     """
     shared = Photo.objects.shown().shared_with(user).values("pk")
-    return Photo.objects.filter(Photo.objects.owner_q(user) | Q(pk__in=shared))
+    return Photo.objects.filter(
+        (Photo.objects.owner_q(user) & Q(out_of_library=False)) | Q(pk__in=shared)
+    )
 
 
 @sync_feed(
@@ -322,8 +325,21 @@ class SyncPhotosView(BaseSyncView[Photo]):
             .filter(last_modified__gte=since)
             .values_list("pk", flat=True)
         )
+        vaulted = (
+            Photo.objects.filter(Photo.objects.owner_q(user), out_of_library=True)
+            .filter(
+                Q(out_of_library_at__gte=since)
+                | Q(out_of_library_at__isnull=True, last_modified__gte=since)
+            )
+            .values_list("pk", flat=True)
+        )
         seen = set(tombstones)
-        return tombstones + [str(pk) for pk in withdrawn if str(pk) not in seen]
+        extra = [
+            str(pk)
+            for pk in (*withdrawn, *vaulted)
+            if str(pk) not in seen and not seen.add(str(pk))
+        ]
+        return tombstones + extra
 
     def annotate(self, qs: QuerySet[Photo], user: User) -> QuerySet[Photo]:
         motion = File.objects.filter(
@@ -381,7 +397,9 @@ class SyncUserAlbumsView(BaseSyncView[AlbumUser]):
         # The owner's phone gets their hidden photos too and filters them; a
         # member gets only what the album shows (``vouched``).
         for links in (
-            AlbumUserPhoto.objects.listed().filter(albumuser_id__in=own),
+            AlbumUserPhoto.objects.listed().filter(
+                albumuser_id__in=own, photo__out_of_library=False
+            ),
             AlbumUserPhoto.objects.vouched()
             .filter(albumuser_id__in=ids)
             .exclude(albumuser_id__in=own),
@@ -389,10 +407,7 @@ class SyncUserAlbumsView(BaseSyncView[AlbumUser]):
             for aid, pid in links.values_list("albumuser_id", "photo_id"):
                 membership[aid].append(str(pid))
         for r in rows:
-            if (
-                r["id"] not in own
-                and str(r["cover_photo_id"]) not in membership[r["id"]]
-            ):
+            if str(r["cover_photo_id"]) not in membership[r["id"]]:
                 r["cover_photo__image_hash"] = None
         shared_ids = set(
             AlbumUserMember.objects.filter(albumuser_id__in=ids).values_list(
@@ -413,10 +428,13 @@ def shown_to(
     album_model: type[AlbumAuto] | type[AlbumThing] | type[AlbumPlace],
     through: str,
 ) -> Q:
-    """The rows of an album's photo table that ``user`` may get: every photo
-    of their own albums, only the shown ones (``shown_photo_q``) of an album
-    shared with them."""
-    return album_model.objects.owner_q(user, through=through) | shown_photo_q("photo__")
+    """The rows of an album's photo table that ``user`` may get: every
+    non-vault photo of their own albums, only the shown ones
+    (``shown_photo_q``) of an album shared with them."""
+    return (
+        album_model.objects.owner_q(user, through=through)
+        & Q(photo__out_of_library=False)
+    ) | shown_photo_q("photo__")
 
 
 @sync_feed(SyncAutoAlbumsResponseSerializer, "The event albums, with their photos.")
@@ -425,7 +443,13 @@ class SyncAutoAlbumsView(BaseSyncView[AlbumAuto]):
     values_fields = AUTO_ALBUM_VALUES
 
     def scoped_queryset(self, user: User) -> QuerySet[AlbumAuto]:
-        return AlbumAuto.objects.owned_or_shared_to(user)
+        return AlbumAuto.objects.owned_or_shared_to(user).filter(
+            Exists(
+                AlbumAuto.photos.through.objects.filter(
+                    albumauto_id=OuterRef("pk"), photo__out_of_library=False
+                )
+            )
+        )
 
     def serialize_page(self, rows: list[Row], user: User) -> list[Row]:
         ids = [r["id"] for r in rows]
@@ -461,19 +485,49 @@ class SyncThingAlbumsView(BaseSyncView[AlbumThing]):
     values_fields = ("id", "title", "photo_count", "last_modified")
 
     def scoped_queryset(self, user: User) -> QuerySet[AlbumThing]:
-        return AlbumThing.objects.owned_or_shared_to(user)
+        return AlbumThing.objects.owned_or_shared_to(user).filter(
+            Exists(
+                AlbumThing.photos.through.objects.filter(
+                    shown_photo_q("photo__"), albumthing_id=OuterRef("pk")
+                )
+            )
+        )
 
     def serialize_page(self, rows: list[Row], user: User) -> list[Row]:
         ids = [r["id"] for r in rows]
         covers: defaultdict[int, list[str]] = defaultdict(list)
         through = AlbumThing.cover_photos.through
         links = through.objects.filter(albumthing_id__in=ids).filter(
-            shown_to(user, AlbumThing, "albumthing__")
+            shown_to(user, AlbumThing, "albumthing__") & shown_photo_q("photo__")
         )
         for aid, phash in links.values_list("albumthing_id", "photo__image_hash"):
             if phash:
                 covers[aid].append(phash)
-        return [serialize_named_album_row(r, covers[r["id"]]) for r in rows]
+        missing = [aid for aid in ids if not covers[aid]]
+        if missing:
+            fallback = (
+                AlbumThing.photos.through.objects.filter(
+                    albumthing_id__in=missing
+                )
+                .filter(shown_photo_q("photo__"))
+                .values_list("albumthing_id", "photo__image_hash")
+            )
+            for aid, phash in fallback:
+                if phash and len(covers[aid]) < 4:
+                    covers[aid].append(phash)
+        grouped = (
+            AlbumThing.photos.through.objects.filter(albumthing_id__in=ids)
+            .filter(shown_photo_q("photo__"))
+            .values("albumthing_id")
+            .annotate(n=Count("photo_id"))
+        )
+        counts = {row["albumthing_id"]: row["n"] for row in grouped}
+        return [
+            serialize_named_album_row(
+                {**r, "photo_count": counts.get(r["id"], 0)}, covers[r["id"]]
+            )
+            for r in rows
+        ]
 
 
 @sync_feed(SyncPlaceAlbumsResponseSerializer, "The place albums, without their photos.")
@@ -482,7 +536,13 @@ class SyncPlaceAlbumsView(BaseSyncView[AlbumPlace]):
     values_fields = ("id", "title", "geolocation_level", "last_modified")
 
     def scoped_queryset(self, user: User) -> QuerySet[AlbumPlace]:
-        return AlbumPlace.objects.owned_or_shared_to(user)
+        return AlbumPlace.objects.owned_or_shared_to(user).filter(
+            Exists(
+                AlbumPlace.photos.through.objects.filter(
+                    shown_photo_q("photo__"), albumplace_id=OuterRef("pk")
+                )
+            )
+        )
 
     def serialize_page(self, rows: list[Row], user: User) -> list[Row]:
         # AlbumPlace has no stored photo_count column; count membership for the
@@ -607,9 +667,9 @@ class SyncCountsView(APIView):
                 .filter(kind=Person.KIND_USER)
                 .count(),
                 "user_albums": AlbumUser.objects.owned_or_shared_to(user).count(),
-                "auto_albums": AlbumAuto.objects.owned_or_shared_to(user).count(),
-                "thing_albums": AlbumThing.objects.owned_or_shared_to(user).count(),
-                "place_albums": AlbumPlace.objects.owned_or_shared_to(user).count(),
+                "auto_albums": SyncAutoAlbumsView().scoped_queryset(user).count(),
+                "thing_albums": SyncThingAlbumsView().scoped_queryset(user).count(),
+                "place_albums": SyncPlaceAlbumsView().scoped_queryset(user).count(),
                 "tags": Tag.objects.owned_by(user).count(),
                 "server_time": timezone.now().isoformat(),
                 "database_id": database_instance(),

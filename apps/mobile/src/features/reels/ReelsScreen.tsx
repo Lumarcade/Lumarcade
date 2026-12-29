@@ -5,6 +5,8 @@ import {
   AppState,
   FlatList,
   Modal,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
   Pressable,
   Text,
   View,
@@ -149,6 +151,18 @@ export function ReelsScreen({ customFetcher }: { customFetcher?: ReelsBatchFetch
     }
   }).current;
 
+  const handleMomentumScrollEnd = useCallback(
+    (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+      if (itemHeight <= 0) return;
+      const next = Math.max(
+        0,
+        Math.min(queue.items.length - 1, Math.round(e.nativeEvent.contentOffset.y / itemHeight))
+      );
+      setActiveIndex(next);
+    },
+    [itemHeight, queue.items.length]
+  );
+
   const canPlay = isFocused && appActive;
 
   return (
@@ -227,16 +241,17 @@ export function ReelsScreen({ customFetcher }: { customFetcher?: ReelsBatchFetch
           testID="reels-list"
           data={queue.items}
           keyExtractor={(item) => item.key}
-          pagingEnabled
+          disableIntervalMomentum
           snapToInterval={itemHeight}
+          snapToAlignment="start"
           decelerationRate="fast"
           showsVerticalScrollIndicator={false}
           windowSize={3}
           maxToRenderPerBatch={2}
           initialNumToRender={2}
-          removeClippedSubviews
           viewabilityConfig={VIEWABILITY_CONFIG}
           onViewableItemsChanged={onViewableItemsChanged}
+          onMomentumScrollEnd={handleMomentumScrollEnd}
           getItemLayout={(_, index) => ({ length: itemHeight, offset: itemHeight * index, index })}
           renderItem={({ item, index }) => {
             const hash = item.photo.image_hash || item.photo.id;

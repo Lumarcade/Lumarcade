@@ -84,6 +84,7 @@ export default defineConfig(({ mode }) => {
       fs: { allow: [searchForWorkspaceRoot(process.cwd()), apiClientSrc, photoEditorSrc] },
     },
     build: {
+      target: ["es2020", "safari15"],
       assetsDir: "assets",
       emptyOutDir: true,
     },

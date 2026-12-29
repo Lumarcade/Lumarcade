@@ -76,7 +76,7 @@ export const zh_Hans: LocaleStrings = {
   tabs: {
     photos: "照片",
     albums: "相册",
-    collections: "发现",
+    collections: "相册",
     search: "搜索",
     backup: "备份",
     profile: "我的",
@@ -1457,6 +1457,8 @@ export const zh_Hans: LocaleStrings = {
     facesToCheck: "{{count}} 待核对",
     map: "地图",
     foldersOffline: "文件夹位于服务器，联网后即可浏览。",
+    privateSpace: "私密空间",
+    privateSpaceHint: "在浏览器中打开独立私密空间（8001 端口）",
   },
   places: {
     mapTitle: "地图",

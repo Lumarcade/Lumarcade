@@ -696,3 +696,55 @@ class DeviceTimestampFallbackTest(TestCase):
 
         photo.refresh_from_db()
         self.assertEqual(photo.exif_timestamp.year, 2022)
+
+
+class SyncVaultIsolationTest(TestCase):
+    def test_vault_out_of_library_photos_and_albums_excluded_from_sync(self):
+        from api.models import AlbumAuto, AlbumPlace, AlbumThing
+
+        user = create_test_user()
+        client = APIClient()
+        client.force_authenticate(user=user)
+
+        public_photo = create_test_photo(owner=user)
+        vault_photo = create_test_photo(owner=user, hidden=True)
+        Photo.objects.filter(pk=vault_photo.pk).update(out_of_library=True)
+
+        thing_vault_only = AlbumThing.objects.create(owner=user, title="vault-only", photo_count=1)
+        thing_vault_only.photos.add(vault_photo)
+        thing_vault_only.cover_photos.add(vault_photo)
+
+        thing_mixed = AlbumThing.objects.create(owner=user, title="mixed", photo_count=2)
+        thing_mixed.photos.add(public_photo, vault_photo)
+        thing_mixed.cover_photos.add(vault_photo)
+
+        place_vault_only = AlbumPlace.objects.create(owner=user, title="VaultPlace")
+        place_vault_only.photos.add(vault_photo)
+
+        auto_vault_only = AlbumAuto.objects.create(
+            owner=user,
+            title="VaultEvent",
+            timestamp=timezone.now(),
+            created_on=timezone.now(),
+        )
+        auto_vault_only.photos.add(vault_photo)
+
+        photos_res = client.get("/api/sync/photos/").json()
+        self.assertEqual([item["id"] for item in photos_res["items"]], [str(public_photo.pk)])
+
+        things_res = client.get("/api/sync/albums/thing/").json()
+        self.assertEqual([item["id"] for item in things_res["items"]], [thing_mixed.pk])
+        self.assertEqual(things_res["items"][0]["photo_count"], 1)
+        self.assertEqual(things_res["items"][0]["cover_hashes"], [public_photo.image_hash])
+
+        places_res = client.get("/api/sync/albums/place/").json()
+        self.assertEqual(places_res["items"], [])
+
+        autos_res = client.get("/api/sync/albums/auto/").json()
+        self.assertEqual(autos_res["items"], [])
+
+        counts_res = client.get("/api/sync/counts/").json()
+        self.assertEqual(counts_res["photos"], 1)
+        self.assertEqual(counts_res["thing_albums"], 1)
+        self.assertEqual(counts_res["place_albums"], 0)
+        self.assertEqual(counts_res["auto_albums"], 0)
