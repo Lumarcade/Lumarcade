@@ -46,6 +46,7 @@ jobs:
         run: |
           npm run typecheck --workspace apps/mobile
           npm run lint --workspace apps/mobile
+          node --test apps/mobile/scripts/configure-android-signing.test.mjs
           npx --workspace apps/mobile jest src/i18n/index.test.ts src/sync/__tests__/android-lan-cleartext.test.ts src/features/auth/qrPairing.test.ts src/features/auth/LoginScreen.test.tsx src/features/backup/BackupScreen.test.tsx src/features/reels/ src/features/roam/
 
       - name: Determine APK version
@@ -75,6 +76,31 @@ jobs:
       - name: Build arm64 Release APK
         working-directory: apps/mobile/android
         run: ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a --no-daemon
+
+      - name: Verify APK release signature
+        env:
+          HAS_RELEASE_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
+        run: |
+          set -euo pipefail
+          APK_PATH="apps/mobile/android/app/build/outputs/apk/release/app-release.apk"
+          if [ "${HAS_RELEASE_KEYSTORE}" != "true" ]; then
+            echo "::notice::ANDROID_KEYSTORE_BASE64 is not configured; skipping release signature verification for debug-signed build."
+            exit 0
+          fi
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          APKSIGNER="$(ls -1 "${SDK_ROOT}"/build-tools/*/apksigner 2>/dev/null | sort -V | tail -n 1 || true)"
+          if [ -z "${APKSIGNER}" ] || [ ! -x "${APKSIGNER}" ]; then
+            echo "::error::apksigner not found under ${SDK_ROOT}/build-tools"
+            exit 1
+          fi
+          echo "Using apksigner: ${APKSIGNER}"
+          CERT_OUTPUT="$("${APKSIGNER}" verify --print-certs "${APK_PATH}")"
+          echo "${CERT_OUTPUT}"
+          if echo "${CERT_OUTPUT}" | grep -qi "CN=Android Debug"; then
+            echo "::error::Release APK is signed with Android Debug certificate (CN=Android Debug). Failing build."
+            exit 1
+          fi
+          echo "Verified release APK signature (non-debug certificate)."
 
       - name: Package APK and SHA256SUMS
         run: |
