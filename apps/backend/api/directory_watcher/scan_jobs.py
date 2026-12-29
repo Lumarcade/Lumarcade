@@ -24,6 +24,10 @@ from api.directory_watcher.file_grouping import (
     get_sidecar_grouping_keys,
 )
 from api.directory_watcher.file_handlers import handle_file_group, handle_new_image
+from api.directory_watcher.ingest_mode import (
+    is_fast_ingest_only,
+    is_fast_ingest_probe_hdr,
+)
 from api.directory_watcher.missing_guard import (
     library_root_problem,
     too_many_missing,
@@ -773,7 +777,8 @@ def queue_scan_followups(job_id: UUID | str) -> None:
     logger.info("Added %s photos", added_photo_count)
 
     _queue_followup_jobs(user, options["full_scan"], options["scan_missing_photos"])
-    _queue_burst_followup(user)
+    if not is_fast_ingest_only():
+        _queue_burst_followup(user)
 
 
 def _queue_burst_followup(user: User) -> None:
@@ -799,10 +804,18 @@ def _queue_followup_jobs(user: User, full_scan: bool, scan_missing: bool) -> Non
         user,
     )
 
+    fast_ingest = is_fast_ingest_only()
     # Only while there is something to do, so a library whose videos have all
     # been probed -- or that has none -- does not get an empty job every scan.
-    if color.can_probe() and videos_to_probe(user).exists():
+    if (
+        (not fast_ingest or is_fast_ingest_probe_hdr())
+        and color.can_probe()
+        and videos_to_probe(user).exists()
+    ):
         enqueue_followup(user, LongRunningJob.JOB_PROBE_VIDEOS, probe_videos, user)
+
+    if fast_ingest:
+        return
 
     downloads = missing_models_prerequisites(user)
     tags = tag_steps(user)

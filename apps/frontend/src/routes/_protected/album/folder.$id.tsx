@@ -12,6 +12,7 @@ import {
 } from "../../../api_client/albums/hooks";
 import { FolderActionsMenu } from "../../../components/album/FolderActionsMenu";
 import { FolderListModal } from "../../../components/album/FolderListModal";
+import { PendingFolderStrip } from "../../../components/album/PendingFolderStrip";
 import { useAlbumView } from "../../../components/photolist/albumView";
 import { PhotoListView } from "../../../components/photolist/PhotoListView";
 import { validatePhotoSearch } from "../../../components/photolist/photoSearch";
@@ -195,6 +196,7 @@ function FolderDetail() {
           )}
           <FolderListModal opened={folderListOpened} onClose={closeFolderList} folderPath={folderPath} />
         </Group>
+        <PendingFolderStrip folderPath={folderPath} />
       </Box>
     );
   }

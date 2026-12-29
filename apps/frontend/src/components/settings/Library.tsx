@@ -25,6 +25,7 @@ import { AccessCard } from "./AccessCard";
 import { AccessLimitSetting } from "./AccessLimitSetting";
 import { AdvancedSettingsGroup } from "./AdvancedSettingsGroup";
 import { DatabaseBackupCard } from "./DatabaseBackupCard";
+import { IngestModeCard } from "./IngestModeCard";
 import { JobQueueBusyNotice } from "./JobQueueBusyNotice";
 import classes from "./Library.module.css";
 import { LibraryActions } from "./LibraryActions";
@@ -103,63 +104,65 @@ export function Library({ embedded = false }: Readonly<{ embedded?: boolean }> =
       {!embedded && isAdmin && <AccessLimitSetting />}
       {isAdmin && <DatabaseBackupCard />}
       <SettingsCard>
+        <Stack>
+          <Title order={4}>
+            <Trans i18nKey="settings.photos" />
+            <MissingPhotosBadge count={countStats.num_missing_photos} />
+          </Title>
+          <Text size="sm" c="dimmed">
+            {t("settingsMode.scanHint")}
+          </Text>
+
+          {queue.busy && <JobQueueBusyNotice job={queue.job} />}
+
+          <ScanLibraryRow
+            busyReason={busyReason}
+            scanBlocked={scanBlocked}
+            watch={watch}
+            onScan={() => guardScan(() => scanPhotos.mutate())}
+            onRescan={() => guardScan(() => rescanPhotos.mutate())}
+          />
+        </Stack>
+      </SettingsCard>
+
+      <IngestModeCard />
+
+      <AdvancedSettingsGroup isFull={isFull} description={t("settingsMode.libraryAdvancedHint")}>
+        <ProcessingStatusCard busyReason={busyReason} uploadOnly={!hasScanDirectory} />
+        <SettingsCard>
           <Stack>
-            <Title order={4}>
-              <Trans i18nKey="settings.photos" />
-              <MissingPhotosBadge count={countStats.num_missing_photos} />
-            </Title>
-            <Text size="sm" c="dimmed">
-              {t("settingsMode.scanHint")}
-            </Text>
-
-            {queue.busy && <JobQueueBusyNotice job={queue.job} />}
-
-            <ScanLibraryRow
+            <LibraryActions
               busyReason={busyReason}
-              scanBlocked={scanBlocked}
-              watch={watch}
-              onScan={() => guardScan(() => scanPhotos.mutate())}
-              onRescan={() => guardScan(() => rescanPhotos.mutate())}
+              isAdmin={isAdmin}
+              isOcrEnabled={isOcrEnabled}
+              isCaptioningAvailable={isCaptioningAvailable}
+              isThingsAvailable={isThingsAvailable}
             />
+            {isNextcloudEnabled && (
+              <NextcloudSettings
+                userSelfDetails={userSelfDetails}
+                editedUser={draft.user}
+                onEdit={draft.edit}
+                busyReason={busyReason}
+                isNextcloudFetching={isNextcloudFetching}
+                isNextcloudSuccess={isNextcloudSuccess}
+                isNextcloudError={isNextcloudError}
+              />
+            )}
           </Stack>
         </SettingsCard>
+      </AdvancedSettingsGroup>
 
-        <AdvancedSettingsGroup isFull={isFull} description={t("settingsMode.libraryAdvancedHint")}>
-          <ProcessingStatusCard busyReason={busyReason} uploadOnly={!hasScanDirectory} />
-          <SettingsCard>
-            <Stack>
-              <LibraryActions
-                busyReason={busyReason}
-                isAdmin={isAdmin}
-                isOcrEnabled={isOcrEnabled}
-                isCaptioningAvailable={isCaptioningAvailable}
-                isThingsAvailable={isThingsAvailable}
-              />
-              {isNextcloudEnabled && (
-                <NextcloudSettings
-                  userSelfDetails={userSelfDetails}
-                  editedUser={draft.user}
-                  onEdit={draft.edit}
-                  busyReason={busyReason}
-                  isNextcloudFetching={isNextcloudFetching}
-                  isNextcloudSuccess={isNextcloudSuccess}
-                  isNextcloudError={isNextcloudError}
-                />
-              )}
-            </Stack>
-          </SettingsCard>
-        </AdvancedSettingsGroup>
+      <PhotoFolderModal opened={scanDirectorySetupOpen} onClose={closeScanDirectorySetup} />
 
-        <PhotoFolderModal opened={scanDirectorySetupOpen} onClose={closeScanDirectorySetup} />
-
-        {/* A refused save (an unsafe Nextcloud address, for example) keeps the edits and the prompt. */}
-        <SaveChangesDialog
-          opened={draft.pending}
-          saving={draft.saving}
-          onSave={() => void draft.save()}
-          onCancel={draft.discard}
-        />
-      </Stack>
+      {/* A refused save (an unsafe Nextcloud address, for example) keeps the edits and the prompt. */}
+      <SaveChangesDialog
+        opened={draft.pending}
+        saving={draft.saving}
+        onSave={() => void draft.save()}
+        onCancel={draft.discard}
+      />
+    </Stack>
   );
 
   if (embedded) return content;

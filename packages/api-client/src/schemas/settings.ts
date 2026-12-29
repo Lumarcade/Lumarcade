@@ -262,7 +262,14 @@ export const OptionalComponentInfo = z.object({
   source_url: z.string(),
   estimated_size_mb: z.number(),
   kind: z.enum(["binary", "archive", "service"]),
-  status: z.enum(["not_installed", "downloading", "verifying", "installed", "error", "cancelled"]),
+  status: z.enum([
+    "not_installed",
+    "downloading",
+    "verifying",
+    "installed",
+    "error",
+    "cancelled",
+  ]),
   downloaded_bytes: z.number(),
   total_bytes: z.number(),
   percent: z.number(),
@@ -270,5 +277,45 @@ export const OptionalComponentInfo = z.object({
   error: z.string().nullable(),
 });
 export type OptionalComponentInfo = z.infer<typeof OptionalComponentInfo>;
-export const OptionalComponentList = z.object({ components: z.array(OptionalComponentInfo) });
+export const OptionalComponentList = z.object({
+  components: z.array(OptionalComponentInfo),
+});
 export type OptionalComponentList = z.infer<typeof OptionalComponentList>;
+
+export const IngestModePendingCounts = z.object({
+  tags: z.number(),
+  clip: z.number(),
+  faces: z.number(),
+  ocr: z.number(),
+  geolocation: z.number(),
+  bursts: z.number(),
+  video_probe: z.number(),
+  total: z.number(),
+});
+export type IngestModePendingCounts = z.infer<typeof IngestModePendingCounts>;
+
+export const IngestModeStatus = z.object({
+  fast_ingest_only: z.boolean(),
+  fast_ingest_probe_hdr: z.boolean(),
+  ai_enrich_schedule_enabled: z.boolean(),
+  ai_enrich_schedule_hour: z.number(),
+  last_auto_backfill_date: z.string(),
+  can_edit: z.boolean(),
+  pending: IngestModePendingCounts,
+});
+export type IngestModeStatus = z.infer<typeof IngestModeStatus>;
+
+export type IngestModePatch = Partial<{
+  fast_ingest_only: boolean;
+  fast_ingest_probe_hdr: boolean;
+  ai_enrich_schedule_enabled: boolean;
+  ai_enrich_schedule_hour: number;
+}>;
+
+export const IngestBackfillResponse = z.object({
+  queued: z.array(z.string()),
+  skipped: z.array(z.string()),
+  job_ids: z.array(z.string()),
+  total_queued: z.number(),
+});
+export type IngestBackfillResponse = z.infer<typeof IngestBackfillResponse>;

@@ -1417,12 +1417,19 @@ def _process_photo(
     # fields are empty -- a rescanned video may be a new file under the old path.
     rebuild_fields = None
     if photo.video:
+        from api.directory_watcher.ingest_mode import (
+            is_fast_ingest_only,
+            is_fast_ingest_probe_hdr,
+        )
+
         # A video indexed before it was probed may have washed-out or
         # unplayable thumbnails and cached copy. Probe Videos repairs those
         # only for videos still unprobed, which this is about to settle --
         # on a full rescan, for every one of them -- so it is done here.
         made_before_probe = photo.video_color_transfer is None and not created
-        if made_before_probe and _probe_videos_unfinished(photo.owner):
+        if is_fast_ingest_only() and not is_fast_ingest_probe_hdr():
+            fields = None
+        elif made_before_probe and _probe_videos_unfinished(photo.owner):
             fields = None
         else:
             fields = color.apply_probe(photo)

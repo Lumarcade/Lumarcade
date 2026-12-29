@@ -3,6 +3,7 @@ from typing import Any
 
 from django.core.management.base import BaseCommand
 
+from api.directory_watcher.ingest_mode import sync_ai_enrich_schedule
 from api.directory_watcher.scan_schedule import sync_scan_schedule
 from api.jobs.queue import ensure_schedule
 from api.models.task_queue import TaskSchedule
@@ -43,6 +44,7 @@ class Command(BaseCommand):
         # setting does the same. This puts back a schedule deleted by hand, or
         # one a setting changed in the Django admin left behind.
         sync_scan_schedule()
+        sync_ai_enrich_schedule()
         # The daily check for a newer release (#2311). Its first run is now, so
         # a new install knows at once; it sends nothing while the check is off.
         ensure_schedule(SCHEDULED_CHECK, schedule_type=TaskSchedule.DAILY)

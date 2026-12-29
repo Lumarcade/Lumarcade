@@ -6821,5 +6821,35 @@
     "empty": "暂时还没有可跨年对比的项目组合。",
     "emptyHint": "需要在同日、同季、同人物或同地点下至少有两年以上的照片。",
     "exhausted": "当前模式下的跨年对比都看完了。"
+  },
+  "pendingFolder": {
+    "title": "待入库项目（{{count}}）",
+    "subtitle": "新放入的文件会立即在此显示并支持预览或播放；后台扫描与缩略图完成后将自动切换为正式项目卡片。",
+    "pending": "待入库",
+    "writing": "写入中",
+    "truncated": "仅显示前 200 项",
+    "refresh": "刷新待入库列表"
+  },
+  "ingestMode": {
+    "title": "极速入库与 AI 补齐",
+    "modeFast": "极速仅入库",
+    "modeFull": "完整同步",
+    "pendingBadge": "待补齐 {{count}} 个项目",
+    "backfillNow": "立即补齐",
+    "expand": "展开设置",
+    "collapse": "收起",
+    "fastOnlyLabel": "极速仅入库",
+    "fastOnlyDesc": "平时新文件只登记入库并生成封面缩略图，不自动在后台跑 AI 索引抢占资源。",
+    "probeHdrLabel": "同时探测视频 HDR 色彩",
+    "probeHdrDesc": "开启后在极速入库时仍保留视频 HDR 色彩探测，确保画面色彩准确还原。",
+    "scheduleLabel": "深夜定时自动补齐",
+    "scheduleDesc": "开启后每天在指定时段自动为待补齐项目排队执行一次增量 AI 补齐，关闭时不运行。",
+    "scheduleHourLabel": "执行时段",
+    "pendingBreakdown": "待补齐 AI 索引/事件项目数：{{total}}（标签 {{tags}} · 语义 {{clip}} · 人脸 {{faces}} · 文字 {{ocr}}）",
+    "backfillTitle": "AI 补齐",
+    "backfillQueued": "已排队 {{count}} 项增量 AI 补齐任务。",
+    "backfillNothing": "当前没有需要补齐的项目。",
+    "backfillError": "启动 AI 补齐失败，请稍后重试。",
+    "saveError": "保存极速入库设置失败。"
   }
 }

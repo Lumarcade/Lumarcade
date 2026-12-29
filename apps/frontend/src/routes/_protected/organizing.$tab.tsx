@@ -15,6 +15,7 @@ import { SwipeCleanupEntry } from "../../components/album/SwipeCleanup";
 import { PageTabs } from "../../components/common/PageTabs";
 import { PageBody } from "../../components/PageBody";
 import { PageHeader } from "../../components/PageHeader";
+import { IngestModeCard } from "../../components/settings/IngestModeCard";
 import { DuplicatesPageContent } from "../../components/stacks-duplicates/DuplicatesPageContent";
 import { IntegrityPageContent } from "../../components/stacks-duplicates/IntegrityPageContent";
 import { StacksPageContent } from "../../components/stacks-duplicates/StacksPageContent";
@@ -65,6 +66,7 @@ function StacksDuplicatesPage() {
       />
       <PageBody gap="lg">
         <SwipeCleanupEntry />
+        <IngestModeCard compact />
         <PageTabs
           value={tab}
           onChange={value => void navigate({ to: "/organizing/$tab", params: { tab: value } })}

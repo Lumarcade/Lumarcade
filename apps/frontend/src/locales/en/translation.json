@@ -6692,5 +6692,35 @@
     "empty": "No cross-year comparison pairs found yet.",
     "emptyHint": "Add photos from at least two different years on a matching day, season, person, or place.",
     "exhausted": "You have viewed every available pair in this mode."
+  },
+  "pendingFolder": {
+    "title": "Waiting to be indexed ({{count}})",
+    "subtitle": "Newly added items appear immediately for preview and will switch to standard library cards once indexing finishes.",
+    "pending": "Pending",
+    "writing": "Writing",
+    "truncated": "Showing first 200",
+    "refresh": "Refresh pending items"
+  },
+  "ingestMode": {
+    "title": "Fast Ingest & AI Backfill",
+    "modeFast": "Fast ingest",
+    "modeFull": "Full AI",
+    "pendingBadge": "{{count}} items pending AI",
+    "backfillNow": "Backfill now",
+    "expand": "Settings",
+    "collapse": "Hide",
+    "fastOnlyLabel": "Fast ingest only",
+    "fastOnlyDesc": "During scans, only index items and render thumbnails without running background AI jobs.",
+    "probeHdrLabel": "Probe video HDR color during fast ingest",
+    "probeHdrDesc": "Keep HDR metadata probing enabled so video colors render accurately right away.",
+    "scheduleLabel": "Late-night automatic AI backfill",
+    "scheduleDesc": "Run pending AI indexing once per day at the selected hour when enabled.",
+    "scheduleHourLabel": "Run hour",
+    "pendingBreakdown": "Pending AI items: {{total}} (Tags {{tags}}, Semantic {{clip}}, Faces {{faces}}, OCR {{ocr}})",
+    "backfillTitle": "AI Backfill",
+    "backfillQueued": "Queued {{count}} incremental AI backfill job(s).",
+    "backfillNothing": "All library items are already up to date.",
+    "backfillError": "Failed to start AI backfill.",
+    "saveError": "Failed to update fast ingest settings."
   }
 }

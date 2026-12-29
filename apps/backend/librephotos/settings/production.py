@@ -477,6 +477,33 @@ CONSTANCE_CONFIG = {
         " which libraries it scanned, skipped or could not start (JSON).",
         str,
     ),
+    "FAST_INGEST_ONLY": (
+        False,
+        "Only register files, read basic EXIF and render thumbnails during scans;"
+        " defer heavy AI jobs until manual or scheduled backfill.",
+        bool,
+    ),
+    "FAST_INGEST_PROBE_HDR": (
+        True,
+        "Keep video HDR color probing enabled even when fast ingest mode is on.",
+        bool,
+    ),
+    "AI_ENRICH_SCHEDULE_ENABLED": (
+        False,
+        "Automatically run pending AI backfill jobs once per day at the"
+        " configured late-night hour.",
+        bool,
+    ),
+    "AI_ENRICH_SCHEDULE_HOUR": (
+        3,
+        "Hour of day (0-23, server local time) to run scheduled AI backfill.",
+        int,
+    ),
+    "AI_ENRICH_LAST_RUN_DATE": (
+        "",
+        "Written by scheduled AI backfill: ISO local date of the last run.",
+        str,
+    ),
     # The update check (#2311, api/updates). UPDATE_CHECK_ALLOWED (the
     # UPDATE_CHECK environment variable) is a hard off above this switch.
     "UPDATE_CHECK": (

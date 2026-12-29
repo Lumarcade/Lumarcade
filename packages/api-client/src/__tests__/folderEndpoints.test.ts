@@ -18,7 +18,13 @@ const tree = [
       {
         title: "2023",
         absolute_path: "/data/photos/2023",
-        children: [{ title: "january", absolute_path: "/data/photos/2023/january", children: [] }],
+        children: [
+          {
+            title: "january",
+            absolute_path: "/data/photos/2023/january",
+            children: [],
+          },
+        ],
       },
       { title: "2024", absolute_path: "/data/photos/2024", children: [] },
     ],
@@ -29,7 +35,9 @@ describe("directory trees", () => {
   it("reads a nested tree", async () => {
     const { client } = fakeServer(tree);
     const folders = await endpoints.fetchDirTree(client, "/data/photos");
-    expect(defined(defined(defined(folders[0]).children[0]).children[0]).title).toBe("january");
+    expect(
+      defined(defined(defined(folders[0]).children[0]).children[0]).title,
+    ).toBe("january");
   });
 
   it("always sends the path, blank for the data root", async () => {
@@ -41,20 +49,39 @@ describe("directory trees", () => {
   it("encodes a folder name that would cut the query short", async () => {
     const { client, requests } = fakeServer([]);
     await endpoints.fetchDirTree(client, "/data/a&b #1+");
-    expect(defined(requests[0]).url).toBe(`${API}/dirtree/?path=%2Fdata%2Fa%26b%20%231%2B`);
+    expect(defined(requests[0]).url).toBe(
+      `${API}/dirtree/?path=%2Fdata%2Fa%26b%20%231%2B`,
+    );
   });
 
   it("reads what the folders at the top are, opened down to a folder", async () => {
-    const drive = { title: "Fotos (E:)", absolute_path: "E:\\", children: [], kind: "drive" };
+    const drive = {
+      title: "Fotos (E:)",
+      absolute_path: "E:\\",
+      children: [],
+      kind: "drive",
+    };
     const { client, requests } = fakeServer([drive]);
-    const tops = await endpoints.fetchDirTreeOpenedTo(client, "E:\\1998 & 1999");
-    expect(defined(requests[0]).url).toBe(`${API}/dirtree/?open=E%3A%5C1998%20%26%201999`);
+    const tops = await endpoints.fetchDirTreeOpenedTo(
+      client,
+      "E:\\1998 & 1999",
+    );
+    expect(defined(requests[0]).url).toBe(
+      `${API}/dirtree/?open=E%3A%5C1998%20%26%201999`,
+    );
     expect(tops).toEqual([drive]);
   });
 
   it("makes a folder and reads its parent listed again (#2035)", async () => {
-    const parent = { title: "photos", absolute_path: "/data/photos", children: [] };
-    const { client, requests } = fakeServer({ absolute_path: "/data/photos/sam", parent });
+    const parent = {
+      title: "photos",
+      absolute_path: "/data/photos",
+      children: [],
+    };
+    const { client, requests } = fakeServer({
+      absolute_path: "/data/photos/sam",
+      parent,
+    });
     const created = await endpoints.createFolder(client, "/data/photos", "sam");
     expect(defined(requests[0])).toMatchObject({
       url: `${API}/dirtree/folders/`,
@@ -65,9 +92,88 @@ describe("directory trees", () => {
   });
 
   it("lists the top of the user's Nextcloud", async () => {
-    const { client, requests } = fakeServer([{ title: "Photos", absolute_path: "/Photos", children: [] }]);
+    const { client, requests } = fakeServer([
+      { title: "Photos", absolute_path: "/Photos", children: [] },
+    ]);
     const folders = await endpoints.fetchNextcloudDirs(client);
     expect(defined(requests[0]).url).toBe(`${API}/nextcloud/listdir/?fpath=/`);
-    expect(folders).toHaveLength(1);
+    expect(folders).toEqual([
+      { title: "Photos", absolute_path: "/Photos", children: [] },
+    ]);
+  });
+
+  it("fetches pending folder items with encoded folder path", async () => {
+    const payload = {
+      folder: "/data/photos/2026",
+      items: [
+        {
+          id: "pending-abc123",
+          name: "IMG_0001.jpg",
+          path: "/data/photos/2026/IMG_0001.jpg",
+          kind: "image",
+          size: 2048,
+          mtime: "2026-12-29T00:00:00+00:00",
+          is_writing: false,
+        },
+      ],
+      truncated: false,
+    };
+    const { client, requests } = fakeServer(payload);
+    const res = await endpoints.fetchPendingFolderItems(
+      client,
+      "/data/photos/2026",
+    );
+    expect(defined(requests[0]).url).toBe(
+      `${API}/windows/folders/pending/?path=%2Fdata%2Fphotos%2F2026`,
+    );
+    expect(res.items).toHaveLength(1);
+    expect(res.items[0]?.id).toBe("pending-abc123");
+  });
+
+  it("reads, updates, and triggers backfill for ingest mode", async () => {
+    const status = {
+      fast_ingest_only: true,
+      fast_ingest_probe_hdr: true,
+      ai_enrich_schedule_enabled: false,
+      ai_enrich_schedule_hour: 3,
+      last_auto_backfill_date: "",
+      can_edit: true,
+      pending: {
+        tags: 2,
+        clip: 2,
+        faces: 1,
+        ocr: 0,
+        geolocation: 0,
+        bursts: 0,
+        video_probe: 1,
+        total: 3,
+      },
+    };
+    const { client: getClient } = fakeServer(status);
+    expect((await endpoints.fetchIngestMode(getClient)).pending.total).toBe(3);
+
+    const { client: patchClient, requests: patchReqs } = fakeServer(status);
+    await endpoints.updateIngestMode(patchClient, {
+      fast_ingest_only: true,
+      ai_enrich_schedule_hour: 4,
+    });
+    expect(defined(patchReqs[0])).toMatchObject({
+      url: `${API}/windows/ingest-mode/`,
+      method: "PATCH",
+      body: { fast_ingest_only: true, ai_enrich_schedule_hour: 4 },
+    });
+
+    const { client: postClient, requests: postReqs } = fakeServer({
+      queued: ["tags", "clip"],
+      skipped: [],
+      job_ids: ["job-1", "job-2"],
+      total_queued: 2,
+    });
+    const backfill = await endpoints.triggerIngestBackfill(postClient);
+    expect(defined(postReqs[0])).toMatchObject({
+      url: `${API}/windows/ingest-mode/backfill/`,
+      method: "POST",
+    });
+    expect(backfill.total_queued).toBe(2);
   });
 });

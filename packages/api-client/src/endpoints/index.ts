@@ -5,7 +5,12 @@ import { Photoset } from "../schemas";
 import { ApiError, runningJobId } from "../transport/client";
 import { fetchAllPages, fetchAllPagesWithFirst } from "../transport/pages";
 import type { ApiClient } from "../transport/types";
-import { buildQuery, parseEachResponse, parseResponse, type ParsedEntries } from "../util/parse";
+import {
+  buildQuery,
+  parseEachResponse,
+  parseResponse,
+  type ParsedEntries,
+} from "../util/parse";
 
 /* ---------------------------------------------------------------------- *
  * Thin, platform-agnostic endpoint wrappers. Each takes an ApiClient and
@@ -17,7 +22,10 @@ import { buildQuery, parseEachResponse, parseResponse, type ParsedEntries } from
 
 /* ---- auth -------------------------------------------------------------- */
 
-export async function login(client: ApiClient, credentials: S.LoginPost): Promise<S.LoginResponse> {
+export async function login(
+  client: ApiClient,
+  credentials: S.LoginPost,
+): Promise<S.LoginResponse> {
   const res = await client.post<unknown>("/auth/token/obtain/", credentials);
   return parseResponse(S.LoginResponse, res, "login response");
 }
@@ -31,37 +39,53 @@ const LOGOUT_WAIT_MS = 10_000;
 export async function logout(
   client: ApiClient,
   refresh: string | undefined,
-  waitMs = LOGOUT_WAIT_MS
+  waitMs = LOGOUT_WAIT_MS,
 ): Promise<S.LogoutResponse> {
-  if (!(await waitAtMost(client.refreshSettled?.(), waitMs))) await client.cancelRefreshes?.();
+  if (!(await waitAtMost(client.refreshSettled?.(), waitMs)))
+    await client.cancelRefreshes?.();
   const res = await client.post<unknown>("/auth/token/blacklist/", { refresh });
   return parseResponse(S.LogoutResponse, res, "logout response");
 }
 
-export async function refreshAccessToken(client: ApiClient, refresh: string): Promise<S.RefreshResponse> {
+export async function refreshAccessToken(
+  client: ApiClient,
+  refresh: string,
+): Promise<S.RefreshResponse> {
   const res = await client.post<unknown>("/auth/token/refresh/", { refresh });
   return parseResponse(S.RefreshResponse, res, "token refresh");
 }
 
 /** Create a user. On a fresh instance (see fetchIsFirstTimeSetup) the first one becomes the admin. */
-export async function signUp(client: ApiClient, data: S.SignupRequest): Promise<S.SignupUser> {
+export async function signUp(
+  client: ApiClient,
+  data: S.SignupRequest,
+): Promise<S.SignupUser> {
   const res = await client.post<unknown>("/user/", data);
   return parseResponse(S.SignupUser, res, "signup response");
 }
 
 /** Whether the instance has no admin yet, so the login page offers sign-up instead. Anonymous. */
-export async function fetchIsFirstTimeSetup(client: ApiClient): Promise<S.IsFirstTimeSetupResponse> {
+export async function fetchIsFirstTimeSetup(
+  client: ApiClient,
+): Promise<S.IsFirstTimeSetupResponse> {
   const res = await client.get<unknown>("/firsttimesetup/");
   return parseResponse(S.IsFirstTimeSetupResponse, res, "first-time setup");
 }
 
-export async function fetchSetupStep(client: ApiClient): Promise<S.SetupStepResponse> {
+export async function fetchSetupStep(
+  client: ApiClient,
+): Promise<S.SetupStepResponse> {
   const res = await client.get<unknown>("/firsttimesetup/step/");
   return parseResponse(S.SetupStepResponse, res, "setup step");
 }
 
-export async function saveSetupStep(client: ApiClient, step: S.SetupStep | null): Promise<S.SetupStepResponse> {
-  const res = await client.patch<unknown>("/firsttimesetup/step/", { next_step: step });
+export async function saveSetupStep(
+  client: ApiClient,
+  step: S.SetupStep | null,
+): Promise<S.SetupStepResponse> {
+  const res = await client.patch<unknown>("/firsttimesetup/step/", {
+    next_step: step,
+  });
   return parseResponse(S.SetupStepResponse, res, "setup step");
 }
 
@@ -71,21 +95,31 @@ export async function fetchSsoConfig(client: ApiClient): Promise<S.SsoConfig> {
   return parseResponse(S.SsoConfig, res, "SSO config");
 }
 
-export function mobileSsoStartPath(providerId: string, redirectUri: string, codeChallenge: string): string {
-  const query = new URLSearchParams({ redirect_uri: redirectUri, code_challenge: codeChallenge });
+export function mobileSsoStartPath(
+  providerId: string,
+  redirectUri: string,
+  codeChallenge: string,
+): string {
+  const query = new URLSearchParams({
+    redirect_uri: redirectUri,
+    code_challenge: codeChallenge,
+  });
   return `/auth/sso/mobile/start/${encodeURIComponent(providerId)}/?${query.toString()}`;
 }
 
 export async function exchangeMobileSsoCode(
   client: ApiClient,
-  body: { code: string; code_verifier: string; renewable?: boolean }
+  body: { code: string; code_verifier: string; renewable?: boolean },
 ): Promise<S.LoginResponse> {
   const res = await client.post<unknown>("/auth/sso/mobile/token/", body);
   return parseResponse(S.LoginResponse, res, "single sign-on");
 }
 
 /** Email a password-reset link. The answer is the same whether or not the address has an account. */
-export async function requestPasswordReset(client: ApiClient, email: string): Promise<S.PasswordResetResponse> {
+export async function requestPasswordReset(
+  client: ApiClient,
+  email: string,
+): Promise<S.PasswordResetResponse> {
   const res = await client.post<unknown>("/auth/password/reset/", { email });
   return parseResponse(S.PasswordResetResponse, res, "password reset response");
 }
@@ -93,49 +127,74 @@ export async function requestPasswordReset(client: ApiClient, email: string): Pr
 /** Set a new password from an emailed reset link (ApiError code weak_password, invalid_reset_link, ...). */
 export async function confirmPasswordReset(
   client: ApiClient,
-  data: S.PasswordResetConfirmRequest
+  data: S.PasswordResetConfirmRequest,
 ): Promise<S.PasswordResetDone> {
   const res = await client.post<unknown>("/auth/password/reset/confirm/", data);
-  return parseResponse(S.PasswordResetDone, res, "password reset confirm response");
+  return parseResponse(
+    S.PasswordResetDone,
+    res,
+    "password reset confirm response",
+  );
 }
 
-export async function fetchOwnComputer(client: ApiClient): Promise<S.OwnComputer> {
+export async function fetchOwnComputer(
+  client: ApiClient,
+): Promise<S.OwnComputer> {
   const res = await client.get<unknown>("/own-computer/");
   return parseResponse(S.OwnComputer, res, "own computer");
 }
 
-export async function openOwnWindow(client: ApiClient, page: S.OwnWindowPage): Promise<S.OpenedWindow> {
+export async function openOwnWindow(
+  client: ApiClient,
+  page: S.OwnWindowPage,
+): Promise<S.OpenedWindow> {
   const res = await client.post<unknown>("/own-computer/open/", { page });
   return parseResponse(S.OpenedWindow, res, "opened window");
 }
 
-export async function saveAskEachTime(client: ApiClient, ask: boolean): Promise<void> {
+export async function saveAskEachTime(
+  client: ApiClient,
+  ask: boolean,
+): Promise<void> {
   await client.post("/own-computer/asking/", { ask });
 }
 
-export async function enterOwnComputer(client: ApiClient, key: string): Promise<S.LoginResponse> {
+export async function enterOwnComputer(
+  client: ApiClient,
+  key: string,
+): Promise<S.LoginResponse> {
   const res = await client.post<unknown>("/own-computer/enter/", { key });
   return parseResponse(S.LoginResponse, res, "own computer sign-in");
 }
 
-export async function fetchOtherDevices(client: ApiClient): Promise<S.OtherDevices> {
+export async function fetchOtherDevices(
+  client: ApiClient,
+): Promise<S.OtherDevices> {
   const res = await client.get<unknown>("/own-computer/devices/");
   return parseResponse(S.OtherDevices, res, "other devices");
 }
 
-export async function saveOtherDevices(client: ApiClient, data: S.OtherDevicesRequest): Promise<S.OtherDevices> {
+export async function saveOtherDevices(
+  client: ApiClient,
+  data: S.OtherDevicesRequest,
+): Promise<S.OtherDevices> {
   const res = await client.post<unknown>("/own-computer/devices/", data);
   return parseResponse(S.OtherDevices, res, "other devices");
 }
 
 /* ---- user -------------------------------------------------------------- */
 
-export async function fetchUserSelfDetails(client: ApiClient, userId: string | number): Promise<S.User> {
+export async function fetchUserSelfDetails(
+  client: ApiClient,
+  userId: string | number,
+): Promise<S.User> {
   const res = await client.get<unknown>(`/user/${userId}/`);
   return parseResponse(S.User, res, "user self details");
 }
 
-export async function fetchUserList(client: ApiClient): Promise<S.ListUserList> {
+export async function fetchUserList(
+  client: ApiClient,
+): Promise<S.ListUserList> {
   const rows = await fetchAllPages(client, "/user/");
   return parseResponse(S.ListUserList, rows, "user list");
 }
@@ -147,7 +206,7 @@ export async function fetchUserList(client: ApiClient): Promise<S.ListUserList> 
 export async function updateUserPartial(
   client: ApiClient,
   userId: string | number,
-  patch: Record<string, unknown> | FormData
+  patch: Record<string, unknown> | FormData,
 ): Promise<S.User> {
   const res = await client.patch<unknown>(`/user/${userId}/`, patch);
   return parseResponse(S.User, res, "update user");
@@ -157,14 +216,17 @@ export async function updateUserPartial(
 export async function manageUpdateUser(
   client: ApiClient,
   userId: number,
-  patch: Partial<S.ManageUser>
+  patch: Partial<S.ManageUser>,
 ): Promise<S.ManageUser> {
   const res = await client.patch<unknown>(`/manage/user/${userId}/`, patch);
   return parseResponse(S.ManageUser, res, "manage user");
 }
 
 /** Admin: delete a user and their library. The server refuses to delete a superuser. Answers 204. */
-export async function deleteUser(client: ApiClient, userId: number): Promise<void> {
+export async function deleteUser(
+  client: ApiClient,
+  userId: number,
+): Promise<void> {
   await client.delete(`/delete/user/${userId}/`);
 }
 
@@ -226,7 +288,8 @@ function dateAlbumParams(filter: DateAlbumFilter) {
     favorite: filter.favorite ? "true" : undefined,
     public: filter.public ? "true" : undefined,
     hidden: filter.hidden ? "true" : undefined,
-    archived: filter.archived === undefined ? undefined : String(filter.archived),
+    archived:
+      filter.archived === undefined ? undefined : String(filter.archived),
     in_trashcan: filter.in_trashcan ? "true" : undefined,
     photo: filter.photo ? "true" : undefined,
     video: filter.video ? "true" : undefined,
@@ -252,20 +315,30 @@ function dateAlbumParams(filter: DateAlbumFilter) {
 /** The days of a date-grouped list (the timeline, favourites, a person, a folder, ...), newest first. */
 export async function fetchDays(
   client: ApiClient,
-  filter: DateAlbumFilter = {}
+  filter: DateAlbumFilter = {},
 ): Promise<S.IncompleteDatePhotosGroup[]> {
   return (await fetchDayList(client, filter)).days;
 }
 
 export type TrashSnapshot = { at: string; digest: string | null };
 
-export type DayList = { days: S.IncompleteDatePhotosGroup[]; snapshot: TrashSnapshot | null };
+export type DayList = {
+  days: S.IncompleteDatePhotosGroup[];
+  snapshot: TrashSnapshot | null;
+};
 
-export async function fetchDayList(client: ApiClient, filter: DateAlbumFilter = {}): Promise<DayList> {
-  const res = await client.get<unknown>(`/days/${buildQuery(dateAlbumParams(filter))}`);
+export async function fetchDayList(
+  client: ApiClient,
+  filter: DateAlbumFilter = {},
+): Promise<DayList> {
+  const res = await client.get<unknown>(
+    `/days/${buildQuery(dateAlbumParams(filter))}`,
+  );
   const list = parseResponse(S.FetchDaysResponse, res, "days");
   const snapshot =
-    list.snapshot_at === undefined ? null : { at: list.snapshot_at, digest: list.snapshot_digest ?? null };
+    list.snapshot_at === undefined
+      ? null
+      : { at: list.snapshot_at, digest: list.snapshot_digest ?? null };
   return { days: list.results.map(S.dayGroup), snapshot };
 }
 
@@ -278,9 +351,13 @@ export async function fetchDayPhotos(
   dayId: number,
   after: string | null,
   filter: DateAlbumFilter = {},
-  limit?: number
+  limit?: number,
 ): Promise<S.DayPhotosPage> {
-  const query = buildQuery({ ...dateAlbumParams(filter), after: after ?? undefined, limit });
+  const query = buildQuery({
+    ...dateAlbumParams(filter),
+    after: after ?? undefined,
+    limit,
+  });
   // Trailing slash: the router 301-redirects without it, one extra round trip per day page.
   const res = await client.get<unknown>(`/days/${dayId}/photos/${query}`);
   return parseResponse(S.DayPhotosPage, res, "day photos");
@@ -291,9 +368,11 @@ export async function fetchDayLayout(
   client: ApiClient,
   dayId: number,
   filter: DateAlbumFilter = {},
-  limit?: number
+  limit?: number,
 ): Promise<S.DayLayout> {
-  const res = await client.get<unknown>(`/days/${dayId}/layout/${buildQuery({ ...dateAlbumParams(filter), limit })}`);
+  const res = await client.get<unknown>(
+    `/days/${dayId}/layout/${buildQuery({ ...dateAlbumParams(filter), limit })}`,
+  );
   return parseResponse(S.DayLayout, res, "day layout");
 }
 
@@ -307,7 +386,10 @@ export const DATE_ALBUM_PAGE_SIZE = 100;
 export type DateAlbumCursor = { group: number; after: string | null };
 
 /** One chunk of a date-album list's photos, in list order, and where the next one starts (null at the end). */
-export type DateAlbumPhotosChunk = { photos: S.PigPhoto[]; next: DateAlbumCursor | null };
+export type DateAlbumPhotosChunk = {
+  photos: S.PigPhoto[];
+  next: DateAlbumCursor | null;
+};
 
 /**
  * The next photos of a date-grouped list (`groups`, from fetchDays with the same `filter`) from
@@ -324,7 +406,7 @@ export async function fetchDateAlbumPhotosChunk(
   groups: readonly S.IncompleteDatePhotosGroup[],
   cursor: DateAlbumCursor,
   filter: DateAlbumFilter = {},
-  limits: { photos?: number; requests?: number } = {}
+  limits: { photos?: number; requests?: number } = {},
 ): Promise<DateAlbumPhotosChunk> {
   const maxPhotos = limits.photos ?? DATE_ALBUM_PAGE_SIZE;
   const maxRequests = limits.requests ?? 8;
@@ -336,29 +418,39 @@ export async function fetchDateAlbumPhotosChunk(
     const day = groups[group];
     if (!day) break;
     if (!day.incomplete && day.items.length > 0) {
-      reads.push({ group, page: Promise.resolve({ items: day.items, next: null }) });
+      reads.push({
+        group,
+        page: Promise.resolve({ items: day.items, next: null }),
+      });
       budget -= day.items.length;
       group += 1;
       after = null;
       continue;
     }
-    reads.push({ group, page: fetchDayPhotos(client, day.id, after, filter, DATE_ALBUM_PAGE_SIZE) });
+    reads.push({
+      group,
+      page: fetchDayPhotos(client, day.id, after, filter, DATE_ALBUM_PAGE_SIZE),
+    });
     // Only the first page of a day that fits in one is known to finish the day.
     if (after !== null || day.numberOfItems > DATE_ALBUM_PAGE_SIZE) break;
     budget -= Math.max(1, day.numberOfItems);
     group += 1;
   }
-  const pages = await Promise.all(reads.map(read => read.page));
+  const pages = await Promise.all(reads.map((read) => read.page));
   const photos: S.PigPhoto[] = [];
   for (const [i, page] of pages.entries()) {
     photos.push(...page.items);
     const read = reads[i];
     // A day that grew since the list was read leaves photos behind: continue it before the next.
-    if (read && page.next) return { photos, next: { group: read.group, after: page.next } };
+    if (read && page.next)
+      return { photos, next: { group: read.group, after: page.next } };
   }
   const last = reads[reads.length - 1];
   const following = last ? last.group + 1 : group;
-  return { photos, next: following < groups.length ? { group: following, after: null } : null };
+  return {
+    photos,
+    next: following < groups.length ? { group: following, after: null } : null,
+  };
 }
 
 /* ---- photos ------------------------------------------------------------ */
@@ -366,25 +458,41 @@ export async function fetchDateAlbumPhotosChunk(
 /** The photos of the latest upload day; with a media filter, of the latest day a matching photo came in. */
 export async function fetchRecentlyAddedPhotos(
   client: ApiClient,
-  filter: AlbumMediaFilter = {}
+  filter: AlbumMediaFilter = {},
 ): Promise<S.RecentlyAddedPhotosResponse> {
-  const res = await client.get<unknown>(`/photos/recentlyadded/${buildQuery(albumMediaQuery(filter))}`);
-  return parseResponse(S.RecentlyAddedPhotosResponse, res, "recently added photos");
+  const res = await client.get<unknown>(
+    `/photos/recentlyadded/${buildQuery(albumMediaQuery(filter))}`,
+  );
+  return parseResponse(
+    S.RecentlyAddedPhotosResponse,
+    res,
+    "recently added photos",
+  );
 }
 
-export async function fetchPhotoDetails(client: ApiClient, imageHash: string): Promise<S.Photo> {
+export async function fetchPhotoDetails(
+  client: ApiClient,
+  imageHash: string,
+): Promise<S.Photo> {
   const res = await client.get<unknown>(`/photos/${imageHash}/`);
   return parseResponse(S.Photo, res, "photo details");
 }
 
 /** The user albums that hold a photo (the lightbox's Albums section). */
-export async function fetchPhotoAlbums(client: ApiClient, imageHash: string): Promise<S.UserAlbumInfo[]> {
+export async function fetchPhotoAlbums(
+  client: ApiClient,
+  imageHash: string,
+): Promise<S.UserAlbumInfo[]> {
   const res = await client.get<unknown>(`/photos/${imageHash}/albums/`);
-  return parseResponse(S.FetchUserAlbumsListResponse, res, "photo albums").results;
+  return parseResponse(S.FetchUserAlbumsListResponse, res, "photo albums")
+    .results;
 }
 
 /** A photo's full structured metadata, with its edit history and sidecar files. */
-export async function fetchPhotoMetadata(client: ApiClient, photoId: string): Promise<S.PhotoMetadata> {
+export async function fetchPhotoMetadata(
+  client: ApiClient,
+  photoId: string,
+): Promise<S.PhotoMetadata> {
   const res = await client.get<unknown>(`/photos/${photoId}/metadata`);
   return parseResponse(S.PhotoMetadata, res, "photo metadata");
 }
@@ -393,7 +501,10 @@ export async function fetchPhotoMetadata(client: ApiClient, photoId: string): Pr
  * Every tag ExifTool reads in a photo's file and its sidecars, read now and never stored (#2277).
  * Owner only: 404 for anyone else, and 404 `file_missing` when the file is gone from disk.
  */
-export async function fetchRawPhotoMetadata(client: ApiClient, photoId: string): Promise<S.RawMetadata> {
+export async function fetchRawPhotoMetadata(
+  client: ApiClient,
+  photoId: string,
+): Promise<S.RawMetadata> {
   const res = await client.get<unknown>(`/photos/${photoId}/metadata/raw/`);
   return parseResponse(S.RawMetadata, res, "raw photo metadata");
 }
@@ -402,9 +513,12 @@ export async function fetchRawPhotoMetadata(client: ApiClient, photoId: string):
 export async function updatePhotoMetadata(
   client: ApiClient,
   photoId: string,
-  updates: S.PhotoMetadataUpdate
+  updates: S.PhotoMetadataUpdate,
 ): Promise<S.PhotoMetadata> {
-  const res = await client.patch<unknown>(`/photos/${photoId}/metadata`, updates);
+  const res = await client.patch<unknown>(
+    `/photos/${photoId}/metadata`,
+    updates,
+  );
   return parseResponse(S.PhotoMetadata, res, "updated photo metadata");
 }
 
@@ -412,10 +526,17 @@ export async function updatePhotoMetadata(
 export async function bulkUpdatePhotoMetadata(
   client: ApiClient,
   photoIds: string[],
-  updates: S.PhotoMetadataUpdate
+  updates: S.PhotoMetadataUpdate,
 ): Promise<S.BulkMetadataUpdateResponse> {
-  const res = await client.patch<unknown>("/photos/metadata/bulk", { photo_ids: photoIds, updates });
-  return parseResponse(S.BulkMetadataUpdateResponse, res, "bulk metadata update");
+  const res = await client.patch<unknown>("/photos/metadata/bulk", {
+    photo_ids: photoIds,
+    updates,
+  });
+  return parseResponse(
+    S.BulkMetadataUpdateResponse,
+    res,
+    "bulk metadata update",
+  );
 }
 
 /**
@@ -425,7 +546,7 @@ export async function bulkUpdatePhotoMetadata(
 export async function updatePhoto(
   client: ApiClient,
   photoId: string,
-  patch: Partial<S.Photo>
+  patch: Partial<S.Photo>,
 ): Promise<S.PhotoEditResponse> {
   const res = await client.patch<unknown>(`/photos/edit/${photoId}/`, patch);
   return parseResponse(S.PhotoEditResponse, res, "photo update");
@@ -440,7 +561,7 @@ export async function rotatePhoto(
   client: ApiClient,
   imageHash: string,
   counterClockwiseDegrees: number,
-  fromTurnState?: string | null
+  fromTurnState?: string | null,
 ): Promise<S.RotatePhotoResponse> {
   const res = await client.post<unknown>("/photosedit/rotate/", {
     image_hash: imageHash,
@@ -454,8 +575,13 @@ export async function rotatePhoto(
  * Ask the captioning model for a caption of one photo. ApiError 503 `model_downloading` while the
  * model is still being fetched (the server has started the download).
  */
-export async function generatePhotoCaption(client: ApiClient, imageHash: string): Promise<S.StatusResponse> {
-  const res = await client.post<unknown>("/photosedit/generateim2txt/", { image_hash: imageHash });
+export async function generatePhotoCaption(
+  client: ApiClient,
+  imageHash: string,
+): Promise<S.StatusResponse> {
+  const res = await client.post<unknown>("/photosedit/generateim2txt/", {
+    image_hash: imageHash,
+  });
   return parseResponse(S.StatusResponse, res, "generate photo caption");
 }
 
@@ -463,20 +589,24 @@ export async function generatePhotoCaption(client: ApiClient, imageHash: string)
 export async function fetchPublicAlbumPhoto(
   client: ApiClient,
   slug: string,
-  photoId: string
+  photoId: string,
 ): Promise<S.PublicPhotoDetailResponse> {
   const res = await client.get<unknown>(
-    `/public/albums/s/${encodeURIComponent(slug)}/photos/${encodeURIComponent(photoId)}/`
+    `/public/albums/s/${encodeURIComponent(slug)}/photos/${encodeURIComponent(photoId)}/`,
   );
   return parseResponse(S.PublicPhotoDetailResponse, res, "public photo detail");
 }
 
 /* ---- photo edits (non-destructive editing) ----------------------------- */
 
-const photoEditPath = (photoId: string) => `/photos/${encodeURIComponent(photoId)}/edit/`;
+const photoEditPath = (photoId: string) =>
+  `/photos/${encodeURIComponent(photoId)}/edit/`;
 
 /** A photo's edit; a photo never edited answers the default recipe with `version` 0. */
-export async function fetchPhotoEdit(client: ApiClient, photoId: string): Promise<S.PhotoEdit> {
+export async function fetchPhotoEdit(
+  client: ApiClient,
+  photoId: string,
+): Promise<S.PhotoEdit> {
   const res = await client.get<unknown>(photoEditPath(photoId));
   return parseResponse(S.PhotoEdit, res, "photo edit");
 }
@@ -485,18 +615,31 @@ export async function fetchPhotoEdit(client: ApiClient, photoId: string): Promis
  * Save a photo's recipe and history. The server renders the thumbnails before it answers and the
  * full-size rendition afterwards (`rendition: "pending"`). ApiError 400 `not_editable` for a video.
  */
-export async function savePhotoEdit(client: ApiClient, photoId: string, edit: S.PhotoEditUpdate): Promise<S.PhotoEdit> {
-  const res = await client.request<unknown>(photoEditPath(photoId), { method: "PUT", body: edit });
+export async function savePhotoEdit(
+  client: ApiClient,
+  photoId: string,
+  edit: S.PhotoEditUpdate,
+): Promise<S.PhotoEdit> {
+  const res = await client.request<unknown>(photoEditPath(photoId), {
+    method: "PUT",
+    body: edit,
+  });
   return parseResponse(S.PhotoEdit, res, "photo edit");
 }
 
 /** Remove a photo's edit, its history and its rendition: the photo shows its original again. Answers 204. */
-export async function deletePhotoEdit(client: ApiClient, photoId: string): Promise<void> {
+export async function deletePhotoEdit(
+  client: ApiClient,
+  photoId: string,
+): Promise<void> {
   await client.delete(photoEditPath(photoId));
 }
 
 /** The reduced source the editor's preview works on, as an edit source file ("LPES"). */
-export async function fetchPhotoEditSource(client: ApiClient, photoId: string): Promise<ArrayBuffer> {
+export async function fetchPhotoEditSource(
+  client: ApiClient,
+  photoId: string,
+): Promise<ArrayBuffer> {
   const blob = await client.getBlob(`${photoEditPath(photoId)}source/`);
   return blob.arrayBuffer();
 }
@@ -509,7 +652,7 @@ export async function setPhotoShareLink(
   photoId: string,
   action: S.PhotoShareAction,
   expiresAt?: string | null,
-  onlyIfOpen = false
+  onlyIfOpen = false,
 ): Promise<S.PhotoShare> {
   const res = await client.post<unknown>("/photo/share", {
     photo_id: photoId,
@@ -521,14 +664,21 @@ export async function setPhotoShareLink(
 }
 
 /** The user's active photo links, newest first. */
-export async function fetchPhotoShareLinks(client: ApiClient): Promise<S.PhotoShareLink[]> {
+export async function fetchPhotoShareLinks(
+  client: ApiClient,
+): Promise<S.PhotoShareLink[]> {
   const res = await client.get<unknown>("/photo/share/list");
   return parseResponse(S.PhotoShareListResponse, res, "photo shares").results;
 }
 
 /** A photo shared by link, for a visitor without a session. ApiError 404 for an unknown or revoked link. */
-export async function fetchSharedPhoto(client: ApiClient, slug: string): Promise<S.SharedPhoto> {
-  const res = await client.get<unknown>(`/public/photo/${encodeURIComponent(slug)}/`);
+export async function fetchSharedPhoto(
+  client: ApiClient,
+  slug: string,
+): Promise<S.SharedPhoto> {
+  const res = await client.get<unknown>(
+    `/public/photo/${encodeURIComponent(slug)}/`,
+  );
   return parseResponse(S.SharedPhotoResponse, res, "shared photo").results;
 }
 
@@ -536,38 +686,61 @@ export async function fetchSharedPhoto(client: ApiClient, slug: string): Promise
 export async function fetchPhotosWithoutTimestamp(
   client: ApiClient,
   page: number,
-  filter: AlbumMediaFilter = {}
+  filter: AlbumMediaFilter = {},
 ): Promise<S.PhotosWithoutTimestampResponse> {
-  const res = await client.get<unknown>(`/photos/notimestamp/${buildQuery({ page, ...albumMediaQuery(filter) })}`);
-  return parseResponse(S.PhotosWithoutTimestampResponse, res, "photos without timestamp");
+  const res = await client.get<unknown>(
+    `/photos/notimestamp/${buildQuery({ page, ...albumMediaQuery(filter) })}`,
+  );
+  return parseResponse(
+    S.PhotosWithoutTimestampResponse,
+    res,
+    "photos without timestamp",
+  );
 }
 
 /** One page of photos that have no GPS coordinates (paginated). */
 export async function fetchPhotosWithoutLocation(
   client: ApiClient,
   page: number,
-  filter: AlbumMediaFilter = {}
+  filter: AlbumMediaFilter = {},
 ): Promise<S.PhotosWithoutLocationResponse> {
-  const res = await client.get<unknown>(`/photos/nolocation/${buildQuery({ page, ...albumMediaQuery(filter) })}`);
-  return parseResponse(S.PhotosWithoutLocationResponse, res, "photos without location");
+  const res = await client.get<unknown>(
+    `/photos/nolocation/${buildQuery({ page, ...albumMediaQuery(filter) })}`,
+  );
+  return parseResponse(
+    S.PhotosWithoutLocationResponse,
+    res,
+    "photos without location",
+  );
 }
 
 /** One page of the photos in none of my own albums, newest first (paginated). */
 export async function fetchPhotosNotInAlbum(
   client: ApiClient,
   page: number,
-  filter: AlbumMediaFilter = {}
+  filter: AlbumMediaFilter = {},
 ): Promise<S.PhotosNotInAlbumResponse> {
-  const res = await client.get<unknown>(`/photos/no-album/${buildQuery({ page, ...albumMediaQuery(filter) })}`);
-  return parseResponse(S.PhotosNotInAlbumResponse, res, "photos not in an album");
+  const res = await client.get<unknown>(
+    `/photos/no-album/${buildQuery({ page, ...albumMediaQuery(filter) })}`,
+  );
+  return parseResponse(
+    S.PhotosNotInAlbumResponse,
+    res,
+    "photos not in an album",
+  );
 }
 
 /**
  * The first `pageSize` of my own public photos, newest first, and how many there are (`count`).
  * Other users' public photos are not in it.
  */
-export async function fetchMyPublicPhotos(client: ApiClient, pageSize: number): Promise<S.MyPublicPhotosResponse> {
-  const res = await client.get<unknown>(`/photos/public/${buildQuery({ page_size: pageSize })}`);
+export async function fetchMyPublicPhotos(
+  client: ApiClient,
+  pageSize: number,
+): Promise<S.MyPublicPhotosResponse> {
+  const res = await client.get<unknown>(
+    `/photos/public/${buildQuery({ page_size: pageSize })}`,
+  );
   return parseResponse(S.MyPublicPhotosResponse, res, "my public photos");
 }
 
@@ -683,21 +856,33 @@ export type UserAlbumOptions = AlbumMediaFilter & {
   slug?: string;
 };
 
-export async function fetchUserAlbumsList(client: ApiClient): Promise<S.FetchUserAlbumsListResponse["results"]> {
+export async function fetchUserAlbumsList(
+  client: ApiClient,
+): Promise<S.FetchUserAlbumsListResponse["results"]> {
   const results = await fetchAllPages(client, "/albums/user/list/");
-  return parseResponse(S.FetchUserAlbumsListResponse, { results }, "user albums").results;
+  return parseResponse(
+    S.FetchUserAlbumsListResponse,
+    { results },
+    "user albums",
+  ).results;
 }
 
-export async function fetchAutoAlbumsList(client: ApiClient): Promise<S.FetchAutoAlbumsListResponse["results"]> {
+export async function fetchAutoAlbumsList(
+  client: ApiClient,
+): Promise<S.FetchAutoAlbumsListResponse["results"]> {
   const results = await fetchAllPages(client, "/albums/auto/list/");
-  return parseResponse(S.FetchAutoAlbumsListResponse, { results }, "auto albums").results;
+  return parseResponse(
+    S.FetchAutoAlbumsListResponse,
+    { results },
+    "auto albums",
+  ).results;
 }
 
 /** Full user-album detail incl. grouped photos (drives membership mirroring). */
 export async function fetchUserAlbum(
   client: ApiClient,
   id: number | string,
-  options: UserAlbumOptions = {}
+  options: UserAlbumOptions = {},
 ): Promise<S.UserAlbum> {
   const query = buildQuery({
     ...albumMediaQuery(options),
@@ -710,19 +895,34 @@ export async function fetchUserAlbum(
 }
 
 /** A public album by its link slug, for a visitor without a session. A 404 is an unknown or expired link. */
-export async function fetchPublicAlbum(client: ApiClient, slug: string, username?: string): Promise<S.PublicAlbum> {
-  const res = await client.get<unknown>(`/public/albums/s/${encodeURIComponent(slug)}/${buildQuery({ username })}`);
+export async function fetchPublicAlbum(
+  client: ApiClient,
+  slug: string,
+  username?: string,
+): Promise<S.PublicAlbum> {
+  const res = await client.get<unknown>(
+    `/public/albums/s/${encodeURIComponent(slug)}/${buildQuery({ username })}`,
+  );
   return parseResponse(S.FetchPublicAlbumResponse, res, "public album").results;
 }
 
 /** The id of the public album that holds a link slug (the same request, read only for the id). */
-export async function fetchPublicAlbumSlugOwner(client: ApiClient, slug: string): Promise<number> {
-  const res = await client.get<unknown>(`/public/albums/s/${encodeURIComponent(slug)}/`);
-  return parseResponse(S.PublicAlbumSlugOwner, res, "public album slug owner").results.id;
+export async function fetchPublicAlbumSlugOwner(
+  client: ApiClient,
+  slug: string,
+): Promise<number> {
+  const res = await client.get<unknown>(
+    `/public/albums/s/${encodeURIComponent(slug)}/`,
+  );
+  return parseResponse(S.PublicAlbumSlugOwner, res, "public album slug owner")
+    .results.id;
 }
 
 /** Full auto-album detail incl. its photos (drives membership mirroring). */
-export async function fetchAutoAlbum(client: ApiClient, id: number | string): Promise<S.AutoAlbum> {
+export async function fetchAutoAlbum(
+  client: ApiClient,
+  id: number | string,
+): Promise<S.AutoAlbum> {
   const res = await client.get<unknown>(`/albums/auto/${id}/`);
   return parseResponse(S.AutoAlbum, res, "auto album detail");
 }
@@ -730,9 +930,11 @@ export async function fetchAutoAlbum(client: ApiClient, id: number | string): Pr
 /** The first page of the thing albums, with the total count (1.6.0.47): the hub shows six. */
 export async function fetchThingAlbumsPage(
   client: ApiClient,
-  pageSize = 12
+  pageSize = 12,
 ): Promise<{ items: S.ThingAlbumInfo[]; count: number }> {
-  const res = await client.get<unknown>(`/albums/thing/list/${buildQuery({ page: 1, page_size: pageSize })}`);
+  const res = await client.get<unknown>(
+    `/albums/thing/list/${buildQuery({ page: 1, page_size: pageSize })}`,
+  );
   const page = parseResponse(S.ThingAlbumsPage, res, "thing albums page");
   return { items: page.results, count: page.count };
 }
@@ -740,23 +942,39 @@ export async function fetchThingAlbumsPage(
 /** The first page of the auto (event) albums, with the total count (1.6.0.47). */
 export async function fetchAutoAlbumsPage(
   client: ApiClient,
-  pageSize = 12
+  pageSize = 12,
 ): Promise<{ items: S.AutoAlbumInfo[]; count: number }> {
-  const res = await client.get<unknown>(`/albums/auto/list/${buildQuery({ page: 1, page_size: pageSize })}`);
+  const res = await client.get<unknown>(
+    `/albums/auto/list/${buildQuery({ page: 1, page_size: pageSize })}`,
+  );
   const page = parseResponse(S.AutoAlbumsPage, res, "auto albums page");
   return { items: page.results, count: page.count };
 }
-export async function fetchThingAlbumsList(client: ApiClient): Promise<S.FetchThingAlbumsListResponse["results"]> {
+export async function fetchThingAlbumsList(
+  client: ApiClient,
+): Promise<S.FetchThingAlbumsListResponse["results"]> {
   const results = await fetchAllPages(client, "/albums/thing/list/");
-  return parseResponse(S.FetchThingAlbumsListResponse, { results }, "thing albums").results;
+  return parseResponse(
+    S.FetchThingAlbumsListResponse,
+    { results },
+    "thing albums",
+  ).results;
 }
 
-export async function fetchPlaceAlbumsList(client: ApiClient): Promise<S.FetchPlaceAlbumsListResponse["results"]> {
+export async function fetchPlaceAlbumsList(
+  client: ApiClient,
+): Promise<S.FetchPlaceAlbumsListResponse["results"]> {
   const results = await fetchAllPages(client, "/albums/place/list/");
-  return parseResponse(S.FetchPlaceAlbumsListResponse, { results }, "place albums").results;
+  return parseResponse(
+    S.FetchPlaceAlbumsListResponse,
+    { results },
+    "place albums",
+  ).results;
 }
 
-export async function fetchTagAlbumsList(client: ApiClient): Promise<S.TagListResponse["results"]> {
+export async function fetchTagAlbumsList(
+  client: ApiClient,
+): Promise<S.TagListResponse["results"]> {
   const results = await fetchAllPages(client, "/tags/");
   return parseResponse(S.TagListResponse, { results }, "tag albums").results;
 }
@@ -765,24 +983,32 @@ export async function fetchTagAlbumsList(client: ApiClient): Promise<S.TagListRe
 export async function fetchThingAlbum(
   client: ApiClient,
   id: number | string,
-  filter: AlbumMediaFilter = {}
+  filter: AlbumMediaFilter = {},
 ): Promise<S.ThingAlbum> {
-  const res = await client.get<unknown>(`/albums/thing/${id}/${buildQuery(albumMediaQuery(filter))}`);
-  return parseResponse(S.FetchThingAlbumResponse, res, "thing album detail").results;
+  const res = await client.get<unknown>(
+    `/albums/thing/${id}/${buildQuery(albumMediaQuery(filter))}`,
+  );
+  return parseResponse(S.FetchThingAlbumResponse, res, "thing album detail")
+    .results;
 }
 
 /** Photo grid (grouped by date) for one place album. */
 export async function fetchPlaceAlbum(
   client: ApiClient,
   id: number | string,
-  filter: AlbumMediaFilter = {}
+  filter: AlbumMediaFilter = {},
 ): Promise<S.PlaceAlbum> {
-  const res = await client.get<unknown>(`/albums/place/${id}/${buildQuery(albumMediaQuery(filter))}`);
-  return parseResponse(S.FetchPlaceAlbumResponse, res, "place album detail").results;
+  const res = await client.get<unknown>(
+    `/albums/place/${id}/${buildQuery(albumMediaQuery(filter))}`,
+  );
+  return parseResponse(S.FetchPlaceAlbumResponse, res, "place album detail")
+    .results;
 }
 
 /** Every geocoded place as `[lat, lon, name]`, for the Places map. */
-export async function fetchLocationClusters(client: ApiClient): Promise<S.LocationClusters> {
+export async function fetchLocationClusters(
+  client: ApiClient,
+): Promise<S.LocationClusters> {
   const res = await client.get<unknown>("/locclust/");
   return parseResponse(S.LocationClusters, res, "location clusters");
 }
@@ -793,9 +1019,13 @@ export async function fetchLocationClusters(client: ApiClient): Promise<S.Locati
  */
 export async function fetchFolderSubfolders(
   client: ApiClient,
-  options: { path?: string; page?: number; pageSize?: number } = {}
+  options: { path?: string; page?: number; pageSize?: number } = {},
 ): Promise<S.FolderSubfoldersResponse> {
-  const query = buildQuery({ path: options.path, page: options.page, page_size: options.pageSize });
+  const query = buildQuery({
+    path: options.path,
+    page: options.page,
+    page_size: options.pageSize,
+  });
   const res = await client.get<unknown>(`/folders/subfolders/${query}`);
   return parseResponse(S.FolderSubfoldersResponse, res, "folder subfolders");
 }
@@ -806,14 +1036,22 @@ export async function fetchFolderSubfolders(
  */
 export async function fetchAllFolderSubfolders(
   client: ApiClient,
-  options: { path?: string } = {}
+  options: { path?: string } = {},
 ): Promise<S.FolderSubfolderListing> {
   const { first, rows } = await fetchAllPagesWithFirst(
     client,
-    `/folders/subfolders/${buildQuery({ path: options.path })}`
+    `/folders/subfolders/${buildQuery({ path: options.path })}`,
   );
-  const { current_path, parent_path } = parseResponse(S.FolderSubfoldersResponse, first, "folder subfolders");
-  const results = parseResponse(S.FolderSubfolder.array(), rows, "folder subfolders");
+  const { current_path, parent_path } = parseResponse(
+    S.FolderSubfoldersResponse,
+    first,
+    "folder subfolders",
+  );
+  const results = parseResponse(
+    S.FolderSubfolder.array(),
+    rows,
+    "folder subfolders",
+  );
   return { current_path, parent_path, results };
 }
 
@@ -821,22 +1059,33 @@ export async function fetchAllFolderSubfolders(
 export async function fetchTagAlbum(
   client: ApiClient,
   id: number | string,
-  filter: AlbumMediaFilter = {}
+  filter: AlbumMediaFilter = {},
 ): Promise<S.TagAlbum> {
-  const res = await client.get<unknown>(`/tags/${id}/${buildQuery(albumMediaQuery(filter))}`);
+  const res = await client.get<unknown>(
+    `/tags/${id}/${buildQuery(albumMediaQuery(filter))}`,
+  );
   return parseResponse(S.TagAlbumResponse, res, "tag album detail").results;
 }
 
 /* ---- tags -------------------------------------------------------------- */
 
 /** The tags on one photo (by photo id or image hash), all pages. */
-export async function fetchPhotoTags(client: ApiClient, photoId: string): Promise<S.TagList> {
-  const results = await fetchAllPages(client, `/tags/${buildQuery({ photo: photoId })}`);
+export async function fetchPhotoTags(
+  client: ApiClient,
+  photoId: string,
+): Promise<S.TagList> {
+  const results = await fetchAllPages(
+    client,
+    `/tags/${buildQuery({ photo: photoId })}`,
+  );
   return parseResponse(S.TagListResponse, { results }, "photo tags").results;
 }
 
 /** Create a tag. When the user already has one by that name, the server answers that tag. */
-export async function createTag(client: ApiClient, name: string): Promise<S.Tag> {
+export async function createTag(
+  client: ApiClient,
+  name: string,
+): Promise<S.Tag> {
   const res = await client.post<unknown>("/tags/", { name });
   return parseResponse(S.Tag, res, "create tag");
 }
@@ -844,7 +1093,10 @@ export async function createTag(client: ApiClient, name: string): Promise<S.Tag>
 /* ---- a video's stored position (1.6.0.33) ------------------------------- */
 
 /** Where the user is in a video: the position the other device should offer to continue from. */
-export async function fetchPhotoPlayback(client: ApiClient, photoId: string): Promise<S.PhotoPlaybackPosition> {
+export async function fetchPhotoPlayback(
+  client: ApiClient,
+  photoId: string,
+): Promise<S.PhotoPlaybackPosition> {
   const res = await client.get<unknown>(`/photos/${photoId}/playback/`);
   return parseResponse(S.PhotoPlaybackPosition, res, "photo playback");
 }
@@ -853,7 +1105,7 @@ export async function fetchPhotoPlayback(client: ApiClient, photoId: string): Pr
 export async function savePhotoPlayback(
   client: ApiClient,
   photoId: string,
-  report: S.PhotoPlaybackReport
+  report: S.PhotoPlaybackReport,
 ): Promise<S.PhotoPlaybackPosition> {
   const res = await client.request<unknown>(`/photos/${photoId}/playback/`, {
     method: "PUT",
@@ -866,7 +1118,7 @@ export async function savePhotoPlayback(
 export async function savePhotoCover(
   client: ApiClient,
   photoId: string,
-  report: S.PhotoCoverReport
+  report: S.PhotoCoverReport,
 ): Promise<S.PhotoCoverPosition> {
   const res = await client.request<unknown>(`/photos/${photoId}/cover/`, {
     method: "PUT",
@@ -876,19 +1128,32 @@ export async function savePhotoCover(
 }
 
 /** Rename a tag. */
-export async function renameTag(client: ApiClient, tagId: number | string, name: string): Promise<S.Tag> {
+export async function renameTag(
+  client: ApiClient,
+  tagId: number | string,
+  name: string,
+): Promise<S.Tag> {
   const res = await client.patch<unknown>(`/tags/${tagId}/`, { name });
   return parseResponse(S.Tag, res, "rename tag");
 }
 
 /** Delete a tag; its photos stay. Answers 204. */
-export async function deleteTag(client: ApiClient, tagId: number | string): Promise<void> {
+export async function deleteTag(
+  client: ApiClient,
+  tagId: number | string,
+): Promise<void> {
   await client.delete(`/tags/${tagId}/`);
 }
 
 /** Merge the tag `sourceTagId` into `tagId`: its photos move over and it is deleted. */
-export async function mergeTags(client: ApiClient, tagId: number | string, sourceTagId: number): Promise<S.Tag> {
-  const res = await client.post<unknown>(`/tags/${tagId}/merge/`, { tag: sourceTagId });
+export async function mergeTags(
+  client: ApiClient,
+  tagId: number | string,
+  sourceTagId: number,
+): Promise<S.Tag> {
+  const res = await client.post<unknown>(`/tags/${tagId}/merge/`, {
+    tag: sourceTagId,
+  });
   return parseResponse(S.Tag, res, "merge tags");
 }
 
@@ -896,9 +1161,16 @@ export async function mergeTags(client: ApiClient, tagId: number | string, sourc
  * Which photos a tag edit applies to: the ids or hashes (`photos`), or with `selectAll` the query
  * and its exclusions (an unset query is `{}`, unset exclusions `[]`).
  */
-function tagPhotosBody(photos: string[], selectAll: SelectAllPhotos | undefined) {
+function tagPhotosBody(
+  photos: string[],
+  selectAll: SelectAllPhotos | undefined,
+) {
   if (!selectAll) return { photos };
-  return { select_all: true, query: selectAll.query ?? {}, excluded_hashes: selectAll.excludedHashes ?? [] };
+  return {
+    select_all: true,
+    query: selectAll.query ?? {},
+    excluded_hashes: selectAll.excludedHashes ?? [],
+  };
 }
 
 /** Tag photos (by photo id or image hash, or a selected-all set). Answers the tag. */
@@ -906,19 +1178,29 @@ export async function addPhotosToTag(
   client: ApiClient,
   tagId: number | string,
   photos: string[],
-  selectAll?: SelectAllPhotos
+  selectAll?: SelectAllPhotos,
 ): Promise<S.Tag> {
-  const res = await client.post<unknown>(`/tags/${tagId}/add/`, tagPhotosBody(photos, selectAll));
+  const res = await client.post<unknown>(
+    `/tags/${tagId}/add/`,
+    tagPhotosBody(photos, selectAll),
+  );
   return parseResponse(S.Tag, res, "add photos to tag");
 }
 
 /** Take a tag off photos (by photo id or image hash). Answers the tag. */
-export async function removePhotosFromTag(client: ApiClient, tagId: number | string, photos: string[]): Promise<S.Tag> {
+export async function removePhotosFromTag(
+  client: ApiClient,
+  tagId: number | string,
+  photos: string[],
+): Promise<S.Tag> {
   const res = await client.post<unknown>(`/tags/${tagId}/remove/`, { photos });
   return parseResponse(S.Tag, res, "remove photos from tag");
 }
 
-export async function fetchSmartTag(client: ApiClient, tagId: number | string): Promise<S.SmartTag> {
+export async function fetchSmartTag(
+  client: ApiClient,
+  tagId: number | string,
+): Promise<S.SmartTag> {
   const res = await client.get<unknown>(`/tags/${tagId}/smart/`);
   return parseResponse(S.SmartTag, res, "smart tag");
 }
@@ -926,7 +1208,7 @@ export async function fetchSmartTag(client: ApiClient, tagId: number | string): 
 export async function updateSmartTag(
   client: ApiClient,
   tagId: number | string,
-  settings: S.SmartTagSettings
+  settings: S.SmartTagSettings,
 ): Promise<S.SmartTag> {
   const res = await client.patch<unknown>(`/tags/${tagId}/smart/`, settings);
   return parseResponse(S.SmartTag, res, "update smart tag");
@@ -935,16 +1217,18 @@ export async function updateSmartTag(
 export async function fetchSmartTagSuggestions(
   client: ApiClient,
   tagId: number | string,
-  count: number
+  count: number,
 ): Promise<S.SmartTagSuggestions> {
-  const res = await client.get<unknown>(`/tags/${tagId}/suggestions/${buildQuery({ count })}`);
+  const res = await client.get<unknown>(
+    `/tags/${tagId}/suggestions/${buildQuery({ count })}`,
+  );
   return parseResponse(S.SmartTagSuggestions, res, "smart tag suggestions");
 }
 
 export async function reviewSmartTag(
   client: ApiClient,
   tagId: number | string,
-  review: S.SmartTagReview
+  review: S.SmartTagReview,
 ): Promise<S.SmartTag> {
   const res = await client.post<unknown>(`/tags/${tagId}/review/`, review);
   return parseResponse(S.SmartTag, res, "review smart tag");
@@ -959,7 +1243,10 @@ export type PeopleListOptions = {
   includeUnnamed?: boolean;
 };
 
-export async function fetchPeopleAlbums(client: ApiClient, options: PeopleListOptions = {}): Promise<S.PersonList> {
+export async function fetchPeopleAlbums(
+  client: ApiClient,
+  options: PeopleListOptions = {},
+): Promise<S.PersonList> {
   const query = buildQuery({
     page_size: options.pageSize,
     visibility: options.visibility,
@@ -967,20 +1254,30 @@ export async function fetchPeopleAlbums(client: ApiClient, options: PeopleListOp
     include_unnamed: options.includeUnnamed ? 1 : undefined,
   });
   const results = await fetchAllPages(client, `/persons/${query}`);
-  return parseResponse(S.FetchPeopleAlbumsResponse, { results }, "people albums").results;
+  return parseResponse(
+    S.FetchPeopleAlbumsResponse,
+    { results },
+    "people albums",
+  ).results;
 }
 
 export async function setPeopleHidden(
   client: ApiClient,
   personIds: readonly (number | string)[],
-  hidden: boolean
+  hidden: boolean,
 ): Promise<S.PeopleHiddenResponse> {
-  const res = await client.post<unknown>("/persons/hidden/", { person_ids: personIds.map(Number), hidden });
+  const res = await client.post<unknown>("/persons/hidden/", {
+    person_ids: personIds.map(Number),
+    hidden,
+  });
   return parseResponse(S.PeopleHiddenResponse, res, "hide people");
 }
 
 /** One person: the person page's title (ApiError 404 for an unknown id or another user's person). */
-export async function fetchPerson(client: ApiClient, personId: number | string): Promise<S.Person> {
+export async function fetchPerson(
+  client: ApiClient,
+  personId: number | string,
+): Promise<S.Person> {
   const res = await client.get<unknown>(`/persons/${personId}/`);
   return parseResponse(S.Person, res, "person");
 }
@@ -989,19 +1286,28 @@ export async function fetchPerson(client: ApiClient, personId: number | string):
 export async function removePhotosFromPerson(
   client: ApiClient,
   personId: number | string,
-  photoIds: string[]
+  photoIds: string[],
 ): Promise<S.PersonRemovePhotosResponse> {
-  const res = await client.post<unknown>(`/persons/${personId}/remove-photos/`, { photo_ids: photoIds });
-  return parseResponse(S.PersonRemovePhotosResponse, res, "remove photos from person");
+  const res = await client.post<unknown>(
+    `/persons/${personId}/remove-photos/`,
+    { photo_ids: photoIds },
+  );
+  return parseResponse(
+    S.PersonRemovePhotosResponse,
+    res,
+    "remove photos from person",
+  );
 }
 
 /** Merge `sourceId` into `targetId`: its faces move over, the target keeps its name and cover, and the source is deleted. */
 export async function mergePerson(
   client: ApiClient,
   targetId: number | string,
-  sourceId: number | string
+  sourceId: number | string,
 ): Promise<S.PersonMergeResponse> {
-  const res = await client.post<unknown>(`/persons/${targetId}/merge/`, { person: Number(sourceId) });
+  const res = await client.post<unknown>(`/persons/${targetId}/merge/`, {
+    person: Number(sourceId),
+  });
   return parseResponse(S.PersonMergeResponse, res, "merge person");
 }
 
@@ -1009,9 +1315,11 @@ export async function mergePerson(
 export async function renamePerson(
   client: ApiClient,
   personId: number | string,
-  newPersonName: string
+  newPersonName: string,
 ): Promise<S.PersonEditResponse> {
-  const res = await client.patch<unknown>(`/persons/${personId}/`, { newPersonName });
+  const res = await client.patch<unknown>(`/persons/${personId}/`, {
+    newPersonName,
+  });
   return parseResponse(S.PersonEditResponse, res, "rename person");
 }
 
@@ -1019,9 +1327,11 @@ export async function renamePerson(
 export async function setPersonCover(
   client: ApiClient,
   personId: number | string,
-  coverPhoto: string
+  coverPhoto: string,
 ): Promise<S.PersonEditResponse> {
-  const res = await client.patch<unknown>(`/persons/${personId}/`, { cover_photo: coverPhoto });
+  const res = await client.patch<unknown>(`/persons/${personId}/`, {
+    cover_photo: coverPhoto,
+  });
   return parseResponse(S.PersonEditResponse, res, "set person cover");
 }
 
@@ -1029,57 +1339,83 @@ export async function setPersonCover(
 export async function setPersonBirthDate(
   client: ApiClient,
   personId: number | string,
-  birthDate: string | null
+  birthDate: string | null,
 ): Promise<S.Person> {
-  const res = await client.patch<unknown>(`/persons/${personId}/`, { birth_date: birthDate });
+  const res = await client.patch<unknown>(`/persons/${personId}/`, {
+    birth_date: birthDate,
+  });
   return parseResponse(S.Person, res, "set person birth date");
 }
 
 export async function fetchPersonMergeSuggestions(
   client: ApiClient,
-  options: { people?: S.PersonMergeSuggestionsFilter; limit?: number } = {}
+  options: { people?: S.PersonMergeSuggestionsFilter; limit?: number } = {},
 ): Promise<S.PersonMergeSuggestion[]> {
   const res = await client.get<unknown>(
-    `/persons/merge-suggestions/${buildQuery({ people: options.people, limit: options.limit })}`
+    `/persons/merge-suggestions/${buildQuery({ people: options.people, limit: options.limit })}`,
   );
-  return parseResponse(S.PersonMergeSuggestionsResponse, res, "person merge suggestions").results;
+  return parseResponse(
+    S.PersonMergeSuggestionsResponse,
+    res,
+    "person merge suggestions",
+  ).results;
 }
 
 export async function dismissPersonMergeSuggestion(
   client: ApiClient,
   personId: number | string,
-  otherId: number | string
+  otherId: number | string,
 ): Promise<void> {
-  await client.post("/persons/merge-suggestions/dismiss/", { person: Number(personId), other: Number(otherId) });
+  await client.post("/persons/merge-suggestions/dismiss/", {
+    person: Number(personId),
+    other: Number(otherId),
+  });
 }
 
 /** Delete a person. Answers 204. */
-export async function deletePerson(client: ApiClient, personId: number | string): Promise<void> {
+export async function deletePerson(
+  client: ApiClient,
+  personId: number | string,
+): Promise<void> {
   await client.delete(`/persons/${personId}/`);
 }
 
 /* ---- person groups (#1126) --------------------------------------------- */
 
 /** The user's groups of people by name, each with its person count; all pages. */
-export async function fetchPersonGroups(client: ApiClient): Promise<S.PersonGroup[]> {
+export async function fetchPersonGroups(
+  client: ApiClient,
+): Promise<S.PersonGroup[]> {
   const results = await fetchAllPages(client, "/person-groups/");
   return parseResponse(S.PersonGroupList, { results }, "person groups").results;
 }
 
 /** Create a group (ApiError 400 `unique` when the user has one of that name in any case). */
-export async function createPersonGroup(client: ApiClient, name: string): Promise<S.PersonGroup> {
+export async function createPersonGroup(
+  client: ApiClient,
+  name: string,
+): Promise<S.PersonGroup> {
   const res = await client.post<unknown>("/person-groups/", { name });
   return parseResponse(S.PersonGroup, res, "create person group");
 }
 
 /** Rename a group; its people stay in it. */
-export async function renamePersonGroup(client: ApiClient, groupId: number, name: string): Promise<S.PersonGroup> {
-  const res = await client.patch<unknown>(`/person-groups/${groupId}/`, { name });
+export async function renamePersonGroup(
+  client: ApiClient,
+  groupId: number,
+  name: string,
+): Promise<S.PersonGroup> {
+  const res = await client.patch<unknown>(`/person-groups/${groupId}/`, {
+    name,
+  });
   return parseResponse(S.PersonGroup, res, "rename person group");
 }
 
 /** Delete a group; its people stay. Answers 204. */
-export async function deletePersonGroup(client: ApiClient, groupId: number): Promise<void> {
+export async function deletePersonGroup(
+  client: ApiClient,
+  groupId: number,
+): Promise<void> {
   await client.delete(`/person-groups/${groupId}/`);
 }
 
@@ -1087,7 +1423,7 @@ export async function deletePersonGroup(client: ApiClient, groupId: number): Pro
 export async function setPersonGroups(
   client: ApiClient,
   personId: number | string,
-  groupIds: readonly number[]
+  groupIds: readonly number[],
 ): Promise<S.PersonGroupsResponse> {
   const res = await client.request<unknown>(`/persons/${personId}/groups/`, {
     method: "PUT",
@@ -1105,16 +1441,26 @@ export type UserPlaceFields = Pick<
 >;
 
 /** A circle being drawn, and the place it edits (left out for a new one). */
-export type UserPlaceCircle = { lat: number; lon: number; radiusM: number; exclude?: number };
+export type UserPlaceCircle = {
+  lat: number;
+  lon: number;
+  radiusM: number;
+  exclude?: number;
+};
 
 /** My places by name, with their photo counts; all pages. */
-export async function fetchUserPlaces(client: ApiClient): Promise<S.UserPlace[]> {
+export async function fetchUserPlaces(
+  client: ApiClient,
+): Promise<S.UserPlace[]> {
   const results = await fetchAllPages(client, "/user-places/");
   return parseResponse(S.UserPlaceList, { results }, "user places").results;
 }
 
 /** Draw a place (ApiError 400 `unique` for a name I use in any case, `too_many_places` past the limit). */
-export async function createUserPlace(client: ApiClient, fields: UserPlaceFields): Promise<S.UserPlace> {
+export async function createUserPlace(
+  client: ApiClient,
+  fields: UserPlaceFields,
+): Promise<S.UserPlace> {
   const res = await client.post<unknown>("/user-places/", fields);
   return parseResponse(S.UserPlace, res, "create user place");
 }
@@ -1123,20 +1469,31 @@ export async function createUserPlace(client: ApiClient, fields: UserPlaceFields
 export async function updateUserPlace(
   client: ApiClient,
   placeId: number,
-  fields: Partial<UserPlaceFields>
+  fields: Partial<UserPlaceFields>,
 ): Promise<S.UserPlace> {
   const res = await client.patch<unknown>(`/user-places/${placeId}/`, fields);
   return parseResponse(S.UserPlace, res, "update user place");
 }
 
 /** Delete a place; its photos stay. Answers 204. */
-export async function deleteUserPlace(client: ApiClient, placeId: number): Promise<void> {
+export async function deleteUserPlace(
+  client: ApiClient,
+  placeId: number,
+): Promise<void> {
   await client.delete(`/user-places/${placeId}/`);
 }
 
 /** How many of my photos a circle being drawn holds, the newest few, and my places it overlaps. */
-export async function fetchUserPlacePreview(client: ApiClient, circle: UserPlaceCircle): Promise<S.UserPlacePreview> {
-  const query = buildQuery({ lat: circle.lat, lon: circle.lon, radius_m: circle.radiusM, exclude: circle.exclude });
+export async function fetchUserPlacePreview(
+  client: ApiClient,
+  circle: UserPlaceCircle,
+): Promise<S.UserPlacePreview> {
+  const query = buildQuery({
+    lat: circle.lat,
+    lon: circle.lon,
+    radius_m: circle.radiusM,
+    exclude: circle.exclude,
+  });
   const res = await client.get<unknown>(`/user-places/preview/${query}`);
   return parseResponse(S.UserPlacePreview, res, "user place preview");
 }
@@ -1145,9 +1502,11 @@ export async function fetchUserPlacePreview(client: ApiClient, circle: UserPlace
 export async function fetchUserPlacePhotos(
   client: ApiClient,
   placeId: number,
-  filter: AlbumMediaFilter = {}
+  filter: AlbumMediaFilter = {},
 ): Promise<S.UserPlacePhotos> {
-  const res = await client.get<unknown>(`/user-places/${placeId}/photos/${buildQuery(albumMediaQuery(filter))}`);
+  const res = await client.get<unknown>(
+    `/user-places/${placeId}/photos/${buildQuery(albumMediaQuery(filter))}`,
+  );
   return parseResponse(S.UserPlacePhotos, res, "user place photos");
 }
 
@@ -1159,11 +1518,20 @@ export async function fetchUserPlacePhotos(
  * videos or screenshots, and by the structured search filters (`SearchFilters`); with filters the
  * term may be empty.
  */
-export function isDefaultSearchSort(sort: S.SearchSort | undefined, semantic: boolean): boolean {
-  return sort === undefined || sort === "relevance" || (sort === "newest" && !semantic);
+export function isDefaultSearchSort(
+  sort: S.SearchSort | undefined,
+  semantic: boolean,
+): boolean {
+  return (
+    sort === undefined ||
+    sort === "relevance" ||
+    (sort === "newest" && !semantic)
+  );
 }
 
-type NaturalFields = Partial<Record<"location_text" | "ocr_text" | "person_text", string>>;
+type NaturalFields = Partial<
+  Record<"location_text" | "ocr_text" | "person_text", string>
+>;
 
 export async function searchPhotos(
   client: ApiClient,
@@ -1171,7 +1539,7 @@ export async function searchPhotos(
   semantic = false,
   filter: AlbumMediaFilter & SearchFilters & NaturalFields = {},
   sort?: S.SearchSort,
-  language?: string
+  language?: string,
 ): Promise<S.SearchPhotosResult> {
   const ranked = semantic || filter.similar_to !== undefined;
   const query = buildQuery({
@@ -1186,16 +1554,32 @@ export async function searchPhotos(
   });
   const res = await client.get<unknown>(`/photos/searchlist/${query}`);
   if (sort === "largest" || sort === "smallest") {
-    const parsed = parseResponse(S.SizeSortedSearchPhotos, res, "size sorted search photos");
-    return { photosFlat: parsed.results, photosGroupedByDate: [], count: parsed.count };
+    const parsed = parseResponse(
+      S.SizeSortedSearchPhotos,
+      res,
+      "size sorted search photos",
+    );
+    return {
+      photosFlat: parsed.results,
+      photosGroupedByDate: [],
+      count: parsed.count,
+    };
   }
   if (ranked) {
-    const parsed = parseResponse(S.SemanticSearchPhotos, res, "semantic search photos");
-    return { photosFlat: parsed.results, photosGroupedByDate: [], count: parsed.count };
+    const parsed = parseResponse(
+      S.SemanticSearchPhotos,
+      res,
+      "semantic search photos",
+    );
+    return {
+      photosFlat: parsed.results,
+      photosGroupedByDate: [],
+      count: parsed.count,
+    };
   }
   const parsed = parseResponse(S.SearchPhotos, res, "search photos");
   return {
-    photosFlat: parsed.results.flatMap(group => group.items),
+    photosFlat: parsed.results.flatMap((group) => group.items),
     photosGroupedByDate: parsed.results,
   };
 }
@@ -1203,39 +1587,60 @@ export async function searchPhotos(
 /** The cameras, makers or lenses of my photos, most photos first: the suggestions of the search filters. */
 export async function fetchMetadataValues(
   client: ApiClient,
-  field: S.MetadataValueField
+  field: S.MetadataValueField,
 ): Promise<S.MetadataValuesResponse["results"]> {
-  const res = await client.get<unknown>(`/search/metadata-values/${buildQuery({ field })}`);
-  return parseResponse(S.MetadataValuesResponse, res, "metadata values").results;
+  const res = await client.get<unknown>(
+    `/search/metadata-values/${buildQuery({ field })}`,
+  );
+  return parseResponse(S.MetadataValuesResponse, res, "metadata values")
+    .results;
 }
 
 /** A few example searches built from the user's library (captions, people, places). */
-export async function fetchSearchExamples(client: ApiClient): Promise<S.SearchExamples> {
+export async function fetchSearchExamples(
+  client: ApiClient,
+): Promise<S.SearchExamples> {
   const res = await client.get<unknown>("/searchtermexamples/");
-  return parseResponse(S.SearchExamplesResponse, res, "search examples").results;
+  return parseResponse(S.SearchExamplesResponse, res, "search examples")
+    .results;
 }
 
 /* ---- settings ---------------------------------------------------------- */
 
-export async function fetchSiteSettings(client: ApiClient): Promise<S.SiteSettings> {
+export async function fetchSiteSettings(
+  client: ApiClient,
+): Promise<S.SiteSettings> {
   const res = await client.get<unknown>("/sitesettings");
   return parseResponse(S.SiteSettings, res, "site settings");
 }
 
 /** Admin: change site settings (only the keys sent); answers the settings as GET does. */
-export async function updateSiteSettings(client: ApiClient, settings: S.SiteSettingsUpdate): Promise<S.SiteSettings> {
+export async function updateSiteSettings(
+  client: ApiClient,
+  settings: S.SiteSettingsUpdate,
+): Promise<S.SiteSettings> {
   const res = await client.post<unknown>("/sitesettings", settings);
   return parseResponse(S.SiteSettings, res, "update site settings");
 }
 
 /** Admin: how many photos, of how many users, a trash retention of `days` deletes at the next cleanup. */
-export async function fetchTrashRetentionPreview(client: ApiClient, days: number): Promise<S.TrashRetentionPreview> {
-  const res = await client.get<unknown>(`/sitesettings/trash-retention-preview/${buildQuery({ days })}`);
+export async function fetchTrashRetentionPreview(
+  client: ApiClient,
+  days: number,
+): Promise<S.TrashRetentionPreview> {
+  const res = await client.get<unknown>(
+    `/sitesettings/trash-retention-preview/${buildQuery({ days })}`,
+  );
   return parseResponse(S.TrashRetentionPreview, res, "trash retention preview");
 }
 
-export async function removeNaturePack(client: ApiClient): Promise<S.RemovedNaturePack> {
-  const res = await client.post<unknown>("/sitesettings/nature-pack/remove/", {});
+export async function removeNaturePack(
+  client: ApiClient,
+): Promise<S.RemovedNaturePack> {
+  const res = await client.post<unknown>(
+    "/sitesettings/nature-pack/remove/",
+    {},
+  );
   return parseResponse(S.RemovedNaturePack, res, "remove nature pack");
 }
 
@@ -1247,26 +1652,40 @@ function decodeJsonString(res: unknown, context: string): unknown {
 /** Every time zone name. The view sends the list as a JSON string; a body that is no JSON throws a SyntaxError. */
 export async function fetchTimezones(client: ApiClient): Promise<S.Timezones> {
   const res = await client.get<unknown>("/timezones/");
-  return parseResponse(S.Timezones, decodeJsonString(res, "timezones"), "timezones");
+  return parseResponse(
+    S.Timezones,
+    decodeJsonString(res, "timezones"),
+    "timezones",
+  );
 }
 
 /**
  * The predefined date-time rules, parsed rule by rule: a rule type a newer backend added is
  * skipped (and listed in `skipped`), and the rest still work.
  */
-export async function fetchPredefinedRules(client: ApiClient): Promise<ParsedEntries<S.DateTimeRule>> {
+export async function fetchPredefinedRules(
+  client: ApiClient,
+): Promise<ParsedEntries<S.DateTimeRule>> {
   const res = await client.get<unknown>("/predefinedrules/");
   const context = "predefined date-time rules";
-  return parseEachResponse(S.DateTimeRule, decodeJsonString(res, context), context);
+  return parseEachResponse(
+    S.DateTimeRule,
+    decodeJsonString(res, context),
+    context,
+  );
 }
 
-export async function fetchUserSettingDefaults(client: ApiClient): Promise<S.UserSettingDefaults> {
+export async function fetchUserSettingDefaults(
+  client: ApiClient,
+): Promise<S.UserSettingDefaults> {
   const res = await client.get<unknown>("/user-setting-defaults/");
   return parseResponse(S.UserSettingDefaults, res, "standard settings");
 }
 
 /** The tags a custom date rule may read and check, and where custom rule ids start (#2272). */
-export async function fetchDateRuleOptions(client: ApiClient): Promise<S.DateRuleOptions> {
+export async function fetchDateRuleOptions(
+  client: ApiClient,
+): Promise<S.DateRuleOptions> {
   const res = await client.get<unknown>("/datetime-rules/options/");
   return parseResponse(S.DateRuleOptions, res, "date rule options");
 }
@@ -1275,39 +1694,64 @@ export async function fetchDateRuleOptions(client: ApiClient): Promise<S.DateRul
  * Ask whether one date rule can be saved, as the settings save checks it. A 400 (`ApiError`) has an
  * entry per param that cannot, with the param as its `field`.
  */
-export async function checkDateRule(client: ApiClient, rule: S.DateTimeRule): Promise<S.DateRuleCheck> {
+export async function checkDateRule(
+  client: ApiClient,
+  rule: S.DateTimeRule,
+): Promise<S.DateRuleCheck> {
   const res = await client.post<unknown>("/datetime-rules/check/", { rule });
   return parseResponse(S.DateRuleCheck, res, "date rule check");
 }
 
 /** What each of the signed-in user's saved date rules reads from one of their photos; changes nothing. */
-export async function fetchDateRulesTest(client: ApiClient, photoId: string): Promise<S.DateRulesTest> {
-  const res = await client.get<unknown>(`/datetime-rules/test/${buildQuery({ photo_id: photoId })}`);
+export async function fetchDateRulesTest(
+  client: ApiClient,
+  photoId: string,
+): Promise<S.DateRulesTest> {
+  const res = await client.get<unknown>(
+    `/datetime-rules/test/${buildQuery({ photo_id: photoId })}`,
+  );
   return parseResponse(S.DateRulesTest, res, "date rules test");
 }
 
 /** The predefined burst detection rules, parsed rule by rule (see fetchPredefinedRules). */
-export async function fetchPredefinedBurstRules(client: ApiClient): Promise<ParsedEntries<S.BurstDetectionRule>> {
+export async function fetchPredefinedBurstRules(
+  client: ApiClient,
+): Promise<ParsedEntries<S.BurstDetectionRule>> {
   const res = await client.get<unknown>("/predefinedburstrules/");
   const context = "predefined burst rules";
-  return parseEachResponse(S.BurstDetectionRule, decodeJsonString(res, context), context);
+  return parseEachResponse(
+    S.BurstDetectionRule,
+    decodeJsonString(res, context),
+    context,
+  );
 }
 
 /** Admin: the instance email setup. */
-export async function fetchEmailConfig(client: ApiClient): Promise<S.EmailConfig> {
+export async function fetchEmailConfig(
+  client: ApiClient,
+): Promise<S.EmailConfig> {
   const res = await client.get<unknown>("/email-config/");
   return parseResponse(S.EmailConfig, res, "email configuration");
 }
 
 /** Admin: change the email setup (only the fields sent); answers the new setup. */
-export async function updateEmailConfig(client: ApiClient, config: S.EmailConfigUpdate): Promise<S.EmailConfig> {
+export async function updateEmailConfig(
+  client: ApiClient,
+  config: S.EmailConfigUpdate,
+): Promise<S.EmailConfig> {
   const res = await client.post<unknown>("/email-config/", config);
   return parseResponse(S.EmailConfig, res, "email configuration response");
 }
 
 /** Admin: send a test email, to `to` or else to the admin's own address. */
-export async function sendTestEmail(client: ApiClient, to?: string): Promise<S.EmailTestResponse> {
-  const res = await client.post<unknown>("/email-config/test/", to ? { to } : {});
+export async function sendTestEmail(
+  client: ApiClient,
+  to?: string,
+): Promise<S.EmailTestResponse> {
+  const res = await client.post<unknown>(
+    "/email-config/test/",
+    to ? { to } : {},
+  );
   return parseResponse(S.EmailTestResponse, res, "test-email response");
 }
 
@@ -1318,7 +1762,11 @@ export async function fetchJobs(
   client: ApiClient,
   page = 1,
   pageSize = 20,
-  options: { mine?: boolean; status?: "open" | "failed" | "finished"; jobType?: number } = {}
+  options: {
+    mine?: boolean;
+    status?: "open" | "failed" | "finished";
+    jobType?: number;
+  } = {},
 ): Promise<S.JobsResponse> {
   const query = buildQuery({
     page,
@@ -1335,44 +1783,71 @@ export async function fetchJobs(
  * Every job of the list, all its pages, 1000 a request (the server's largest page). Staff get
  * everyone's unless `mine` narrows the list to their own.
  */
-export async function fetchAllJobs(client: ApiClient, options: { mine?: boolean } = {}): Promise<S.Job[]> {
-  const query = buildQuery({ page_size: 1000, mine: options.mine ? "true" : undefined });
+export async function fetchAllJobs(
+  client: ApiClient,
+  options: { mine?: boolean } = {},
+): Promise<S.Job[]> {
+  const query = buildQuery({
+    page_size: 1000,
+    mine: options.mine ? "true" : undefined,
+  });
   const rows = await fetchAllPages(client, `/jobs/${query}`);
   return parseResponse(S.Job.array(), rows, "jobs");
 }
 
 /** One job, with its progress. */
-export async function fetchJob(client: ApiClient, jobId: number): Promise<S.JobDetail> {
+export async function fetchJob(
+  client: ApiClient,
+  jobId: number,
+): Promise<S.JobDetail> {
   const res = await client.get<unknown>(`/jobs/${jobId}/`);
   return parseResponse(S.JobDetail, res, "job");
 }
 
 /** Cancel a queued or running job (ApiError code job_finished when it has finished). */
-export async function cancelJob(client: ApiClient, jobId: number): Promise<S.CancelJobResponse> {
+export async function cancelJob(
+  client: ApiClient,
+  jobId: number,
+): Promise<S.CancelJobResponse> {
   const res = await client.post<unknown>(`/jobs/${jobId}/cancel/`, {});
   return parseResponse(S.CancelJobResponse, res, "cancel job");
 }
 
 /** Pause a queued or running job at its next batch/item boundary. */
-export async function pauseJob(client: ApiClient, jobId: number): Promise<S.PauseJobResponse> {
+export async function pauseJob(
+  client: ApiClient,
+  jobId: number,
+): Promise<S.PauseJobResponse> {
   const res = await client.post<unknown>(`/jobs/${jobId}/pause/`, {});
   return parseResponse(S.PauseJobResponse, res, "pause job");
 }
 
 /** Resume a paused job from its saved checkpoint or remaining tasks. */
-export async function resumeJob(client: ApiClient, jobId: number): Promise<S.ResumeJobResponse> {
+export async function resumeJob(
+  client: ApiClient,
+  jobId: number,
+): Promise<S.ResumeJobResponse> {
   const res = await client.post<unknown>(`/jobs/${jobId}/resume/`, {});
   return parseResponse(S.ResumeJobResponse, res, "resume job");
 }
 
 /** Delete a job from the list. Answers 204. */
-export async function deleteJob(client: ApiClient, jobId: number): Promise<void> {
+export async function deleteJob(
+  client: ApiClient,
+  jobId: number,
+): Promise<void> {
   await client.delete(`/jobs/${jobId}/`);
 }
 
-export async function fetchWorkerAvailability(client: ApiClient): Promise<S.WorkerAvailabilityResponse> {
+export async function fetchWorkerAvailability(
+  client: ApiClient,
+): Promise<S.WorkerAvailabilityResponse> {
   const res = await client.get<unknown>("/rqavailable/");
-  return parseResponse(S.WorkerAvailabilityResponse, res, "worker availability");
+  return parseResponse(
+    S.WorkerAvailabilityResponse,
+    res,
+    "worker availability",
+  );
 }
 
 /**
@@ -1385,7 +1860,7 @@ async function triggerJob<T>(
   endpoint: string,
   schema: z.ZodType<T>,
   context: string,
-  body: object = {}
+  body: object = {},
 ): Promise<T | S.JobAlreadyRunning> {
   try {
     const res = await client.post<unknown>(endpoint, body);
@@ -1402,20 +1877,37 @@ async function triggerJob<T>(
  * Read every file of the library again, for the metadata an earlier read could not get (1.6.0.58):
  * a video's QuickTime date and position, say. The same read as rescanning chosen photos.
  */
-export async function rescanLibraryMetadata(client: ApiClient): Promise<S.RescanPhotosResponse> {
+export async function rescanLibraryMetadata(
+  client: ApiClient,
+): Promise<S.RescanPhotosResponse> {
   const res = await client.post<unknown>("/photos/rescan-metadata/", {});
   return parseResponse(S.RescanPhotosResponse, res, "rescan library metadata");
 }
-export async function scanPhotos(client: ApiClient): Promise<S.JobTriggerResponse> {
-  return triggerJob(client, "/scanphotos/", S.JobTriggerResponse, "scan photos");
+export async function scanPhotos(
+  client: ApiClient,
+): Promise<S.JobTriggerResponse> {
+  return triggerJob(
+    client,
+    "/scanphotos/",
+    S.JobTriggerResponse,
+    "scan photos",
+  );
 }
 
 /**
  * Scan another user's library, as that user (admins only, #2037): the same scan as their own Scan
  * button, so the job is theirs. Returns the queued (or their already running) job id.
  */
-export async function scanUserPhotos(client: ApiClient, userId: number): Promise<S.JobTriggerResponse> {
-  return triggerJob(client, `/manage/user/${userId}/scan/`, S.JobTriggerResponse, "scan user photos");
+export async function scanUserPhotos(
+  client: ApiClient,
+  userId: number,
+): Promise<S.JobTriggerResponse> {
+  return triggerJob(
+    client,
+    `/manage/user/${userId}/scan/`,
+    S.JobTriggerResponse,
+    "scan user photos",
+  );
 }
 
 /**
@@ -1426,10 +1918,12 @@ export async function fetchScanDirectoryImpact(
   client: ApiClient,
   userId: number,
   scanDirectory: string,
-  uploadDirectory: string
+  uploadDirectory: string,
 ): Promise<S.ScanDirectoryImpact> {
   const query = `scan_directory=${encodeURIComponent(scanDirectory)}&upload_directory=${encodeURIComponent(uploadDirectory)}`;
-  const res = await client.get<unknown>(`/manage/user/${userId}/scan-directory-impact/?${query}`);
+  const res = await client.get<unknown>(
+    `/manage/user/${userId}/scan-directory-impact/?${query}`,
+  );
   return parseResponse(S.ScanDirectoryImpact, res, "scan directory impact");
 }
 
@@ -1439,18 +1933,20 @@ export async function fetchScanDirectoryImpact(
  */
 export async function trashPhotosOutsideLibrary(
   client: ApiClient,
-  userId: number
+  userId: number,
 ): Promise<S.JobStartedResponse | S.JobAlreadyRunning> {
   return triggerJob(
     client,
     `/manage/user/${userId}/trash-photos-outside-library/`,
     S.JobStartedResponse,
-    "trash photos outside the library"
+    "trash photos outside the library",
   );
 }
 
 /** The folders of the signed-in user's library (#123), the scan directory first. */
-export async function fetchOwnLibraryFolders(client: ApiClient): Promise<S.LibraryFolders> {
+export async function fetchOwnLibraryFolders(
+  client: ApiClient,
+): Promise<S.LibraryFolders> {
   const res = await client.get<unknown>("/library-folders/");
   return parseResponse(S.LibraryFolders, res, "library folders");
 }
@@ -1460,14 +1956,21 @@ export async function fetchOwnLibraryFolders(client: ApiClient): Promise<S.Libra
  * card: the real capacity of each scan root, and `available: false` with no numbers while a disk
  * cannot be read now.
  */
-export async function fetchLibraryDiskUsage(client: ApiClient): Promise<S.LibraryDiskUsage> {
+export async function fetchLibraryDiskUsage(
+  client: ApiClient,
+): Promise<S.LibraryDiskUsage> {
   const res = await client.get<unknown>("/library/disk-usage/");
   return parseResponse(S.LibraryDiskUsage, res, "library disk usage");
 }
 
 /** Admin: the folders of a user's library (#123), the scan directory first. */
-export async function fetchLibraryFolders(client: ApiClient, userId: number): Promise<S.LibraryFolders> {
-  const res = await client.get<unknown>(`/manage/user/${userId}/library-folders/`);
+export async function fetchLibraryFolders(
+  client: ApiClient,
+  userId: number,
+): Promise<S.LibraryFolders> {
+  const res = await client.get<unknown>(
+    `/manage/user/${userId}/library-folders/`,
+  );
   return parseResponse(S.LibraryFolders, res, "library folders");
 }
 
@@ -1475,8 +1978,15 @@ export async function fetchLibraryFolders(client: ApiClient, userId: number): Pr
  * Admin: add `path`, an existing folder inside the data root, to a user's library (#123). A 400
  * names `path` when it overlaps a folder of this or another user's library. Returns every folder.
  */
-export async function addLibraryFolder(client: ApiClient, userId: number, path: string): Promise<S.LibraryFolders> {
-  const res = await client.post<unknown>(`/manage/user/${userId}/library-folders/`, { path });
+export async function addLibraryFolder(
+  client: ApiClient,
+  userId: number,
+  path: string,
+): Promise<S.LibraryFolders> {
+  const res = await client.post<unknown>(
+    `/manage/user/${userId}/library-folders/`,
+    { path },
+  );
   return parseResponse(S.LibraryFolders, res, "add library folder");
 }
 
@@ -1484,9 +1994,11 @@ export async function addLibraryFolder(client: ApiClient, userId: number, path: 
 export async function removeLibraryFolder(
   client: ApiClient,
   userId: number,
-  folderId: number
+  folderId: number,
 ): Promise<S.LibraryFolders> {
-  const res = await client.delete<unknown>(`/manage/user/${userId}/library-folders/${folderId}/`);
+  const res = await client.delete<unknown>(
+    `/manage/user/${userId}/library-folders/${folderId}/`,
+  );
   return parseResponse(S.LibraryFolders, res, "remove library folder");
 }
 
@@ -1497,7 +2009,7 @@ export async function removeLibraryFolder(
  */
 export async function setExcludedFolders(
   client: ApiClient,
-  excludedFolders: string[]
+  excludedFolders: string[],
 ): Promise<S.ExcludedFoldersSaved> {
   const res = await client.request<unknown>("/library-folders/excluded/", {
     method: "PUT",
@@ -1507,41 +2019,76 @@ export async function setExcludedFolders(
 }
 
 /** The folders inside `path`, a folder of the signed-in user's library (#791). */
-export async function fetchLibrarySubfolders(client: ApiClient, path: string): Promise<S.LibrarySubfolders> {
-  const res = await client.get<unknown>(`/library-folders/subfolders/${buildQuery({ path })}`);
+export async function fetchLibrarySubfolders(
+  client: ApiClient,
+  path: string,
+): Promise<S.LibrarySubfolders> {
+  const res = await client.get<unknown>(
+    `/library-folders/subfolders/${buildQuery({ path })}`,
+  );
   return parseResponse(S.LibrarySubfolders, res, "library subfolders");
 }
 
 /** Move the signed-in user's photos outside their library to their trash, as a job (#791). */
 export async function trashOwnPhotosOutsideLibrary(
-  client: ApiClient
+  client: ApiClient,
 ): Promise<S.JobStartedResponse | S.JobAlreadyRunning> {
   return triggerJob(
     client,
     "/library-folders/trash-outside/",
     S.JobStartedResponse,
-    "trash own photos outside the library"
+    "trash own photos outside the library",
   );
 }
 
 /** Trigger a full library rescan. */
-export async function fullScanPhotos(client: ApiClient): Promise<S.JobTriggerResponse> {
-  return triggerJob(client, "/fullscanphotos/", S.JobTriggerResponse, "full scan photos");
+export async function fullScanPhotos(
+  client: ApiClient,
+): Promise<S.JobTriggerResponse> {
+  return triggerJob(
+    client,
+    "/fullscanphotos/",
+    S.JobTriggerResponse,
+    "full scan photos",
+  );
 }
 
 /** Start the job that removes the photos whose files are gone. */
-export async function deleteMissingPhotos(client: ApiClient): Promise<S.JobTriggerResponse> {
-  return triggerJob(client, "/deletemissingphotos", S.JobTriggerResponse, "delete missing photos");
+export async function deleteMissingPhotos(
+  client: ApiClient,
+): Promise<S.JobTriggerResponse> {
+  return triggerJob(
+    client,
+    "/deletemissingphotos",
+    S.JobTriggerResponse,
+    "delete missing photos",
+  );
 }
 
 /** Scan the user's Nextcloud folder. */
-export async function scanNextcloudPhotos(client: ApiClient): Promise<S.JobTriggerResponse> {
-  return triggerJob(client, "/nextcloud/scanphotos/", S.JobTriggerResponse, "scan Nextcloud photos");
+export async function scanNextcloudPhotos(
+  client: ApiClient,
+): Promise<S.JobTriggerResponse> {
+  return triggerJob(
+    client,
+    "/nextcloud/scanphotos/",
+    S.JobTriggerResponse,
+    "scan Nextcloud photos",
+  );
 }
 
 /** Run text recognition: on the photos without a result yet, or with `fullScan` on every photo. */
-export async function generateOcr(client: ApiClient, fullScan: boolean): Promise<S.JobTriggerResponse> {
-  return triggerJob(client, "/generateocr/", S.JobTriggerResponse, "generate OCR", { full_scan: fullScan });
+export async function generateOcr(
+  client: ApiClient,
+  fullScan: boolean,
+): Promise<S.JobTriggerResponse> {
+  return triggerJob(
+    client,
+    "/generateocr/",
+    S.JobTriggerResponse,
+    "generate OCR",
+    { full_scan: fullScan },
+  );
 }
 
 /**
@@ -1551,11 +2098,17 @@ export async function generateOcr(client: ApiClient, fullScan: boolean): Promise
  */
 export async function generateCaptions(
   client: ApiClient,
-  fullScan: boolean
+  fullScan: boolean,
 ): Promise<S.CaptionsJobStartedResponse | S.JobAlreadyRunning> {
-  return triggerJob(client, "/generate-captions/", S.CaptionsJobStartedResponse, "generate captions", {
-    full_scan: fullScan,
-  });
+  return triggerJob(
+    client,
+    "/generate-captions/",
+    S.CaptionsJobStartedResponse,
+    "generate captions",
+    {
+      full_scan: fullScan,
+    },
+  );
 }
 
 /**
@@ -1565,32 +2118,56 @@ export async function generateCaptions(
  */
 export async function findThings(
   client: ApiClient,
-  fullScan: boolean
+  fullScan: boolean,
 ): Promise<S.JobStartedResponse | S.JobAlreadyRunning> {
-  return triggerJob(client, "/find-things/", S.JobStartedResponse, "find things", { full_scan: fullScan });
+  return triggerJob(
+    client,
+    "/find-things/",
+    S.JobStartedResponse,
+    "find things",
+    { full_scan: fullScan },
+  );
 }
 
 /**
  * Remove photo details (EXIF, GPS, XMP) from the thumbnails older releases wrote, over the whole
  * instance (admins only, #2321). Returns the queued (or already running) job.
  */
-export async function stripThumbnailMetadata(client: ApiClient): Promise<S.JobStartedResponse | S.JobAlreadyRunning> {
-  return triggerJob(client, "/strip-thumbnail-metadata/", S.JobStartedResponse, "strip thumbnail metadata");
+export async function stripThumbnailMetadata(
+  client: ApiClient,
+): Promise<S.JobStartedResponse | S.JobAlreadyRunning> {
+  return triggerJob(
+    client,
+    "/strip-thumbnail-metadata/",
+    S.JobStartedResponse,
+    "strip thumbnail metadata",
+  );
 }
 
 /** What each processing stage still has to do in the caller's library (#2741). */
-export async function fetchProcessingStatus(client: ApiClient): Promise<S.ProcessingStatus> {
+export async function fetchProcessingStatus(
+  client: ApiClient,
+): Promise<S.ProcessingStatus> {
   const res = await client.get<unknown>("/library/processing-status/");
   return parseResponse(S.ProcessingStatus, res, "processing status");
 }
 
-export async function fetchLibraryPreparation(client: ApiClient): Promise<S.LibraryPreparation> {
+export async function fetchLibraryPreparation(
+  client: ApiClient,
+): Promise<S.LibraryPreparation> {
   const res = await client.get<unknown>("/library/preparation/");
   return parseResponse(S.LibraryPreparation, res, "library preparation");
 }
 
-export async function startRecognition(client: ApiClient): Promise<S.JobStartedResponse | S.JobAlreadyRunning> {
-  return triggerJob(client, "/library/preparation/", S.JobStartedResponse, "recognition");
+export async function startRecognition(
+  client: ApiClient,
+): Promise<S.JobStartedResponse | S.JobAlreadyRunning> {
+  return triggerJob(
+    client,
+    "/library/preparation/",
+    S.JobStartedResponse,
+    "recognition",
+  );
 }
 
 /**
@@ -1599,11 +2176,17 @@ export async function startRecognition(client: ApiClient): Promise<S.JobStartedR
  */
 export async function runProcessingStage(
   client: ApiClient,
-  stage: S.ProcessingStageKey
+  stage: S.ProcessingStageKey,
 ): Promise<S.JobStartedResponse | S.JobAlreadyRunning> {
-  return triggerJob(client, "/library/processing-status/run/", S.JobStartedResponse, "run processing stage", {
-    stage,
-  });
+  return triggerJob(
+    client,
+    "/library/processing-status/run/",
+    S.JobStartedResponse,
+    "run processing stage",
+    {
+      stage,
+    },
+  );
 }
 
 /**
@@ -1611,17 +2194,21 @@ export async function runProcessingStage(
  * start the face recognition job as Run now does. A 403 while face detection is off; its job
  * already running resolves as that job.
  */
-export async function retryUnmatchedFaces(client: ApiClient): Promise<S.JobStartedResponse | S.JobAlreadyRunning> {
+export async function retryUnmatchedFaces(
+  client: ApiClient,
+): Promise<S.JobStartedResponse | S.JobAlreadyRunning> {
   return triggerJob(
     client,
     "/library/processing-status/retry-unmatched-faces/",
     S.JobStartedResponse,
-    "retry unmatched faces"
+    "retry unmatched faces",
   );
 }
 
 /** The post-upgrade tasks this instance still has, and those done in the last day (admins only, #2322). */
-export async function fetchUpgradeTasks(client: ApiClient): Promise<S.UpgradeTaskList> {
+export async function fetchUpgradeTasks(
+  client: ApiClient,
+): Promise<S.UpgradeTaskList> {
   const res = await client.get<unknown>("/upgrade-tasks/");
   return parseResponse(S.UpgradeTaskList, res, "upgrade tasks");
 }
@@ -1632,14 +2219,25 @@ export async function fetchUpgradeTasks(client: ApiClient): Promise<S.UpgradeTas
  */
 export async function startUpgradeTask(
   client: ApiClient,
-  key: string
+  key: string,
 ): Promise<S.JobStartedResponse | S.JobAlreadyRunning> {
-  return triggerJob(client, `/upgrade-tasks/${encodeURIComponent(key)}/start/`, S.JobStartedResponse, "upgrade task");
+  return triggerJob(
+    client,
+    `/upgrade-tasks/${encodeURIComponent(key)}/start/`,
+    S.JobStartedResponse,
+    "upgrade task",
+  );
 }
 
 /** Not now: hide an optional post-upgrade task for good (400 `task_required` for a required one). */
-export async function dismissUpgradeTask(client: ApiClient, key: string): Promise<S.UpgradeTaskList> {
-  const res = await client.post<unknown>(`/upgrade-tasks/${encodeURIComponent(key)}/dismiss/`, {});
+export async function dismissUpgradeTask(
+  client: ApiClient,
+  key: string,
+): Promise<S.UpgradeTaskList> {
+  const res = await client.post<unknown>(
+    `/upgrade-tasks/${encodeURIComponent(key)}/dismiss/`,
+    {},
+  );
   return parseResponse(S.UpgradeTaskList, res, "dismiss upgrade task");
 }
 
@@ -1647,13 +2245,27 @@ export async function dismissUpgradeTask(client: ApiClient, key: string): Promis
  * Look the place names of every photo up again with the current Map Provider, over the whole
  * instance (admins only, #2302). Returns the queued (or already running) job.
  */
-export async function lookUpPlaces(client: ApiClient): Promise<S.JobStartedResponse | S.JobAlreadyRunning> {
-  return triggerJob(client, "/look-up-places/", S.JobStartedResponse, "look up place names");
+export async function lookUpPlaces(
+  client: ApiClient,
+): Promise<S.JobStartedResponse | S.JobAlreadyRunning> {
+  return triggerJob(
+    client,
+    "/look-up-places/",
+    S.JobStartedResponse,
+    "look up place names",
+  );
 }
 
 /** Delete the duplicate faces of every user's photos, as a job (admins only, #2030). */
-export async function deduplicateFaces(client: ApiClient): Promise<S.JobStartedResponse | S.JobAlreadyRunning> {
-  return triggerJob(client, "/deduplicate-faces/", S.JobStartedResponse, "deduplicate faces");
+export async function deduplicateFaces(
+  client: ApiClient,
+): Promise<S.JobStartedResponse | S.JobAlreadyRunning> {
+  return triggerJob(
+    client,
+    "/deduplicate-faces/",
+    S.JobStartedResponse,
+    "deduplicate faces",
+  );
 }
 
 /** Whose files Check file contents reads: every user's (`user_id` null) or one user's, optionally one folder. */
@@ -1670,20 +2282,35 @@ export type CheckFileContentsScope = Readonly<{
  */
 export async function checkFileContents(
   client: ApiClient,
-  scope: CheckFileContentsScope
+  scope: CheckFileContentsScope,
 ): Promise<S.JobStartedResponse | S.JobAlreadyRunning> {
-  return triggerJob(client, "/check-file-contents/", S.JobStartedResponse, "check file contents", scope);
+  return triggerJob(
+    client,
+    "/check-file-contents/",
+    S.JobStartedResponse,
+    "check file contents",
+    scope,
+  );
 }
 
 /**
  * Permanently delete every photo in the signed-in user's trash, files included, as a job (#2203).
  * Returns the queued (or already running) job.
  */
-export async function emptyTrash(client: ApiClient): Promise<S.JobStartedResponse | S.JobAlreadyRunning> {
-  return triggerJob(client, "/photosedit/empty-trash/", S.JobStartedResponse, "empty trash");
+export async function emptyTrash(
+  client: ApiClient,
+): Promise<S.JobStartedResponse | S.JobAlreadyRunning> {
+  return triggerJob(
+    client,
+    "/photosedit/empty-trash/",
+    S.JobStartedResponse,
+    "empty trash",
+  );
 }
 
-export async function fetchTrashCount(client: ApiClient): Promise<S.TrashCountResponse> {
+export async function fetchTrashCount(
+  client: ApiClient,
+): Promise<S.TrashCountResponse> {
   const res = await client.get<unknown>("/photosedit/empty-trash/");
   return parseResponse(S.TrashCountResponse, res, "trash count");
 }
@@ -1692,15 +2319,24 @@ export async function fetchTrashCount(client: ApiClient): Promise<S.TrashCountRe
  * Read the date of the signed-in user's photos again with their current date rules (#437). A date
  * set by hand stays and nothing is written to the files. Returns the queued (or already running) job.
  */
-export async function reapplyDateRules(client: ApiClient): Promise<S.JobStartedResponse | S.JobAlreadyRunning> {
-  return triggerJob(client, "/photos/reapply-date-rules/", S.JobStartedResponse, "apply date rules");
+export async function reapplyDateRules(
+  client: ApiClient,
+): Promise<S.JobStartedResponse | S.JobAlreadyRunning> {
+  return triggerJob(
+    client,
+    "/photos/reapply-date-rules/",
+    S.JobStartedResponse,
+    "apply date rules",
+  );
 }
 
 /**
  * What "Write metadata to files" (#2287) would write for the signed-in user now: where (the saved
  * "Write edits to files"), and how many photos each type writes.
  */
-export async function fetchWriteMetadataPreview(client: ApiClient): Promise<S.WriteMetadataPreview> {
+export async function fetchWriteMetadataPreview(
+  client: ApiClient,
+): Promise<S.WriteMetadataPreview> {
   const res = await client.get<unknown>("/savemetadata/");
   return parseResponse(S.WriteMetadataPreview, res, "write metadata preview");
 }
@@ -1711,14 +2347,14 @@ export async function fetchWriteMetadataPreview(client: ApiClient): Promise<S.Wr
  */
 export async function writeMetadataToFiles(
   client: ApiClient,
-  types?: readonly string[]
+  types?: readonly string[],
 ): Promise<S.WriteMetadataStarted | S.JobAlreadyRunning> {
   return triggerJob(
     client,
     "/savemetadata/",
     S.WriteMetadataStarted,
     "write metadata to files",
-    types ? { types } : {}
+    types ? { types } : {},
   );
 }
 
@@ -1729,9 +2365,15 @@ export async function writeMetadataToFiles(
  */
 export async function rescanPhotos(
   client: ApiClient,
-  photoIds: readonly string[]
+  photoIds: readonly string[],
 ): Promise<S.RescanPhotosResponse | S.JobAlreadyRunning> {
-  return triggerJob(client, "/photos/rescan/", S.RescanPhotosResponse, "rescan photos", { photo_ids: photoIds });
+  return triggerJob(
+    client,
+    "/photos/rescan/",
+    S.RescanPhotosResponse,
+    "rescan photos",
+    { photo_ids: photoIds },
+  );
 }
 
 /**
@@ -1742,7 +2384,7 @@ export async function rescanPhotos(
 export async function scanFiles(
   client: ApiClient,
   paths: readonly string[],
-  removedPaths: readonly string[] = []
+  removedPaths: readonly string[] = [],
 ): Promise<S.ScanFilesResponse | S.JobAlreadyRunning> {
   return triggerJob(client, "/scan-files/", S.ScanFilesResponse, "scan files", {
     paths,
@@ -1751,13 +2393,27 @@ export async function scanFiles(
 }
 
 /** Make event albums from the photos added or changed since the last run, and title them. */
-export async function generateEventAlbums(client: ApiClient): Promise<S.JobTriggerResponse> {
-  return triggerJob(client, "/autoalbumgen/", S.JobTriggerResponse, "generate event albums");
+export async function generateEventAlbums(
+  client: ApiClient,
+): Promise<S.JobTriggerResponse> {
+  return triggerJob(
+    client,
+    "/autoalbumgen/",
+    S.JobTriggerResponse,
+    "generate event albums",
+  );
 }
 
 /** Re-title every event album (generateEventAlbums only titles the albums whose photos changed). */
-export async function regenerateEventAlbumTitles(client: ApiClient): Promise<S.JobTriggerResponse> {
-  return triggerJob(client, "/autoalbumtitlegen/", S.JobTriggerResponse, "regenerate event album titles");
+export async function regenerateEventAlbumTitles(
+  client: ApiClient,
+): Promise<S.JobTriggerResponse> {
+  return triggerJob(
+    client,
+    "/autoalbumtitlegen/",
+    S.JobTriggerResponse,
+    "regenerate event album titles",
+  );
 }
 
 /* ---- zip downloads ------------------------------------------------------ */
@@ -1770,7 +2426,11 @@ export async function regenerateEventAlbumTitles(client: ApiClient): Promise<S.J
 export async function startPhotoDownload(
   client: ApiClient,
   imageHashes: string[],
-  options: { selectAll?: SelectAllPhotos; includeStackedPhotos?: boolean; allowSingleFile?: boolean } = {}
+  options: {
+    selectAll?: SelectAllPhotos;
+    includeStackedPhotos?: boolean;
+    allowSingleFile?: boolean;
+  } = {},
 ): Promise<S.PhotoDownloadStart> {
   const res = await client.post<unknown>("/photos/download", {
     ...photoSelection(imageHashes, options.selectAll),
@@ -1781,13 +2441,21 @@ export async function startPhotoDownload(
 }
 
 /** Where a zip download's job is: PENDING, SUCCESS or FAILURE. */
-export async function fetchPhotoDownloadStatus(client: ApiClient, jobId: string): Promise<S.PhotoDownloadStatus> {
-  const res = await client.get<unknown>(`/photos/download${buildQuery({ job_id: jobId })}`);
+export async function fetchPhotoDownloadStatus(
+  client: ApiClient,
+  jobId: string,
+): Promise<S.PhotoDownloadStatus> {
+  const res = await client.get<unknown>(
+    `/photos/download${buildQuery({ job_id: jobId })}`,
+  );
   return parseResponse(S.PhotoDownloadStatus, res, "photo download status");
 }
 
 /** Delete a zip download's archive once it has been saved. */
-export async function deletePhotoDownload(client: ApiClient, fileName: string): Promise<void> {
+export async function deletePhotoDownload(
+  client: ApiClient,
+  fileName: string,
+): Promise<void> {
   await client.delete(`/delete/zip/${fileName}`);
 }
 
@@ -1801,7 +2469,10 @@ export type StackListParams = {
 };
 
 /** One page of stacks (only those with at least two photos), newest first. */
-export async function fetchStacks(client: ApiClient, params: StackListParams = {}): Promise<S.PhotoStackListResponse> {
+export async function fetchStacks(
+  client: ApiClient,
+  params: StackListParams = {},
+): Promise<S.PhotoStackListResponse> {
   const query = buildQuery({
     page: params.page || undefined,
     page_size: params.pageSize || undefined,
@@ -1813,12 +2484,17 @@ export async function fetchStacks(client: ApiClient, params: StackListParams = {
 }
 
 /** One stack with all its photos. */
-export async function fetchStack(client: ApiClient, stackId: string): Promise<S.PhotoStack> {
+export async function fetchStack(
+  client: ApiClient,
+  stackId: string,
+): Promise<S.PhotoStack> {
   const res = await client.get<unknown>(`/stacks/${stackId}/`);
   return parseResponse(S.PhotoStack, res, "stack details");
 }
 
-export async function fetchStackStats(client: ApiClient): Promise<S.PhotoStackStats> {
+export async function fetchStackStats(
+  client: ApiClient,
+): Promise<S.PhotoStackStats> {
   const res = await client.get<unknown>("/stacks/stats/");
   return parseResponse(S.PhotoStackStats, res, "stack stats");
 }
@@ -1827,29 +2503,41 @@ export async function fetchStackStats(client: ApiClient): Promise<S.PhotoStackSt
 export async function removePhotosFromStack(
   client: ApiClient,
   stackId: string,
-  photoHashes: string[]
+  photoHashes: string[],
 ): Promise<S.RemoveFromStackResponse> {
-  const res = await client.post<unknown>(`/stacks/${stackId}/remove/`, { photo_hashes: photoHashes });
+  const res = await client.post<unknown>(`/stacks/${stackId}/remove/`, {
+    photo_hashes: photoHashes,
+  });
   return parseResponse(S.RemoveFromStackResponse, res, "remove from stack");
 }
 
 /** Merge every manual stack that holds one of the photos into one. */
-export async function mergeStacks(client: ApiClient, photoHashes: string[]): Promise<S.MergeStacksResponse> {
-  const res = await client.post<unknown>("/stacks/merge/", { photo_hashes: photoHashes });
+export async function mergeStacks(
+  client: ApiClient,
+  photoHashes: string[],
+): Promise<S.MergeStacksResponse> {
+  const res = await client.post<unknown>("/stacks/merge/", {
+    photo_hashes: photoHashes,
+  });
   return parseResponse(S.MergeStacksResponse, res, "merge stacks");
 }
 
 /** Put photos (at least two) in a manual stack: the one a photo is already in, or a new one. */
 export async function createManualStack(
   client: ApiClient,
-  photoHashes: string[]
+  photoHashes: string[],
 ): Promise<S.CreateManualStackResponse> {
-  const res = await client.post<unknown>("/stacks/manual/", { photo_hashes: photoHashes });
+  const res = await client.post<unknown>("/stacks/manual/", {
+    photo_hashes: photoHashes,
+  });
   return parseResponse(S.CreateManualStackResponse, res, "create manual stack");
 }
 
 /** Delete a stack; its photos stay. */
-export async function deleteStack(client: ApiClient, stackId: string): Promise<S.UnlinkGroupResponse> {
+export async function deleteStack(
+  client: ApiClient,
+  stackId: string,
+): Promise<S.UnlinkGroupResponse> {
   const res = await client.delete<unknown>(`/stacks/${stackId}/`);
   return parseResponse(S.UnlinkGroupResponse, res, "delete stack");
 }
@@ -1858,28 +2546,42 @@ export async function deleteStack(client: ApiClient, stackId: string): Promise<S
 export async function setStackPrimary(
   client: ApiClient,
   stackId: string,
-  photoHash: string
+  photoHash: string,
 ): Promise<S.SetStackPrimaryResponse> {
-  const res = await client.post<unknown>(`/stacks/${stackId}/primary/`, { photo_hash: photoHash });
+  const res = await client.post<unknown>(`/stacks/${stackId}/primary/`, {
+    photo_hash: photoHash,
+  });
   return parseResponse(S.SetStackPrimaryResponse, res, "set stack cover");
 }
 
 /** Start stack detection (bursts, by the user's burst rules). */
 export async function detectStacks(
   client: ApiClient,
-  options: S.DetectStacksRequest = {}
+  options: S.DetectStacksRequest = {},
 ): Promise<S.DetectionQueuedResponse | S.JobAlreadyRunning> {
-  return triggerJob(client, "/stacks/detect/", S.DetectionQueuedResponse, "detect stacks", options);
+  return triggerJob(
+    client,
+    "/stacks/detect/",
+    S.DetectionQueuedResponse,
+    "detect stacks",
+    options,
+  );
 }
 
 /** Open the photo's file in the server desktop's file manager (1.6.0.51). */
-export async function revealPhotoFile(client: ApiClient, photoId: string): Promise<S.LocalFileAction> {
+export async function revealPhotoFile(
+  client: ApiClient,
+  photoId: string,
+): Promise<S.LocalFileAction> {
   const res = await client.post<unknown>(`/photos/${photoId}/reveal/`, {});
   return parseResponse(S.LocalFileAction, res, "reveal photo file");
 }
 
 /** Open the photo's file with the program the desktop associates with it (1.6.0.51). */
-export async function openPhotoFileExternally(client: ApiClient, photoId: string): Promise<S.LocalFileAction> {
+export async function openPhotoFileExternally(
+  client: ApiClient,
+  photoId: string,
+): Promise<S.LocalFileAction> {
   const res = await client.post<unknown>(`/photos/${photoId}/open/`, {});
   return parseResponse(S.LocalFileAction, res, "open photo file");
 }
@@ -1890,15 +2592,23 @@ export type RoamOrientation = "all" | "portrait" | "landscape";
 /** A few photos at random, skipping the ids the page already showed (1.6.0.77). */
 export async function fetchRoamPhotos(
   client: ApiClient,
-  options: { count?: number; videosOnly?: boolean; orientation?: RoamOrientation; exclude?: readonly string[] } = {}
+  options: {
+    count?: number;
+    videosOnly?: boolean;
+    orientation?: RoamOrientation;
+    exclude?: readonly string[];
+  } = {},
 ): Promise<S.PigPhoto[]> {
   const res = await client.get<unknown>(
     `/photos/roam/${buildQuery({
       count: options.count,
       videos_only: options.videosOnly ? "true" : undefined,
-      orientation: options.orientation && options.orientation !== "all" ? options.orientation : undefined,
+      orientation:
+        options.orientation && options.orientation !== "all"
+          ? options.orientation
+          : undefined,
       exclude: options.exclude,
-    })}`
+    })}`,
   );
   return parseResponse(z.array(S.PigPhoto), res, "roam photos");
 }
@@ -1906,7 +2616,9 @@ export async function fetchRoamPhotos(
 /* ---- library health (1.6.0.64) -------------------------------------------- */
 
 /** What is still waiting for a decision in this library: undated, unlocated, duplicates. */
-export async function fetchLibraryHealth(client: ApiClient): Promise<S.LibraryHealth> {
+export async function fetchLibraryHealth(
+  client: ApiClient,
+): Promise<S.LibraryHealth> {
   const res = await client.get<unknown>("/library-health/");
   return parseResponse(S.LibraryHealth, res, "library health");
 }
@@ -1917,7 +2629,7 @@ export async function fetchLibraryHealth(client: ApiClient): Promise<S.LibraryHe
 export async function exportDatabaseBackup(
   client: ApiClient,
   targetDir: string,
-  name?: string
+  name?: string,
 ): Promise<S.ExportBackupResponse> {
   const res = await client.post<unknown>("/db-backup/export/", {
     body: { target_dir: targetDir, name },
@@ -1928,7 +2640,9 @@ export async function exportDatabaseBackup(
 /* ---- access (1.6.0.63) ---------------------------------------------------- */
 
 /** Where this install answers: the LAN and tunnel addresses, and the scheme. */
-export async function fetchAccessInfo(client: ApiClient): Promise<S.AccessInfo> {
+export async function fetchAccessInfo(
+  client: ApiClient,
+): Promise<S.AccessInfo> {
   const res = await client.get<unknown>("/access/");
   return parseResponse(S.AccessInfo, res, "access info");
 }
@@ -1936,49 +2650,73 @@ export async function fetchAccessInfo(client: ApiClient): Promise<S.AccessInfo> 
 const recoveryPath = "/db-backup/recovery/";
 
 export async function recoveryReport(client: ApiClient, data?: object) {
-  const res = data ? await client.post<unknown>(recoveryPath, data) : await client.get<unknown>(recoveryPath);
+  const res = data
+    ? await client.post<unknown>(recoveryPath, data)
+    : await client.get<unknown>(recoveryPath);
   return parseResponse(S.RecoveryReport, res, "recovery status");
 }
 
 export async function remotePoints(client: ApiClient) {
-  const res = await client.post<unknown>(recoveryPath, { action: "list", source: "remote" });
+  const res = await client.post<unknown>(recoveryPath, {
+    action: "list",
+    source: "remote",
+  });
   return parseResponse(S.RecoveryPoints, res, "remote points");
 }
 
-export async function restorePoint(client: ApiClient, source: "local" | "remote", point: string) {
-  await client.post<unknown>(recoveryPath, { action: "restore", source, point, confirm: true });
+export async function restorePoint(
+  client: ApiClient,
+  source: "local" | "remote",
+  point: string,
+) {
+  await client.post<unknown>(recoveryPath, {
+    action: "restore",
+    source,
+    point,
+    confirm: true,
+  });
 }
 
 /* ---- database backups (1.6.0.60) ---------------------------------------- */
 
 /** The SQLite backups this install holds; reading it also schedules the daily one. */
-export async function fetchDatabaseBackups(client: ApiClient): Promise<S.DatabaseBackupResponse> {
+export async function fetchDatabaseBackups(
+  client: ApiClient,
+): Promise<S.DatabaseBackupResponse> {
   const res = await client.get<unknown>("/db-backup/");
   return parseResponse(S.DatabaseBackupResponse, res, "database backups");
 }
 
 /** Back up the database now, and read back what the run said and what exists. */
-export async function runDatabaseBackup(client: ApiClient): Promise<S.DatabaseBackupResponse> {
+export async function runDatabaseBackup(
+  client: ApiClient,
+): Promise<S.DatabaseBackupResponse> {
   const res = await client.post<unknown>("/db-backup/", {});
   return parseResponse(S.DatabaseBackupResponse, res, "database backup");
 }
 /* ---- library integrity ------------------------------------------------- */
 
 /** What is missing from the library, as the database knows it (1.6.0.41). */
-export async function fetchIntegrityReport(client: ApiClient): Promise<S.IntegrityReport> {
+export async function fetchIntegrityReport(
+  client: ApiClient,
+): Promise<S.IntegrityReport> {
   const res = await client.get<unknown>("/integrity/");
   return parseResponse(S.IntegrityReport, res, "integrity report");
 }
 /* ---- video playback ---------------------------------------------------- */
 
 /** What the disk cache of converted videos holds (1.6.0.39). */
-export async function fetchTranscodeCache(client: ApiClient): Promise<S.TranscodeCacheStats> {
+export async function fetchTranscodeCache(
+  client: ApiClient,
+): Promise<S.TranscodeCacheStats> {
   const res = await client.get<unknown>("/video/transcode-cache/");
   return parseResponse(S.TranscodeCacheStats, res, "transcode cache");
 }
 
 /** Empty the cache; the videos themselves stay and are converted again when played. */
-export async function clearTranscodeCache(client: ApiClient): Promise<S.TranscodeCacheCleared> {
+export async function clearTranscodeCache(
+  client: ApiClient,
+): Promise<S.TranscodeCacheCleared> {
   const res = await client.delete<unknown>("/video/transcode-cache/");
   return parseResponse(S.TranscodeCacheCleared, res, "cleared transcode cache");
 }
@@ -1994,7 +2732,7 @@ export type DuplicateListParams = {
 /** One page of duplicate groups (only those with at least two photos), newest first. */
 export async function fetchDuplicates(
   client: ApiClient,
-  params: DuplicateListParams = {}
+  params: DuplicateListParams = {},
 ): Promise<S.DuplicateListResponse> {
   const query = buildQuery({
     duplicate_type: params.duplicateType,
@@ -2007,12 +2745,17 @@ export async function fetchDuplicates(
 }
 
 /** One duplicate group with all its photos and the one the server suggests keeping. */
-export async function fetchDuplicate(client: ApiClient, duplicateId: string): Promise<S.DuplicateDetail> {
+export async function fetchDuplicate(
+  client: ApiClient,
+  duplicateId: string,
+): Promise<S.DuplicateDetail> {
   const res = await client.get<unknown>(`/duplicates/${duplicateId}`);
   return parseResponse(S.DuplicateDetail, res, "duplicate details");
 }
 
-export async function fetchDuplicateStats(client: ApiClient): Promise<S.DuplicateStats> {
+export async function fetchDuplicateStats(
+  client: ApiClient,
+): Promise<S.DuplicateStats> {
   const res = await client.get<unknown>("/duplicates/stats");
   return parseResponse(S.DuplicateStats, res, "duplicate stats");
 }
@@ -2022,7 +2765,7 @@ export async function resolveDuplicate(
   client: ApiClient,
   duplicateId: string,
   keepPhotoId: string,
-  trashOthers: boolean
+  trashOthers: boolean,
 ): Promise<S.ResolveDuplicateResponse> {
   const res = await client.post<unknown>(`/duplicates/${duplicateId}/resolve`, {
     keep_photo_id: keepPhotoId,
@@ -2032,19 +2775,34 @@ export async function resolveDuplicate(
 }
 
 /** Mark a group as not duplicates. */
-export async function dismissDuplicate(client: ApiClient, duplicateId: string): Promise<S.DismissDuplicateResponse> {
-  const res = await client.post<unknown>(`/duplicates/${duplicateId}/dismiss`, {});
+export async function dismissDuplicate(
+  client: ApiClient,
+  duplicateId: string,
+): Promise<S.DismissDuplicateResponse> {
+  const res = await client.post<unknown>(
+    `/duplicates/${duplicateId}/dismiss`,
+    {},
+  );
   return parseResponse(S.DismissDuplicateResponse, res, "dismiss duplicate");
 }
 
 /** Undo a resolved group: its trashed photos come back and it is pending again. */
-export async function revertDuplicate(client: ApiClient, duplicateId: string): Promise<S.RevertDuplicateResponse> {
-  const res = await client.post<unknown>(`/duplicates/${duplicateId}/revert`, {});
+export async function revertDuplicate(
+  client: ApiClient,
+  duplicateId: string,
+): Promise<S.RevertDuplicateResponse> {
+  const res = await client.post<unknown>(
+    `/duplicates/${duplicateId}/revert`,
+    {},
+  );
   return parseResponse(S.RevertDuplicateResponse, res, "revert duplicate");
 }
 
 /** Delete a duplicate group; its photos stay. */
-export async function deleteDuplicate(client: ApiClient, duplicateId: string): Promise<S.UnlinkGroupResponse> {
+export async function deleteDuplicate(
+  client: ApiClient,
+  duplicateId: string,
+): Promise<S.UnlinkGroupResponse> {
   const res = await client.delete<unknown>(`/duplicates/${duplicateId}/delete`);
   return parseResponse(S.UnlinkGroupResponse, res, "delete duplicate");
 }
@@ -2053,41 +2811,104 @@ export async function deleteDuplicate(client: ApiClient, duplicateId: string): P
 export async function autoResolveDuplicates(
   client: ApiClient,
   ids: string[],
-  trashOthers = true
+  trashOthers = true,
 ): Promise<S.AutoResolveResponse> {
-  const res = await client.post<unknown>("/duplicates/auto-resolve", { ids, trash_others: trashOthers });
+  const res = await client.post<unknown>("/duplicates/auto-resolve", {
+    ids,
+    trash_others: trashOthers,
+  });
   return parseResponse(S.AutoResolveResponse, res, "auto-resolve duplicates");
 }
 /** What a threshold would find right now, without writing anything (1.6.0.52). */
-export async function previewDuplicateGroups(client: ApiClient, visualThreshold: number): Promise<S.DuplicatePreview> {
-  const res = await client.post<unknown>("/duplicates/preview/", { visual_threshold: visualThreshold });
+export async function previewDuplicateGroups(
+  client: ApiClient,
+  visualThreshold: number,
+): Promise<S.DuplicatePreview> {
+  const res = await client.post<unknown>("/duplicates/preview/", {
+    visual_threshold: visualThreshold,
+  });
   return parseResponse(S.DuplicatePreview, res, "duplicate preview");
 }
 /** Start duplicate detection (unset options take the server's defaults). */
 export async function detectDuplicates(
   client: ApiClient,
-  options: S.DetectDuplicatesRequest = {}
+  options: S.DetectDuplicatesRequest = {},
 ): Promise<S.DetectionQueuedResponse | S.JobAlreadyRunning> {
-  return triggerJob(client, "/duplicates/detect", S.DetectionQueuedResponse, "detect duplicates", options);
+  return triggerJob(
+    client,
+    "/duplicates/detect",
+    S.DetectionQueuedResponse,
+    "detect duplicates",
+    options,
+  );
 }
 
 /** Run synchronous metadata-only quick duplicate scan. */
 export async function quickScanDuplicates(
   client: ApiClient,
-  options: S.QuickDuplicateScanRequest = {}
+  options: S.QuickDuplicateScanRequest = {},
 ): Promise<S.QuickDuplicateScanResponse> {
-  const res = await client.post<unknown>("/windows/duplicates/quick-scan/", options);
-  return parseResponse(S.QuickDuplicateScanResponse, res, "quick scan duplicates");
+  const res = await client.post<unknown>(
+    "/windows/duplicates/quick-scan/",
+    options,
+  );
+  return parseResponse(
+    S.QuickDuplicateScanResponse,
+    res,
+    "quick scan duplicates",
+  );
 }
 
 /** Update user note and manual tags on a duplicate group. */
 export async function updateDuplicateMeta(
   client: ApiClient,
   duplicateId: string,
-  patch: S.DuplicateMetaPatch
+  patch: S.DuplicateMetaPatch,
 ): Promise<S.DuplicateMetaResponse> {
-  const res = await client.patch<unknown>(`/windows/duplicates/${duplicateId}/meta/`, patch);
+  const res = await client.patch<unknown>(
+    `/windows/duplicates/${duplicateId}/meta/`,
+    patch,
+  );
   return parseResponse(S.DuplicateMetaResponse, res, "update duplicate meta");
+}
+
+/** List uningested media files in a single folder within the user's scan roots. */
+export async function fetchPendingFolderItems(
+  client: ApiClient,
+  folderPath: string,
+): Promise<S.PendingFolderResponse> {
+  const query = buildQuery({ path: folderPath });
+  const res = await client.get<unknown>(`/windows/folders/pending/${query}`);
+  return parseResponse(S.PendingFolderResponse, res, "pending folder items");
+}
+
+/** Read fast-ingest mode configuration and pending AI backfill counts. */
+export async function fetchIngestMode(
+  client: ApiClient,
+): Promise<S.IngestModeStatus> {
+  const res = await client.get<unknown>("/windows/ingest-mode/");
+  return parseResponse(S.IngestModeStatus, res, "ingest mode status");
+}
+
+/** Update fast-ingest mode configuration (admin only). */
+export async function updateIngestMode(
+  client: ApiClient,
+  patch: S.IngestModePatch,
+): Promise<S.IngestModeStatus> {
+  const res = await client.patch<unknown>("/windows/ingest-mode/", patch);
+  return parseResponse(S.IngestModeStatus, res, "update ingest mode");
+}
+
+/** Trigger incremental AI backfill jobs for pending items. */
+export async function triggerIngestBackfill(
+  client: ApiClient,
+): Promise<S.IngestBackfillResponse> {
+  const res = await client.post<unknown>("/windows/ingest-mode/backfill/");
+  return parseResponse(
+    S.IngestBackfillResponse,
+    res,
+    "trigger ingest backfill",
+  );
 }
 
 /* ---- sharing ----------------------------------------------------------- */
@@ -2098,14 +2919,32 @@ export async function updateDuplicateMeta(
  */
 const SHARED_PHOTOS_PAGE = buildQuery({ page_size: 1000 });
 
-export async function fetchSharedPhotosByMe(client: ApiClient): Promise<S.SharedPhotosResponse["results"]> {
-  const results = await fetchAllPages(client, `/photos/shared/fromme/${SHARED_PHOTOS_PAGE}`);
-  return parseResponse(S.SharedPhotosResponse, { results }, "shared photos by me").results;
+export async function fetchSharedPhotosByMe(
+  client: ApiClient,
+): Promise<S.SharedPhotosResponse["results"]> {
+  const results = await fetchAllPages(
+    client,
+    `/photos/shared/fromme/${SHARED_PHOTOS_PAGE}`,
+  );
+  return parseResponse(
+    S.SharedPhotosResponse,
+    { results },
+    "shared photos by me",
+  ).results;
 }
 
-export async function fetchSharedPhotosWithMe(client: ApiClient): Promise<S.SharedToMePhotosResponse["results"]> {
-  const results = await fetchAllPages(client, `/photos/shared/tome/${SHARED_PHOTOS_PAGE}`);
-  return parseResponse(S.SharedToMePhotosResponse, { results }, "shared photos with me").results;
+export async function fetchSharedPhotosWithMe(
+  client: ApiClient,
+): Promise<S.SharedToMePhotosResponse["results"]> {
+  const results = await fetchAllPages(
+    client,
+    `/photos/shared/tome/${SHARED_PHOTOS_PAGE}`,
+  );
+  return parseResponse(
+    S.SharedToMePhotosResponse,
+    { results },
+    "shared photos with me",
+  ).results;
 }
 
 /** What "Shared with you" groups the shared photos by (#2721, #2722). */
@@ -2114,44 +2953,76 @@ export type SharedGroupKind = "places" | "things";
 /** The places or things of the photos shared with me, one entry per title. */
 export async function fetchSharedGroupsWithMe(
   client: ApiClient,
-  kind: SharedGroupKind
+  kind: SharedGroupKind,
 ): Promise<S.SharedGroupsResponse["results"]> {
   const results = await fetchAllPages(client, `/photos/shared/tome/${kind}/`);
-  return parseResponse(S.SharedGroupsResponse, { results }, `shared ${kind} with me`).results;
+  return parseResponse(
+    S.SharedGroupsResponse,
+    { results },
+    `shared ${kind} with me`,
+  ).results;
 }
 
 /** The photos shared with me under one place or thing title; a 404 once none are left. */
 export async function fetchSharedGroupPhotos(
   client: ApiClient,
   kind: SharedGroupKind,
-  title: string
+  title: string,
 ): Promise<S.SharedToMePhotosResponse["results"]> {
   const query = buildQuery({ title, page_size: 1000 });
-  const results = await fetchAllPages(client, `/photos/shared/tome/${kind}/photos/${query}`);
-  return parseResponse(S.SharedToMePhotosResponse, { results }, `shared ${kind} photos`).results;
+  const results = await fetchAllPages(
+    client,
+    `/photos/shared/tome/${kind}/photos/${query}`,
+  );
+  return parseResponse(
+    S.SharedToMePhotosResponse,
+    { results },
+    `shared ${kind} photos`,
+  ).results;
 }
 
 /** The named people on the photos shared with me, one entry per owner and person. */
-export async function fetchSharedPeopleWithMe(client: ApiClient): Promise<S.SharedPeopleResponse["results"]> {
+export async function fetchSharedPeopleWithMe(
+  client: ApiClient,
+): Promise<S.SharedPeopleResponse["results"]> {
   const results = await fetchAllPages(client, "/photos/shared/tome/people/");
-  return parseResponse(S.SharedPeopleResponse, { results }, "shared people with me").results;
+  return parseResponse(
+    S.SharedPeopleResponse,
+    { results },
+    "shared people with me",
+  ).results;
 }
 
 /** The photos shared with me that show one of those people; a 404 once none are left. */
 export async function fetchSharedPersonPhotos(
   client: ApiClient,
-  personId: number
+  personId: number,
 ): Promise<S.SharedToMePhotosResponse["results"]> {
   const query = buildQuery({ person: personId, page_size: 1000 });
-  const results = await fetchAllPages(client, `/photos/shared/tome/people/photos/${query}`);
-  return parseResponse(S.SharedToMePhotosResponse, { results }, "shared person photos").results;
+  const results = await fetchAllPages(
+    client,
+    `/photos/shared/tome/people/photos/${query}`,
+  );
+  return parseResponse(
+    S.SharedToMePhotosResponse,
+    { results },
+    "shared person photos",
+  ).results;
 }
 
 /* ---- public gallery (#434) --------------------------------------------- */
 
 /** The gallery's filters as query parameters; an unset one is left out. */
-function galleryQuery(filter: S.GalleryFilter, extra: Record<string, number> = {}): string {
-  return buildQuery({ owner: filter.owner, place: filter.place, person: filter.person, ...extra });
+function galleryQuery(
+  filter: S.GalleryFilter,
+  extra: Record<string, number> = {},
+): string {
+  return buildQuery({
+    owner: filter.owner,
+    place: filter.place,
+    person: filter.person,
+    ...extra,
+  });
 }
 
 /** Whether the public gallery is open to me and how much it shows; a 404 ApiError while it is closed. */
@@ -2166,17 +3037,21 @@ export async function fetchGallery(client: ApiClient): Promise<S.Gallery> {
  */
 export async function fetchGalleryDays(
   client: ApiClient,
-  filter: S.GalleryFilter = {}
+  filter: S.GalleryFilter = {},
 ): Promise<S.IncompleteDatePhotosGroup[]> {
-  const res = await client.get<unknown>(`/gallery/days/${galleryQuery(filter)}`);
-  return parseResponse(S.GalleryDaysResponse, res, "gallery days").results.map(day => ({
-    id: day.id,
-    date: day.date,
-    location: day.location,
-    incomplete: true,
-    numberOfItems: day.photo_count,
-    items: [],
-  }));
+  const res = await client.get<unknown>(
+    `/gallery/days/${galleryQuery(filter)}`,
+  );
+  return parseResponse(S.GalleryDaysResponse, res, "gallery days").results.map(
+    (day) => ({
+      id: day.id,
+      date: day.date,
+      location: day.location,
+      incomplete: true,
+      numberOfItems: day.photo_count,
+      items: [],
+    }),
+  );
 }
 
 /** One page (100 photos) of a day of the gallery's timeline. */
@@ -2184,44 +3059,80 @@ export async function fetchGalleryDayPhotos(
   client: ApiClient,
   day: number,
   page: number,
-  filter: S.GalleryFilter = {}
+  filter: S.GalleryFilter = {},
 ): Promise<S.GalleryPhotosResponse> {
-  const res = await client.get<unknown>(`/gallery/photos/${galleryQuery(filter, { day, page })}`);
+  const res = await client.get<unknown>(
+    `/gallery/photos/${galleryQuery(filter, { day, page })}`,
+  );
   return parseResponse(S.GalleryPhotosResponse, res, "gallery photos");
 }
 
 /** The towns of the gallery's photos, most photos first. */
-export async function fetchGalleryPlaces(client: ApiClient, owner?: number): Promise<S.GalleryPlace[]> {
-  const results = await fetchAllPages(client, `/gallery/places/${buildQuery({ owner })}`);
-  return parseResponse(S.GalleryPlacesResponse, { results }, "gallery places").results;
+export async function fetchGalleryPlaces(
+  client: ApiClient,
+  owner?: number,
+): Promise<S.GalleryPlace[]> {
+  const results = await fetchAllPages(
+    client,
+    `/gallery/places/${buildQuery({ owner })}`,
+  );
+  return parseResponse(S.GalleryPlacesResponse, { results }, "gallery places")
+    .results;
 }
 
 /** The named people of the gallery's photos, one entry per photographer and person. */
-export async function fetchGalleryPeople(client: ApiClient, owner?: number): Promise<S.GalleryPerson[]> {
-  const results = await fetchAllPages(client, `/gallery/people/${buildQuery({ owner })}`);
-  return parseResponse(S.GalleryPeopleResponse, { results }, "gallery people").results;
+export async function fetchGalleryPeople(
+  client: ApiClient,
+  owner?: number,
+): Promise<S.GalleryPerson[]> {
+  const results = await fetchAllPages(
+    client,
+    `/gallery/people/${buildQuery({ owner })}`,
+  );
+  return parseResponse(S.GalleryPeopleResponse, { results }, "gallery people")
+    .results;
 }
 
 /** The users who take part, most photos first. */
-export async function fetchGalleryPhotographers(client: ApiClient): Promise<S.GalleryPhotographer[]> {
+export async function fetchGalleryPhotographers(
+  client: ApiClient,
+): Promise<S.GalleryPhotographer[]> {
   const results = await fetchAllPages(client, "/gallery/photographers/");
-  return parseResponse(S.GalleryPhotographersResponse, { results }, "gallery photographers").results;
+  return parseResponse(
+    S.GalleryPhotographersResponse,
+    { results },
+    "gallery photographers",
+  ).results;
 }
 
 /** Admin: what the gallery shows once it is open, whatever it is set to now. */
-export async function fetchGalleryPreview(client: ApiClient): Promise<S.GalleryPreview> {
+export async function fetchGalleryPreview(
+  client: ApiClient,
+): Promise<S.GalleryPreview> {
   const res = await client.get<unknown>("/gallery/preview/");
   return parseResponse(S.GalleryPreview, res, "gallery preview");
 }
 
-export async function fetchSharedAlbumsByMe(client: ApiClient): Promise<S.SharedAlbumsResponse["results"]> {
+export async function fetchSharedAlbumsByMe(
+  client: ApiClient,
+): Promise<S.SharedAlbumsResponse["results"]> {
   const results = await fetchAllPages(client, "/albums/user/shared/fromme/");
-  return parseResponse(S.SharedAlbumsResponse, { results }, "shared albums by me").results;
+  return parseResponse(
+    S.SharedAlbumsResponse,
+    { results },
+    "shared albums by me",
+  ).results;
 }
 
-export async function fetchSharedAlbumsWithMe(client: ApiClient): Promise<S.SharedAlbumsResponse["results"]> {
+export async function fetchSharedAlbumsWithMe(
+  client: ApiClient,
+): Promise<S.SharedAlbumsResponse["results"]> {
   const results = await fetchAllPages(client, "/albums/user/shared/tome/");
-  return parseResponse(S.SharedAlbumsResponse, { results }, "shared albums with me").results;
+  return parseResponse(
+    S.SharedAlbumsResponse,
+    { results },
+    "shared albums with me",
+  ).results;
 }
 
 /** Share (or unshare) photos to another user, by hash or selected-all; `count` is the photos changed. */
@@ -2230,7 +3141,7 @@ export async function setPhotosShared(
   imageHashes: string[],
   targetUserId: number,
   shared: boolean,
-  selectAll?: SelectAllPhotos
+  selectAll?: SelectAllPhotos,
 ): Promise<S.BulkPhotoMutationResponse> {
   const res = await client.post<unknown>("/photosedit/share/", {
     ...photoSelection(imageHashes, selectAll),
@@ -2250,7 +3161,7 @@ export async function setUserAlbumShared(
   albumId: number | string,
   targetUserId: number | string,
   shared: boolean,
-  role?: S.AlbumRole
+  role?: S.AlbumRole,
 ): Promise<S.UserAlbumInfo> {
   const res = await client.post<unknown>("/useralbum/share/", {
     album_id: String(albumId),
@@ -2269,12 +3180,19 @@ export async function addPhotosToAlbum(
   client: ApiClient,
   albumId: number | string,
   photoIds: string[],
-  selectAll?: SelectAllPhotos
+  selectAll?: SelectAllPhotos,
 ): Promise<S.AlbumPhotosChanged> {
   const body = selectAll
-    ? { select_all: true, query: selectAll.query ?? {}, excluded_hashes: selectAll.excludedHashes ?? [] }
+    ? {
+        select_all: true,
+        query: selectAll.query ?? {},
+        excluded_hashes: selectAll.excludedHashes ?? [],
+      }
     : { photos: photoIds };
-  const res = await client.post<unknown>(`/albums/user/${albumId}/photos/add/`, body);
+  const res = await client.post<unknown>(
+    `/albums/user/${albumId}/photos/add/`,
+    body,
+  );
   return parseResponse(S.AlbumPhotosChanged, res, "add photos to album");
 }
 
@@ -2285,11 +3203,14 @@ export async function addPhotosToAlbum(
 export async function removePhotosFromAlbum(
   client: ApiClient,
   albumId: number | string,
-  photoIds: string[]
+  photoIds: string[],
 ): Promise<S.AlbumPhotosChanged> {
-  const res = await client.post<unknown>(`/albums/user/${albumId}/photos/remove/`, {
-    photos: photoIds,
-  });
+  const res = await client.post<unknown>(
+    `/albums/user/${albumId}/photos/remove/`,
+    {
+      photos: photoIds,
+    },
+  );
   return parseResponse(S.AlbumPhotosChanged, res, "remove photos from album");
 }
 
@@ -2297,14 +3218,20 @@ export async function removePhotosFromAlbum(
 export async function setAlbumMembership(
   client: ApiClient,
   albumId: number | string,
-  switches: Partial<S.AlbumMemberSwitches>
+  switches: Partial<S.AlbumMemberSwitches>,
 ): Promise<S.AlbumMemberSwitches> {
-  const res = await client.patch<unknown>(`/albums/user/${albumId}/membership/`, switches);
+  const res = await client.patch<unknown>(
+    `/albums/user/${albumId}/membership/`,
+    switches,
+  );
   return parseResponse(S.AlbumMemberSwitches, res, "set album membership");
 }
 
 /** Who one of your people is shared with (#668). */
-export async function fetchPersonSharing(client: ApiClient, personId: number): Promise<S.PersonSharing> {
+export async function fetchPersonSharing(
+  client: ApiClient,
+  personId: number,
+): Promise<S.PersonSharing> {
   const res = await client.get<unknown>(`/persons/${personId}/sharing/`);
   return parseResponse(S.PersonSharing, res, "person sharing");
 }
@@ -2316,18 +3243,27 @@ export async function fetchPersonSharing(client: ApiClient, personId: number): P
 export async function setPersonSharing(
   client: ApiClient,
   personId: number,
-  body: { recipient_ids: number[]; share_location?: boolean; share_other_people?: boolean }
+  body: {
+    recipient_ids: number[];
+    share_location?: boolean;
+    share_other_people?: boolean;
+  },
 ): Promise<S.PersonSharing> {
-  const res = await client.request<unknown>(`/persons/${personId}/sharing/`, { method: "PUT", body });
+  const res = await client.request<unknown>(`/persons/${personId}/sharing/`, {
+    method: "PUT",
+    body,
+  });
   return parseResponse(S.PersonSharing, res, "set person sharing");
 }
 
 /** The first page of the photos of a shared person that wait for your review. */
 export async function fetchPersonSharingPending(
   client: ApiClient,
-  personId: number
+  personId: number,
 ): Promise<S.PersonSharePendingPage> {
-  const res = await client.get<unknown>(`/persons/${personId}/sharing/pending/`);
+  const res = await client.get<unknown>(
+    `/persons/${personId}/sharing/pending/`,
+  );
   return parseResponse(S.PersonSharePendingPage, res, "person sharing pending");
 }
 
@@ -2336,9 +3272,12 @@ export async function reviewPersonSharing(
   client: ApiClient,
   personId: number,
   approve: string[],
-  decline: string[]
+  decline: string[],
 ): Promise<S.PersonSharing> {
-  const res = await client.post<unknown>(`/persons/${personId}/sharing/review/`, { approve, decline });
+  const res = await client.post<unknown>(
+    `/persons/${personId}/sharing/review/`,
+    { approve, decline },
+  );
   return parseResponse(S.PersonSharing, res, "review person sharing");
 }
 
@@ -2350,9 +3289,12 @@ function threadPath(albumId: number | string, photoId: string) {
 export async function fetchAlbumPhotoComments(
   client: ApiClient,
   albumId: number | string,
-  photoId: string
+  photoId: string,
 ): Promise<S.AlbumComment[]> {
-  const rows = await fetchAllPages(client, `${threadPath(albumId, photoId)}comments/`);
+  const rows = await fetchAllPages(
+    client,
+    `${threadPath(albumId, photoId)}comments/`,
+  );
   return parseResponse(S.AlbumComment.array(), rows, "album photo comments");
 }
 
@@ -2361,9 +3303,12 @@ export async function addAlbumPhotoComment(
   client: ApiClient,
   albumId: number | string,
   photoId: string,
-  text: string
+  text: string,
 ): Promise<S.AlbumComment> {
-  const res = await client.post<unknown>(`${threadPath(albumId, photoId)}comments/`, { text });
+  const res = await client.post<unknown>(
+    `${threadPath(albumId, photoId)}comments/`,
+    { text },
+  );
   return parseResponse(S.AlbumComment, res, "add album photo comment");
 }
 
@@ -2373,9 +3318,12 @@ export async function editAlbumPhotoComment(
   albumId: number | string,
   photoId: string,
   commentId: number,
-  text: string
+  text: string,
 ): Promise<S.AlbumComment> {
-  const res = await client.patch<unknown>(`${threadPath(albumId, photoId)}comments/${commentId}/`, { text });
+  const res = await client.patch<unknown>(
+    `${threadPath(albumId, photoId)}comments/${commentId}/`,
+    { text },
+  );
   return parseResponse(S.AlbumComment, res, "edit album photo comment");
 }
 
@@ -2384,7 +3332,7 @@ export async function deleteAlbumPhotoComment(
   client: ApiClient,
   albumId: number | string,
   photoId: string,
-  commentId: number
+  commentId: number,
 ): Promise<void> {
   await client.delete(`${threadPath(albumId, photoId)}comments/${commentId}/`);
 }
@@ -2393,9 +3341,11 @@ export async function deleteAlbumPhotoComment(
 export async function fetchAlbumPhotoLikes(
   client: ApiClient,
   albumId: number | string,
-  photoId: string
+  photoId: string,
 ): Promise<S.AlbumLikes> {
-  const res = await client.get<unknown>(`${threadPath(albumId, photoId)}likes/`);
+  const res = await client.get<unknown>(
+    `${threadPath(albumId, photoId)}likes/`,
+  );
   return parseResponse(S.AlbumLikes, res, "album photo likes");
 }
 
@@ -2404,10 +3354,12 @@ export async function setAlbumPhotoLiked(
   client: ApiClient,
   albumId: number | string,
   photoId: string,
-  liked: boolean
+  liked: boolean,
 ): Promise<S.AlbumLikes> {
   const path = `${threadPath(albumId, photoId)}likes/`;
-  const res = await client.request<unknown>(path, { method: liked ? "PUT" : "DELETE" });
+  const res = await client.request<unknown>(path, {
+    method: liked ? "PUT" : "DELETE",
+  });
   return parseResponse(S.AlbumLikes, res, "set album photo liked");
 }
 
@@ -2415,10 +3367,14 @@ export async function setAlbumPhotoLiked(
 export async function setAlbumMemberCeiling(
   client: ApiClient,
   albumId: number | string,
-  ceiling: S.AlbumMemberCeiling
+  ceiling: S.AlbumMemberCeiling,
 ): Promise<S.UserAlbumRenameResponse> {
   const res = await client.patch<unknown>(`/albums/user/${albumId}/`, ceiling);
-  return parseResponse(S.UserAlbumRenameResponse, res, "set what album members see");
+  return parseResponse(
+    S.UserAlbumRenameResponse,
+    res,
+    "set what album members see",
+  );
 }
 
 /**
@@ -2428,18 +3384,24 @@ export async function setAlbumMemberCeiling(
 /* ---- library shares (a whole library, read-only, #2731) ---------------- */
 
 /** The library shares I gave and the ones I received, every page. */
-export async function fetchLibraryShares(client: ApiClient): Promise<S.LibraryShare[]> {
+export async function fetchLibraryShares(
+  client: ApiClient,
+): Promise<S.LibraryShare[]> {
   const results = await fetchAllPages(client, "/library-shares/");
-  return parseResponse(S.LibrarySharesResponse, { results }, "library shares").results;
+  return parseResponse(S.LibrarySharesResponse, { results }, "library shares")
+    .results;
 }
 
 /** Share my library with `recipientId`; 409 `library_already_shared` when it already is. */
 export async function createLibraryShare(
   client: ApiClient,
   recipientId: number,
-  switches: Partial<S.LibraryShareSwitches> = {}
+  switches: Partial<S.LibraryShareSwitches> = {},
 ): Promise<S.LibraryShare> {
-  const res = await client.post<unknown>("/library-shares/", { recipient_id: recipientId, ...switches });
+  const res = await client.post<unknown>("/library-shares/", {
+    recipient_id: recipientId,
+    ...switches,
+  });
   return parseResponse(S.LibraryShare, res, "library share");
 }
 
@@ -2450,18 +3412,26 @@ export async function createLibraryShare(
 export async function updateLibraryShare(
   client: ApiClient,
   shareId: number,
-  patch: Partial<S.LibraryShareSwitches & Pick<S.LibraryShare, "show_in_timeline">>
+  patch: Partial<
+    S.LibraryShareSwitches & Pick<S.LibraryShare, "show_in_timeline">
+  >,
 ): Promise<S.LibraryShare> {
   const res = await client.patch<unknown>(`/library-shares/${shareId}/`, patch);
   return parseResponse(S.LibraryShare, res, "library share");
 }
 
 /** The owner stops sharing, or the recipient leaves. Answers 204. */
-export async function deleteLibraryShare(client: ApiClient, shareId: number): Promise<void> {
+export async function deleteLibraryShare(
+  client: ApiClient,
+  shareId: number,
+): Promise<void> {
   await client.delete(`/library-shares/${shareId}/`);
 }
 
-export async function leaveSharedAlbum(client: ApiClient, albumId: number | string): Promise<void> {
+export async function leaveSharedAlbum(
+  client: ApiClient,
+  albumId: number | string,
+): Promise<void> {
   await client.post("/useralbum/leave/", { album_id: String(albumId) });
 }
 
@@ -2472,7 +3442,7 @@ export async function setPhotosPublic(
   client: ApiClient,
   imageHashes: string[],
   isPublic: boolean,
-  selectAll?: SelectAllPhotos
+  selectAll?: SelectAllPhotos,
 ): Promise<S.BulkPhotoMutationResponse> {
   const res = await client.post<unknown>("/photosedit/makepublic/", {
     ...photoSelection(imageHashes, selectAll),
@@ -2491,7 +3461,7 @@ export async function setUserAlbumPublic(
     expiresAt?: string | null;
     sharingOptions?: S.PublicSharingOptions;
     onlyIfOpen?: boolean;
-  }
+  },
 ): Promise<S.SetUserAlbumPublicResponse> {
   const res = await client.post<unknown>("/useralbum/makepublic", {
     album_id: String(args.albumId),
@@ -2501,7 +3471,11 @@ export async function setUserAlbumPublic(
     sharing_options: args.sharingOptions,
     ...(args.onlyIfOpen ? { only_if_open: true } : {}),
   });
-  return parseResponse(S.SetUserAlbumPublicResponse, res, "make user album public");
+  return parseResponse(
+    S.SetUserAlbumPublicResponse,
+    res,
+    "make user album public",
+  );
 }
 
 /* ---- faces ------------------------------------------------------------- */
@@ -2519,7 +3493,10 @@ export type FaceListParams = {
   deleted?: boolean;
 };
 
-export async function fetchFaces(client: ApiClient, params: FaceListParams = {}): Promise<S.PersonFaceListResponse> {
+export async function fetchFaces(
+  client: ApiClient,
+  params: FaceListParams = {},
+): Promise<S.PersonFaceListResponse> {
   const query = buildQuery({
     person: params.person ?? 0,
     page: params.page ?? 1,
@@ -2549,12 +3526,14 @@ export async function fetchIncompleteFaces(
     deleted?: boolean;
     /** Only the people in this group of the user's (#1126); "Unknown - Other" still comes last. */
     group?: number;
-  } = {}
+  } = {},
 ): Promise<S.IncompleteFacesResponse> {
   const query = buildQuery({
     inferred: params.inferred ?? false,
     order_by: params.orderBy ?? "confidence",
-    analysis_method: params.inferred ? (params.analysisMethod ?? "clustering") : undefined,
+    analysis_method: params.inferred
+      ? (params.analysisMethod ?? "clustering")
+      : undefined,
     min_confidence: params.minConfidence,
     deleted: params.deleted || undefined,
     group: params.group,
@@ -2569,7 +3548,11 @@ export async function fetchIncompleteFaces(
  */
 export async function fetchFacesReviewCount(
   client: ApiClient,
-  params: { analysisMethod: S.FaceAnalysisMethod; minConfidence: number; group?: number }
+  params: {
+    analysisMethod: S.FaceAnalysisMethod;
+    minConfidence: number;
+    group?: number;
+  },
 ): Promise<S.FacesReviewCountResponse> {
   const query = buildQuery({
     analysis_method: params.analysisMethod,
@@ -2587,20 +3570,31 @@ export async function fetchFacesReviewCount(
 export async function labelFaces(
   client: ApiClient,
   faceIds: number[],
-  personName: string
+  personName: string,
 ): Promise<S.SetFacesLabelResponse> {
-  const res = await client.post<unknown>("/labelfaces", { face_ids: faceIds, person_name: personName });
+  const res = await client.post<unknown>("/labelfaces", {
+    face_ids: faceIds,
+    person_name: personName,
+  });
   return parseResponse(S.SetFacesLabelResponse, res, "label faces");
 }
 
-export async function deleteFaces(client: ApiClient, faceIds: number[]): Promise<S.DeleteFacesResponse> {
+export async function deleteFaces(
+  client: ApiClient,
+  faceIds: number[],
+): Promise<S.DeleteFacesResponse> {
   const res = await client.post<unknown>("/deletefaces", { face_ids: faceIds });
   return parseResponse(S.DeleteFacesResponse, res, "delete faces");
 }
 
 /** Bring deleted faces back to the person each one had (#127); other ids are skipped. */
-export async function restoreFaces(client: ApiClient, faceIds: number[]): Promise<S.RestoreFacesResponse> {
-  const res = await client.post<unknown>("/restore-faces/", { face_ids: faceIds });
+export async function restoreFaces(
+  client: ApiClient,
+  faceIds: number[],
+): Promise<S.RestoreFacesResponse> {
+  const res = await client.post<unknown>("/restore-faces/", {
+    face_ids: faceIds,
+  });
   return parseResponse(S.RestoreFacesResponse, res, "restore faces");
 }
 
@@ -2608,26 +3602,41 @@ export async function restoreFaces(client: ApiClient, faceIds: number[]): Promis
 export async function restoreFaceLabels(
   client: ApiClient,
   faces: readonly S.FaceLabels[],
-  labelledAs: number | null
+  labelledAs: number | null,
 ): Promise<S.RestoreFacesResponse> {
-  const res = await client.post<unknown>("/restore-face-labels/", { faces, labelled_as: labelledAs });
+  const res = await client.post<unknown>("/restore-face-labels/", {
+    faces,
+    labelled_as: labelledAs,
+  });
   return parseResponse(S.RestoreFacesResponse, res, "restore face labels");
 }
 
-export async function trainFaces(client: ApiClient): Promise<S.JobTriggerResponse> {
+export async function trainFaces(
+  client: ApiClient,
+): Promise<S.JobTriggerResponse> {
   return triggerJob(client, "/trainfaces", S.JobTriggerResponse, "train faces");
 }
 
 /** Where a face scan looks (#524): every photo, one folder (and those below it), or some photos. */
-export type FaceScanScope = Record<string, never> | { path: string } | { photo_ids: readonly string[] };
+export type FaceScanScope =
+  Record<string, never> | { path: string } | { photo_ids: readonly string[] };
 
 /**
  * Detect faces again in every photo, or with `scope` in one folder or some photos of the user's
  * (#524). ApiError 403 when face detection is turned off, 400 for a folder outside the library,
  * 404 when none of the photos is the user's.
  */
-export async function scanFaces(client: ApiClient, scope: FaceScanScope = {}): Promise<S.JobTriggerResponse> {
-  return triggerJob(client, "/scanfaces", S.JobTriggerResponse, "scan faces", scope);
+export async function scanFaces(
+  client: ApiClient,
+  scope: FaceScanScope = {},
+): Promise<S.JobTriggerResponse> {
+  return triggerJob(
+    client,
+    "/scanfaces",
+    S.JobTriggerResponse,
+    "scan faces",
+    scope,
+  );
 }
 
 /**
@@ -2642,63 +3651,83 @@ export async function addFace(
   personName: string,
   box: S.NormalizedFaceBox,
   fit?: boolean,
-  thumbnailRevision?: number
+  thumbnailRevision?: number,
 ): Promise<S.AddFaceResponse> {
   const body = {
     photo,
     person_name: personName,
     box,
     ...(fit === undefined ? {} : { fit }),
-    ...(thumbnailRevision === undefined ? {} : { thumbnail_revision: thumbnailRevision }),
+    ...(thumbnailRevision === undefined
+      ? {}
+      : { thumbnail_revision: thumbnailRevision }),
   };
   const res = await client.post<unknown>("/addface", body);
   return parseResponse(S.AddFaceResponse, res, "add face");
 }
 
 /** Every face with an encoding, projected onto three axes for the face cluster chart. */
-export async function fetchClusterFaces(client: ApiClient): Promise<S.ClusterFacesResponse> {
+export async function fetchClusterFaces(
+  client: ApiClient,
+): Promise<S.ClusterFacesResponse> {
   const res = await client.get<unknown>("/clusterfaces");
   return parseResponse(S.ClusterFacesResponse, res, "cluster faces");
 }
 
 /* ---- statistics --------------------------------------------------------- */
 
-export async function fetchCountStats(client: ApiClient): Promise<S.CountStats> {
+export async function fetchCountStats(
+  client: ApiClient,
+): Promise<S.CountStats> {
   const res = await client.get<unknown>("/stats/");
   return parseResponse(S.CountStats, res, "count stats");
 }
 
-export async function fetchCameraStats(client: ApiClient): Promise<S.CameraStats> {
+export async function fetchCameraStats(
+  client: ApiClient,
+): Promise<S.CameraStats> {
   const res = await client.get<unknown>("/camera-stats/");
   return parseResponse(S.CameraStats, res, "camera stats");
 }
 
-export async function fetchLocationSunburst(client: ApiClient): Promise<S.LocationSunburst> {
+export async function fetchLocationSunburst(
+  client: ApiClient,
+): Promise<S.LocationSunburst> {
   const res = await client.get<unknown>("/locationsunburst/");
   return parseResponse(S.LocationSunburst, res, "location tree");
 }
 
-export async function fetchPhotoMonthCounts(client: ApiClient): Promise<S.PhotoMonthCountResponse> {
+export async function fetchPhotoMonthCounts(
+  client: ApiClient,
+): Promise<S.PhotoMonthCountResponse> {
   const res = await client.get<unknown>("/photomonthcounts/");
   return parseResponse(S.PhotoMonthCountResponse, res, "photo month counts");
 }
 
-export async function fetchPhotoDayCounts(client: ApiClient): Promise<S.PhotoDayCountResponse> {
+export async function fetchPhotoDayCounts(
+  client: ApiClient,
+): Promise<S.PhotoDayCountResponse> {
   const res = await client.get<unknown>("/photo-day-counts/");
   return parseResponse(S.PhotoDayCountResponse, res, "photo day counts");
 }
 
-export async function fetchSocialGraph(client: ApiClient): Promise<S.SocialGraph> {
+export async function fetchSocialGraph(
+  client: ApiClient,
+): Promise<S.SocialGraph> {
   const res = await client.get<unknown>("/socialgraph/");
   return parseResponse(S.SocialGraph, res, "social graph");
 }
 
-export async function fetchWordCloud(client: ApiClient): Promise<S.WordCloudResponse> {
+export async function fetchWordCloud(
+  client: ApiClient,
+): Promise<S.WordCloudResponse> {
   const res = await client.get<unknown>("/wordcloud/");
   return parseResponse(S.WordCloudResponse, res, "word cloud");
 }
 
-export async function fetchLocationTimeline(client: ApiClient): Promise<S.LocationTimeline> {
+export async function fetchLocationTimeline(
+  client: ApiClient,
+): Promise<S.LocationTimeline> {
   const res = await client.get<unknown>("/locationtimeline/");
   return parseResponse(S.LocationTimeline, res, "location timeline");
 }
@@ -2712,29 +3741,41 @@ export async function fetchImageTag(client: ApiClient): Promise<S.ImageTag> {
 }
 
 /** Admin: whether a newer release is out, from the last daily check (#2311). Asks nobody else. */
-export async function fetchUpdateStatus(client: ApiClient): Promise<S.UpdateStatus> {
+export async function fetchUpdateStatus(
+  client: ApiClient,
+): Promise<S.UpdateStatus> {
   const res = await client.get<unknown>("/updates/");
   return parseResponse(S.UpdateStatus, res, "update status");
 }
 
-export async function fetchParallelWorkers(client: ApiClient): Promise<S.ParallelWorkers> {
+export async function fetchParallelWorkers(
+  client: ApiClient,
+): Promise<S.ParallelWorkers> {
   const res = await client.get<unknown>("/parallel-workers/");
   return parseResponse(S.ParallelWorkers, res, "parallel workers");
 }
 
-export async function setWorkerIntention(client: ApiClient, intention: S.WorkerIntention): Promise<S.ParallelWorkers> {
+export async function setWorkerIntention(
+  client: ApiClient,
+  intention: S.WorkerIntention,
+): Promise<S.ParallelWorkers> {
   const res = await client.patch<unknown>("/parallel-workers/", { intention });
   return parseResponse(S.ParallelWorkers, res, "parallel workers");
 }
 
 /** Admin: Skip this release; `""` shows the newest release again. Answers the new status. */
-export async function skipRelease(client: ApiClient, version: string): Promise<S.UpdateStatus> {
+export async function skipRelease(
+  client: ApiClient,
+  version: string,
+): Promise<S.UpdateStatus> {
   const res = await client.post<unknown>("/updates/skip/", { version });
   return parseResponse(S.UpdateStatus, res, "skip release");
 }
 
 /** Admin: close the Update available card for a week. Answers the new status. */
-export async function snoozeUpdateNotice(client: ApiClient): Promise<S.UpdateStatus> {
+export async function snoozeUpdateNotice(
+  client: ApiClient,
+): Promise<S.UpdateStatus> {
   const res = await client.post<unknown>("/updates/snooze/", {});
   return parseResponse(S.UpdateStatus, res, "snooze update notice");
 }
@@ -2744,7 +3785,10 @@ export async function snoozeUpdateNotice(client: ApiClient): Promise<S.UpdateSta
  * and unpack it. `install` in the answer and in `fetchUpdateStatus` follows it; 409 `not_supported`
  * elsewhere.
  */
-export async function installUpdate(client: ApiClient, version: string): Promise<S.UpdateStatus> {
+export async function installUpdate(
+  client: ApiClient,
+  version: string,
+): Promise<S.UpdateStatus> {
   const res = await client.post<unknown>("/updates/install/", { version });
   return parseResponse(S.UpdateStatus, res, "install update");
 }
@@ -2753,66 +3797,100 @@ export async function installUpdate(client: ApiClient, version: string): Promise
  * Admin, Windows app (#2788): Restart to update once the download is ready. 409 `job_running` while
  * a job runs, unless `force`.
  */
-export async function restartToUpdate(client: ApiClient, force: boolean): Promise<S.UpdateStatus> {
+export async function restartToUpdate(
+  client: ApiClient,
+  force: boolean,
+): Promise<S.UpdateStatus> {
   const res = await client.post<unknown>("/updates/restart/", { force });
   return parseResponse(S.UpdateStatus, res, "restart to update");
 }
 
-export async function moveToInstalled(client: ApiClient): Promise<S.UpdateStatus> {
+export async function moveToInstalled(
+  client: ApiClient,
+): Promise<S.UpdateStatus> {
   const res = await client.post<unknown>("/updates/move/", {});
   return parseResponse(S.UpdateStatus, res, "move to the installed version");
 }
 
-export async function fetchDesktopApp(client: ApiClient): Promise<S.DesktopApp> {
+export async function fetchDesktopApp(
+  client: ApiClient,
+): Promise<S.DesktopApp> {
   const res = await client.get<unknown>("/desktop-app/");
   return parseResponse(S.DesktopApp, res, "desktop app");
 }
 
-export async function quitDesktopApp(client: ApiClient, force: boolean): Promise<S.DesktopApp> {
+export async function quitDesktopApp(
+  client: ApiClient,
+  force: boolean,
+): Promise<S.DesktopApp> {
   const res = await client.post<unknown>("/desktop-app/quit/", { force });
   return parseResponse(S.DesktopApp, res, "quit desktop app");
 }
 
-export async function startWithComputer(client: ApiClient, on: boolean | null): Promise<S.DesktopApp> {
-  const res = await client.post<unknown>("/desktop-app/start-with-computer/", { on });
+export async function startWithComputer(
+  client: ApiClient,
+  on: boolean | null,
+): Promise<S.DesktopApp> {
+  const res = await client.post<unknown>("/desktop-app/start-with-computer/", {
+    on,
+  });
   return parseResponse(S.DesktopApp, res, "start with computer");
 }
 
-export async function showInFolder(client: ApiClient, photoId: string): Promise<S.ShownInFolder> {
+export async function showInFolder(
+  client: ApiClient,
+  photoId: string,
+): Promise<S.ShownInFolder> {
   const res = await client.post<unknown>(`/photos/${photoId}/show-in-folder/`);
   return parseResponse(S.ShownInFolder, res, "show in folder");
 }
 
 /** Disk space where the server keeps its data (bytes). */
-export async function fetchStorageStats(client: ApiClient): Promise<S.StorageStats> {
+export async function fetchStorageStats(
+  client: ApiClient,
+): Promise<S.StorageStats> {
   const res = await client.get<unknown>("/storagestats/");
   return parseResponse(S.StorageStats, res, "storage stats");
 }
 
-export async function fetchPhotoDrive(client: ApiClient): Promise<S.PhotoDrive> {
+export async function fetchPhotoDrive(
+  client: ApiClient,
+): Promise<S.PhotoDrive> {
   const res = await client.get<unknown>("/photo-drive/");
   return parseResponse(S.PhotoDrive, res, "photo drive");
 }
 
-export async function acceptPhotoDrive(client: ApiClient, path: string): Promise<S.PhotoDrive> {
+export async function acceptPhotoDrive(
+  client: ApiClient,
+  path: string,
+): Promise<S.PhotoDrive> {
   const res = await client.post<unknown>("/photo-drive/", { path });
   return parseResponse(S.PhotoDrive, res, "use the photos on a drive");
 }
 
-export async function dismissPhotoDriveNotice(client: ApiClient): Promise<S.PhotoDrive> {
+export async function dismissPhotoDriveNotice(
+  client: ApiClient,
+): Promise<S.PhotoDrive> {
   const res = await client.delete<unknown>("/photo-drive/");
   return parseResponse(S.PhotoDrive, res, "dismiss the photo drive notice");
 }
 
 /** Admin: the machine and every user's library. */
-export async function fetchServerStats(client: ApiClient): Promise<S.ServerStats> {
+export async function fetchServerStats(
+  client: ApiClient,
+): Promise<S.ServerStats> {
   const res = await client.get<unknown>("/serverstats/");
   return parseResponse(S.ServerStats, res, "server stats");
 }
 
 /** Admin: the last `lines` lines of the server log. ApiError 404 when there is no log file. */
-export async function fetchServerLogs(client: ApiClient, lines: number): Promise<S.ServerLogs> {
-  const res = await client.get<unknown>(`/serverlogs/view${buildQuery({ lines })}`);
+export async function fetchServerLogs(
+  client: ApiClient,
+  lines: number,
+): Promise<S.ServerLogs> {
+  const res = await client.get<unknown>(
+    `/serverlogs/view${buildQuery({ lines })}`,
+  );
   return parseResponse(S.ServerLogs, res, "server logs");
 }
 
@@ -2822,9 +3900,18 @@ export async function fetchServerLogFile(client: ApiClient): Promise<Blob> {
 }
 
 /** Admin: local runtime diagnostics boolean flags. */
-export async function fetchDiagnostics(client: ApiClient, quick = false): Promise<Record<string, boolean>> {
-  const result = await client.get<unknown>(quick ? "/diagnostics/?quick=1" : "/diagnostics/");
-  return parseResponse(z.record(z.string(), z.boolean()), result, "runtime diagnostics");
+export async function fetchDiagnostics(
+  client: ApiClient,
+  quick = false,
+): Promise<Record<string, boolean>> {
+  const result = await client.get<unknown>(
+    quick ? "/diagnostics/?quick=1" : "/diagnostics/",
+  );
+  return parseResponse(
+    z.record(z.string(), z.boolean()),
+    result,
+    "runtime diagnostics",
+  );
 }
 
 /** Admin: export the redacted runtime diagnostics JSON file. */
@@ -2844,30 +3931,65 @@ const DeepDiagnosticsJobSchema = z.object({
 
 export type DeepDiagnosticsJob = z.infer<typeof DeepDiagnosticsJobSchema>;
 
-export async function fetchDiagnosticsState(client: ApiClient): Promise<DeepDiagnosticsJob | null> {
+export async function fetchDiagnosticsState(
+  client: ApiClient,
+): Promise<DeepDiagnosticsJob | null> {
   const result = await client.get<unknown>("/diagnostics/deep/");
-  return parseResponse(z.object({ job: DeepDiagnosticsJobSchema.nullable() }), result, "diagnostics state").job;
+  return parseResponse(
+    z.object({ job: DeepDiagnosticsJobSchema.nullable() }),
+    result,
+    "diagnostics state",
+  ).job;
 }
 
-export async function startDeepDiagnostics(client: ApiClient): Promise<DeepDiagnosticsJob> {
+export async function startDeepDiagnostics(
+  client: ApiClient,
+): Promise<DeepDiagnosticsJob> {
   const result = await client.post<unknown>("/diagnostics/deep/", {});
-  return parseResponse(DeepDiagnosticsJobSchema, result, "start deep diagnostics");
+  return parseResponse(
+    DeepDiagnosticsJobSchema,
+    result,
+    "start deep diagnostics",
+  );
 }
 
-export async function fetchDeepDiagnosticsStatus(client: ApiClient, jobId: string): Promise<DeepDiagnosticsJob> {
-  const result = await client.get<unknown>(`/diagnostics/deep/${encodeURIComponent(jobId)}/`);
-  return parseResponse(DeepDiagnosticsJobSchema, result, "deep diagnostics status");
+export async function fetchDeepDiagnosticsStatus(
+  client: ApiClient,
+  jobId: string,
+): Promise<DeepDiagnosticsJob> {
+  const result = await client.get<unknown>(
+    `/diagnostics/deep/${encodeURIComponent(jobId)}/`,
+  );
+  return parseResponse(
+    DeepDiagnosticsJobSchema,
+    result,
+    "deep diagnostics status",
+  );
 }
 
-export async function cancelDeepDiagnostics(client: ApiClient, jobId: string): Promise<DeepDiagnosticsJob> {
-  const result = await client.post<unknown>(`/diagnostics/deep/${encodeURIComponent(jobId)}/cancel/`, {});
-  return parseResponse(DeepDiagnosticsJobSchema, result, "cancel deep diagnostics");
+export async function cancelDeepDiagnostics(
+  client: ApiClient,
+  jobId: string,
+): Promise<DeepDiagnosticsJob> {
+  const result = await client.post<unknown>(
+    `/diagnostics/deep/${encodeURIComponent(jobId)}/cancel/`,
+    {},
+  );
+  return parseResponse(
+    DeepDiagnosticsJobSchema,
+    result,
+    "cancel deep diagnostics",
+  );
 }
 
 /* ---- health ------------------------------------------------------------- */
 
 const READY: S.BackendReadiness = { state: "ready" };
-const UNREACHABLE: S.BackendNotReady = { state: "unreachable", reasonCode: null, version: null };
+const UNREACHABLE: S.BackendNotReady = {
+  state: "unreachable",
+  reasonCode: null,
+  version: null,
+};
 
 /** A proxy's answer for a server that does not answer (Bad Gateway, Gateway Timeout). */
 const GATEWAY_ERRORS = new Set([502, 504]);
@@ -2880,13 +4002,18 @@ function startupReadiness(body: unknown): S.BackendReadiness {
   const startup = S.StartupStatus.safeParse(body);
   if (!startup.success) return UNREACHABLE;
   const { status, reason_code: reasonCode, version } = startup.data;
-  return { state: status, reasonCode: reasonCode ?? null, version: version ?? null };
+  return {
+    state: status,
+    reasonCode: reasonCode ?? null,
+    version: version ?? null,
+  };
 }
 
 /** What a readiness probe that did not answer 200 says about the server. */
 function readinessFromError(error: unknown): S.BackendReadiness {
   // No answer at all (fetch rejected: server down, network gone), or the proxy answered for it.
-  if (!(error instanceof ApiError) || GATEWAY_ERRORS.has(error.status)) return UNREACHABLE;
+  if (!(error instanceof ApiError) || GATEWAY_ERRORS.has(error.status))
+    return UNREACHABLE;
   // Any other answer comes from the server, so it serves requests again: the app's own error
   // handling takes over from here, rather than a status screen that could never go away.
   return error.status === 503 ? startupReadiness(error.body) : READY;
@@ -2897,7 +4024,9 @@ function readinessFromError(error: unknown): S.BackendReadiness {
  * (its `HealthReady` body is not needed), a 503 from the startup placeholder names its phase
  * (`StartupStatus`), and no answer, a proxy's 502-504 or another 503 is `unreachable`.
  */
-export async function fetchBackendReadiness(client: ApiClient): Promise<S.BackendReadiness> {
+export async function fetchBackendReadiness(
+  client: ApiClient,
+): Promise<S.BackendReadiness> {
   try {
     await client.get<unknown>("/healthz/ready/");
     return READY;
@@ -2909,13 +4038,18 @@ export async function fetchBackendReadiness(client: ApiClient): Promise<S.Backen
 /* ---- services (sidecars) ------------------------------------------------ */
 
 /** Admin: every sidecar service by name. */
-export async function fetchServices(client: ApiClient): Promise<S.ServicesList> {
+export async function fetchServices(
+  client: ApiClient,
+): Promise<S.ServicesList> {
   const res = await client.get<unknown>("/services/");
   return parseResponse(S.ServicesList, res, "services list");
 }
 
 /** Admin: whether one service is turned on and answering. */
-export async function fetchServiceHealth(client: ApiClient, serviceName: string): Promise<S.ServiceHealth> {
+export async function fetchServiceHealth(
+  client: ApiClient,
+  serviceName: string,
+): Promise<S.ServiceHealth> {
   const res = await client.get<unknown>(`/services/${serviceName}/`);
   return parseResponse(S.ServiceHealth, res, `health of ${serviceName}`);
 }
@@ -2924,10 +4058,14 @@ export async function fetchServiceHealth(client: ApiClient, serviceName: string)
 export async function runServiceAction(
   client: ApiClient,
   serviceName: string,
-  action: "start" | "stop"
+  action: "start" | "stop",
 ): Promise<S.ServiceActionResponse> {
   const res = await client.post<unknown>(`/services/${serviceName}/${action}/`);
-  return parseResponse(S.ServiceActionResponse, res, `${action} ${serviceName}`);
+  return parseResponse(
+    S.ServiceActionResponse,
+    res,
+    `${action} ${serviceName}`,
+  );
 }
 
 /* ---- upload (chunked) --------------------------------------------------- */
@@ -2936,12 +4074,17 @@ export async function runServiceAction(
  * Send one chunk of a file: `form_data` holds the chunk (`file`), `offset`, `md5` and, after the
  * first chunk, the `upload_id` the server answered. Answers the upload and the bytes it holds.
  */
-export async function uploadChunk(client: ApiClient, options: S.UploadOptions): Promise<S.UploadResponse> {
+export async function uploadChunk(
+  client: ApiClient,
+  options: S.UploadOptions,
+): Promise<S.UploadResponse> {
   const end = options.offset + options.chunk_size - 1;
   const res = await client.request<unknown>("/upload/", {
     method: "POST",
     body: options.form_data,
-    headers: new Headers({ "Content-Range": `bytes ${options.offset}-${end}/${options.chunk_size}` }),
+    headers: new Headers({
+      "Content-Range": `bytes ${options.offset}-${end}/${options.chunk_size}`,
+    }),
   });
   return parseResponse(S.UploadResponse, res, "upload chunk");
 }
@@ -2952,7 +4095,10 @@ export async function uploadChunk(client: ApiClient, options: S.UploadOptions): 
  * refuses is a 400 with code `album_not_found` or `album_locked`, after which the same upload can
  * be completed again without it.
  */
-export async function completeUpload(client: ApiClient, formData: FormData): Promise<S.UploadCompleteResponse> {
+export async function completeUpload(
+  client: ApiClient,
+  formData: FormData,
+): Promise<S.UploadCompleteResponse> {
   const res = await client.post<unknown>("/upload/complete/", formData);
   return parseResponse(S.UploadCompleteResponse, res, "upload complete");
 }
@@ -2961,7 +4107,10 @@ export async function completeUpload(client: ApiClient, formData: FormData): Pro
  * The upload run is over: the import jobs `/upload/complete/` answered take no more files and finish
  * once their files are processed (#2737). Without it the server seals them after a few idle minutes.
  */
-export async function sealUploadImports(client: ApiClient, jobIds: readonly string[]): Promise<S.UploadSealResponse> {
+export async function sealUploadImports(
+  client: ApiClient,
+  jobIds: readonly string[],
+): Promise<S.UploadSealResponse> {
   const res = await client.post<unknown>("/upload/seal/", { job_ids: jobIds });
   return parseResponse(S.UploadSealResponse, res, "seal upload imports");
 }
@@ -2970,14 +4119,25 @@ export async function sealUploadImports(client: ApiClient, jobIds: readonly stri
  * What the caller's uploads do on the server (#2739): their unfinished import jobs plus `jobIds`,
  * which of `photoIds` are ready, and the follow-ups. Each list is sent as repeated parameters.
  */
-export async function fetchUploadStatus(client: ApiClient, params: S.UploadStatusParams = {}): Promise<S.UploadStatus> {
-  const res = await client.get<unknown>(`/upload/status/${repeatedQuery(params)}`);
+export async function fetchUploadStatus(
+  client: ApiClient,
+  params: S.UploadStatusParams = {},
+): Promise<S.UploadStatus> {
+  const res = await client.get<unknown>(
+    `/upload/status/${repeatedQuery(params)}`,
+  );
   return parseResponse(S.UploadStatus, res, "upload status");
 }
 
 /** `?job_id=a&job_id=b&photo_id=c` for the upload status, or "" without ids. */
-function repeatedQuery({ jobIds = [], photoIds = [] }: S.UploadStatusParams): string {
-  const pairs = [...jobIds.map(id => ["job_id", id]), ...photoIds.map(id => ["photo_id", id])];
+function repeatedQuery({
+  jobIds = [],
+  photoIds = [],
+}: S.UploadStatusParams): string {
+  const pairs = [
+    ...jobIds.map((id) => ["job_id", id]),
+    ...photoIds.map((id) => ["photo_id", id]),
+  ];
   const text = new URLSearchParams(pairs).toString();
   return text ? `?${text}` : "";
 }
@@ -2986,31 +4146,54 @@ function repeatedQuery({ jobIds = [], photoIds = [] }: S.UploadStatusParams): st
  * Whether the user already has a file with this MD5 (the server keys uploads by MD5 plus user id),
  * and that photo's id.
  */
-export async function uploadExists(client: ApiClient, md5: string, userId: number): Promise<S.UploadExistsResponse> {
+export async function uploadExists(
+  client: ApiClient,
+  md5: string,
+  userId: number,
+): Promise<S.UploadExistsResponse> {
   const res = await client.get<unknown>(`/exists/${md5}${userId}`);
   return parseResponse(S.UploadExistsResponse, res, "upload exists");
 }
 
 /* ---- folders ------------------------------------------------------------ */
 
-export async function fetchDirTree(client: ApiClient, path: string): Promise<S.DirTreeResponse> {
+export async function fetchDirTree(
+  client: ApiClient,
+  path: string,
+): Promise<S.DirTreeResponse> {
   // Always sent, blank included; encoded so "&", "#" or "+" in a folder name do not cut it short.
-  const res = await client.get<unknown>(`/dirtree/?path=${encodeURIComponent(path)}`);
+  const res = await client.get<unknown>(
+    `/dirtree/?path=${encodeURIComponent(path)}`,
+  );
   return parseResponse(S.DirTreeResponse, res, "directory tree");
 }
 
-export async function fetchDirTreeOpenedTo(client: ApiClient, path: string): Promise<S.DirTreeResponse> {
-  const res = await client.get<unknown>(`/dirtree/?open=${encodeURIComponent(path)}`);
+export async function fetchDirTreeOpenedTo(
+  client: ApiClient,
+  path: string,
+): Promise<S.DirTreeResponse> {
+  const res = await client.get<unknown>(
+    `/dirtree/?open=${encodeURIComponent(path)}`,
+  );
   return parseResponse(S.DirTreeResponse, res, "directory tree");
 }
 
-export async function createFolder(client: ApiClient, parent: string, name: string): Promise<S.CreatedFolder> {
-  const res = await client.post<unknown>("/dirtree/folders/", { parent_path: parent, name });
+export async function createFolder(
+  client: ApiClient,
+  parent: string,
+  name: string,
+): Promise<S.CreatedFolder> {
+  const res = await client.post<unknown>("/dirtree/folders/", {
+    parent_path: parent,
+    name,
+  });
   return parseResponse(S.CreatedFolder, res, "create folder");
 }
 
 /** The folders at the top of the user's Nextcloud. */
-export async function fetchNextcloudDirs(client: ApiClient): Promise<S.DirTreeResponse> {
+export async function fetchNextcloudDirs(
+  client: ApiClient,
+): Promise<S.DirTreeResponse> {
   const res = await client.get<unknown>("/nextcloud/listdir/?fpath=/");
   return parseResponse(S.DirTreeResponse, res, "Nextcloud directories");
 }
@@ -3018,15 +4201,26 @@ export async function fetchNextcloudDirs(client: ApiClient): Promise<S.DirTreeRe
 /* ---- geocode ------------------------------------------------------------ */
 
 /** Places matching a name, for the location picker (the server asks its geocoder). */
-export async function searchGeocode(client: ApiClient, query: string): Promise<S.GeocodeSearchResponse> {
-  const res = await client.get<unknown>(`/geocode/search?q=${encodeURIComponent(query)}`);
+export async function searchGeocode(
+  client: ApiClient,
+  query: string,
+): Promise<S.GeocodeSearchResponse> {
+  const res = await client.get<unknown>(
+    `/geocode/search?q=${encodeURIComponent(query)}`,
+  );
   return parseResponse(S.GeocodeSearchResponse, res, "geocode search");
 }
 
 /** The place name at a spot, for the location picker before it saves. */
-export async function reverseGeocode(client: ApiClient, lat: number, lon: number): Promise<S.GeocodeReverseResponse> {
+export async function reverseGeocode(
+  client: ApiClient,
+  lat: number,
+  lon: number,
+): Promise<S.GeocodeReverseResponse> {
   const params = new URLSearchParams({ lat: String(lat), lon: String(lon) });
-  const res = await client.get<unknown>(`/geocode/reverse/?${params.toString()}`);
+  const res = await client.get<unknown>(
+    `/geocode/reverse/?${params.toString()}`,
+  );
   return parseResponse(S.GeocodeReverseResponse, res, "reverse geocode");
 }
 
@@ -3040,7 +4234,7 @@ export async function setPhotosLocation(
   client: ApiClient,
   imageHashes: string[],
   location: { lat: number; lon: number; overwrite: boolean },
-  selectAll?: SelectAllPhotos
+  selectAll?: SelectAllPhotos,
 ): Promise<S.SetPhotosLocationResponse> {
   const res = await client.post<unknown>("/photosedit/location/", {
     ...photoSelection(imageHashes, selectAll),
@@ -3053,9 +4247,12 @@ export async function setPhotosLocation(
 export async function fetchLocationSummary(
   client: ApiClient,
   imageHashes: string[],
-  selectAll?: SelectAllPhotos
+  selectAll?: SelectAllPhotos,
 ): Promise<S.LocationSummaryResponse> {
-  const res = await client.post<unknown>("/photos/location-summary/", photoSelection(imageHashes, selectAll));
+  const res = await client.post<unknown>(
+    "/photos/location-summary/",
+    photoSelection(imageHashes, selectAll),
+  );
   return parseResponse(S.LocationSummaryResponse, res, "location summary");
 }
 
@@ -3071,7 +4268,7 @@ export async function setPhotosRights(
   imageHashes: string[],
   rights: S.PhotoRightsUpdate,
   keep: S.RightsKeep,
-  selectAll?: SelectAllPhotos
+  selectAll?: SelectAllPhotos,
 ): Promise<S.SetPhotosRightsResponse> {
   const res = await client.post<unknown>("/photos/rights/", {
     ...photoSelection(imageHashes, selectAll),
@@ -3085,21 +4282,35 @@ export async function setPhotosRights(
 export async function fetchRightsSummary(
   client: ApiClient,
   imageHashes: string[],
-  selectAll?: SelectAllPhotos
+  selectAll?: SelectAllPhotos,
 ): Promise<S.RightsSummaryResponse> {
-  const res = await client.post<unknown>("/photos/rights-summary/", photoSelection(imageHashes, selectAll));
+  const res = await client.post<unknown>(
+    "/photos/rights-summary/",
+    photoSelection(imageHashes, selectAll),
+  );
   return parseResponse(S.RightsSummaryResponse, res, "rights summary");
 }
 
 /** How many of my photos "Apply" of my default rights would reach. */
-export async function fetchRightsDefaultCounts(client: ApiClient): Promise<S.RightsDefaultCountsResponse> {
+export async function fetchRightsDefaultCounts(
+  client: ApiClient,
+): Promise<S.RightsDefaultCountsResponse> {
   const res = await client.get<unknown>("/photos/rights/apply-default/");
-  return parseResponse(S.RightsDefaultCountsResponse, res, "default rights counts");
+  return parseResponse(
+    S.RightsDefaultCountsResponse,
+    res,
+    "default rights counts",
+  );
 }
 
 /** Give my photos my default rights (Settings > Metadata), keeping what `keep` says. */
-export async function applyRightsDefault(client: ApiClient, keep: S.RightsKeep): Promise<S.SetPhotosRightsResponse> {
-  const res = await client.post<unknown>("/photos/rights/apply-default/", { keep });
+export async function applyRightsDefault(
+  client: ApiClient,
+  keep: S.RightsKeep,
+): Promise<S.SetPhotosRightsResponse> {
+  const res = await client.post<unknown>("/photos/rights/apply-default/", {
+    keep,
+  });
   return parseResponse(S.SetPhotosRightsResponse, res, "apply default rights");
 }
 
@@ -3107,42 +4318,78 @@ export async function applyRightsDefault(client: ApiClient, keep: S.RightsKeep):
 export async function fetchLocatedNearbyInTime(
   client: ApiClient,
   from: string,
-  to: string
+  to: string,
 ): Promise<S.LocatedPhotosResponse> {
   const params = new URLSearchParams({ from, to });
-  const res = await client.get<unknown>(`/photos/located-nearby-in-time/?${params.toString()}`);
-  return parseResponse(S.LocatedPhotosResponse, res, "photos located nearby in time");
+  const res = await client.get<unknown>(
+    `/photos/located-nearby-in-time/?${params.toString()}`,
+  );
+  return parseResponse(
+    S.LocatedPhotosResponse,
+    res,
+    "photos located nearby in time",
+  );
 }
 
 /* ---- the Places map (#343) ---------------------------------------------- */
 
 /** A map's view in degrees. `west` greater than `east` is a view across the 180th meridian. */
-export type MapBounds = { south: number; west: number; north: number; east: number };
+export type MapBounds = {
+  south: number;
+  west: number;
+  north: number;
+  east: number;
+};
 
 const boundsQuery = ({ south, west, north, east }: MapBounds) =>
-  new URLSearchParams({ south: String(south), west: String(west), north: String(north), east: String(east) });
+  new URLSearchParams({
+    south: String(south),
+    west: String(west),
+    north: String(north),
+    east: String(east),
+  });
 
 /** Where my photos were taken: one point per spot with the number of photos there. */
-export async function fetchPhotoMapPoints(client: ApiClient, year?: number): Promise<S.PhotoMapPoints> {
-  const query = year === undefined ? "" : `?${new URLSearchParams({ year: String(year) }).toString()}`;
+export async function fetchPhotoMapPoints(
+  client: ApiClient,
+  year?: number,
+): Promise<S.PhotoMapPoints> {
+  const query =
+    year === undefined
+      ? ""
+      : `?${new URLSearchParams({ year: String(year) }).toString()}`;
   const res = await client.get<unknown>(`/photos/map-points/${query}`);
   return parseResponse(S.PhotoMapPoints, res, "photo map points");
 }
 
 /** Every one of my photos taken inside `bounds`, newest first (all pages). */
-export async function fetchPhotosInBounds(client: ApiClient, bounds: MapBounds, year?: number): Promise<S.PigPhoto[]> {
+export async function fetchPhotosInBounds(
+  client: ApiClient,
+  bounds: MapBounds,
+  year?: number,
+): Promise<S.PigPhoto[]> {
   const query = boundsQuery(bounds);
   if (year !== undefined) query.set("year", String(year));
-  const results = await fetchAllPages(client, `/photos/in-bounds/?${query.toString()}`);
+  const results = await fetchAllPages(
+    client,
+    `/photos/in-bounds/?${query.toString()}`,
+  );
   return parseResponse(S.PigPhoto.array(), results, "photos in bounds");
 }
 
 /** The ids of my place albums with a photo inside `bounds`. */
-export async function fetchPlaceAlbumsInBounds(client: ApiClient, bounds: MapBounds, year?: number): Promise<number[]> {
+export async function fetchPlaceAlbumsInBounds(
+  client: ApiClient,
+  bounds: MapBounds,
+  year?: number,
+): Promise<number[]> {
   const query = boundsQuery(bounds);
   if (year !== undefined) query.set("year", String(year));
-  const res = await client.get<unknown>(`/albums/place/in-bounds/?${query.toString()}`);
-  return parseResponse(S.PlaceAlbumsInBounds, res, "place albums in bounds").ids;
+  const res = await client.get<unknown>(
+    `/albums/place/in-bounds/?${query.toString()}`,
+  );
+  return parseResponse(S.PlaceAlbumsInBounds, res, "place albums in bounds")
+    .ids;
 }
 
 /* ---- moving photos (#352) ----------------------------------------------- */
@@ -3152,9 +4399,17 @@ export async function fetchPlaceAlbumsInBounds(client: ApiClient, bounds: MapBou
  * the folder of each one's capture date inside it; and what to do with a name taken there (absent:
  * a 409 `name_conflict`).
  */
-export type MovePhotosTarget = { targetFolder: string; folderPattern?: string; onConflict?: S.MoveOnConflict };
+export type MovePhotosTarget = {
+  targetFolder: string;
+  folderPattern?: string;
+  onConflict?: S.MoveOnConflict;
+};
 
-const moveTargetBody = ({ targetFolder, folderPattern, onConflict }: MovePhotosTarget) => ({
+const moveTargetBody = ({
+  targetFolder,
+  folderPattern,
+  onConflict,
+}: MovePhotosTarget) => ({
   target_folder: targetFolder,
   ...(folderPattern ? { folder_pattern: folderPattern } : {}),
   ...(onConflict ? { on_conflict: onConflict } : {}),
@@ -3165,7 +4420,7 @@ export async function previewPhotosMove(
   client: ApiClient,
   imageHashes: string[],
   target: Omit<MovePhotosTarget, "onConflict">,
-  selectAll?: SelectAllPhotos
+  selectAll?: SelectAllPhotos,
 ): Promise<S.MovePreviewResponse> {
   const res = await client.post<unknown>("/photos/move/preview/", {
     ...photoSelection(imageHashes, selectAll),
@@ -3182,7 +4437,7 @@ export async function movePhotos(
   client: ApiClient,
   imageHashes: string[],
   target: MovePhotosTarget,
-  selectAll?: SelectAllPhotos
+  selectAll?: SelectAllPhotos,
 ): Promise<S.MovePhotosAnswer> {
   const res = await client.post<unknown>("/photos/move/", {
     ...photoSelection(imageHashes, selectAll),
@@ -3198,7 +4453,7 @@ export async function previewPhotosRename(
   client: ApiClient,
   imageHashes: string[],
   pattern: string,
-  selectAll?: SelectAllPhotos
+  selectAll?: SelectAllPhotos,
 ): Promise<S.RenamePreviewResponse> {
   const res = await client.post<unknown>("/photos/rename/preview/", {
     ...photoSelection(imageHashes, selectAll),
@@ -3215,7 +4470,7 @@ export async function renamePhotos(
   client: ApiClient,
   imageHashes: string[],
   pattern: string,
-  selectAll?: SelectAllPhotos
+  selectAll?: SelectAllPhotos,
 ): Promise<S.RenamePhotosAnswer> {
   const res = await client.post<unknown>("/photos/rename/", {
     ...photoSelection(imageHashes, selectAll),
@@ -3225,8 +4480,12 @@ export async function renamePhotos(
 }
 
 /** The subfolders of `path` a move can go to; without it the library folders themselves. */
-export async function fetchMoveFolders(client: ApiClient, path: string | null): Promise<S.LibraryFolderListing> {
-  const query = path === null ? "" : `?${new URLSearchParams({ path }).toString()}`;
+export async function fetchMoveFolders(
+  client: ApiClient,
+  path: string | null,
+): Promise<S.LibraryFolderListing> {
+  const query =
+    path === null ? "" : `?${new URLSearchParams({ path }).toString()}`;
   const res = await client.get<unknown>(`/photos/move/folders/${query}`);
   return parseResponse(S.LibraryFolderListing, res, "move folders");
 }
@@ -3234,7 +4493,10 @@ export async function fetchMoveFolders(client: ApiClient, path: string | null): 
 /* ---- media -------------------------------------------------------------- */
 
 /** Admin: why the web server refused to serve this photo's original. */
-export async function fetchMediaDiagnostics(client: ApiClient, mediaHash: string): Promise<S.MediaDiagnostics> {
+export async function fetchMediaDiagnostics(
+  client: ApiClient,
+  mediaHash: string,
+): Promise<S.MediaDiagnostics> {
   const res = await client.get<unknown>(`/media/diagnostics/${mediaHash}/`);
   return parseResponse(S.MediaDiagnostics, res, "media diagnostics");
 }
@@ -3248,9 +4510,12 @@ export async function fetchMediaDiagnostics(client: ApiClient, mediaHash: string
 export async function fetchMemories(
   client: ApiClient,
   size?: number,
-  options: Readonly<{ birthdays?: boolean }> = {}
+  options: Readonly<{ birthdays?: boolean }> = {},
 ): Promise<S.FetchMemoriesResponse> {
-  const query = buildQuery({ size: size || undefined, birthdays: options.birthdays ? "true" : undefined });
+  const query = buildQuery({
+    size: size || undefined,
+    birthdays: options.birthdays ? "true" : undefined,
+  });
   const res = await client.get<unknown>(`/memories${query}`);
   return parseResponse(S.FetchMemoriesResponse, res, "memories");
 }
@@ -3258,8 +4523,13 @@ export async function fetchMemories(
 /* ---- rewind ------------------------------------------------------------- */
 
 /** The user's year in photos; without `year`, this year (last year in January). */
-export async function fetchRewind(client: ApiClient, year?: number): Promise<S.Rewind> {
-  const res = await client.get<unknown>(year ? `/rewind/${buildQuery({ year })}` : "/rewind/");
+export async function fetchRewind(
+  client: ApiClient,
+  year?: number,
+): Promise<S.Rewind> {
+  const res = await client.get<unknown>(
+    year ? `/rewind/${buildQuery({ year })}` : "/rewind/",
+  );
   return parseResponse(S.Rewind, res, "rewind");
 }
 
@@ -3273,57 +4543,82 @@ export type SyncPullParams = {
 };
 
 function syncQuery(params: SyncPullParams): string {
-  return buildQuery({ cursor: params.cursor ?? undefined, page_size: params.pageSize });
+  return buildQuery({
+    cursor: params.cursor ?? undefined,
+    page_size: params.pageSize,
+  });
 }
 
-export async function syncPhotos(client: ApiClient, params: SyncPullParams = {}): Promise<S.SyncPhotosResponse> {
+export async function syncPhotos(
+  client: ApiClient,
+  params: SyncPullParams = {},
+): Promise<S.SyncPhotosResponse> {
   const res = await client.get<unknown>(`/sync/photos/${syncQuery(params)}`);
   return parseResponse(S.SyncPhotosResponse, res, "sync photos");
 }
 
-export async function syncPersons(client: ApiClient, params: SyncPullParams = {}): Promise<S.SyncPersonsResponse> {
+export async function syncPersons(
+  client: ApiClient,
+  params: SyncPullParams = {},
+): Promise<S.SyncPersonsResponse> {
   const res = await client.get<unknown>(`/sync/persons/${syncQuery(params)}`);
   return parseResponse(S.SyncPersonsResponse, res, "sync persons");
 }
 
 export async function syncUserAlbums(
   client: ApiClient,
-  params: SyncPullParams = {}
+  params: SyncPullParams = {},
 ): Promise<S.SyncUserAlbumsResponse> {
-  const res = await client.get<unknown>(`/sync/albums/user/${syncQuery(params)}`);
+  const res = await client.get<unknown>(
+    `/sync/albums/user/${syncQuery(params)}`,
+  );
   return parseResponse(S.SyncUserAlbumsResponse, res, "sync user albums");
 }
 
 export async function syncAutoAlbums(
   client: ApiClient,
-  params: SyncPullParams = {}
+  params: SyncPullParams = {},
 ): Promise<S.SyncAutoAlbumsResponse> {
-  const res = await client.get<unknown>(`/sync/albums/auto/${syncQuery(params)}`);
+  const res = await client.get<unknown>(
+    `/sync/albums/auto/${syncQuery(params)}`,
+  );
   return parseResponse(S.SyncAutoAlbumsResponse, res, "sync auto albums");
 }
 
 export async function syncThingAlbums(
   client: ApiClient,
-  params: SyncPullParams = {}
+  params: SyncPullParams = {},
 ): Promise<S.SyncThingAlbumsResponse> {
-  const res = await client.get<unknown>(`/sync/albums/thing/${syncQuery(params)}`);
+  const res = await client.get<unknown>(
+    `/sync/albums/thing/${syncQuery(params)}`,
+  );
   return parseResponse(S.SyncThingAlbumsResponse, res, "sync thing albums");
 }
 
 export async function syncPlaceAlbums(
   client: ApiClient,
-  params: SyncPullParams = {}
+  params: SyncPullParams = {},
 ): Promise<S.SyncPlaceAlbumsResponse> {
-  const res = await client.get<unknown>(`/sync/albums/place/${syncQuery(params)}`);
+  const res = await client.get<unknown>(
+    `/sync/albums/place/${syncQuery(params)}`,
+  );
   return parseResponse(S.SyncPlaceAlbumsResponse, res, "sync place albums");
 }
 
-export async function syncTagAlbums(client: ApiClient, params: SyncPullParams = {}): Promise<S.SyncTagAlbumsResponse> {
-  const res = await client.get<unknown>(`/sync/albums/tag/${syncQuery(params)}`);
+export async function syncTagAlbums(
+  client: ApiClient,
+  params: SyncPullParams = {},
+): Promise<S.SyncTagAlbumsResponse> {
+  const res = await client.get<unknown>(
+    `/sync/albums/tag/${syncQuery(params)}`,
+  );
   return parseResponse(S.SyncTagAlbumsResponse, res, "sync tag albums");
 }
 
-export async function syncSharing(client: ApiClient, params: SyncPullParams = {}): Promise<S.SyncSharingResponse> {
+export async function syncSharing(
+  client: ApiClient,
+  params: SyncPullParams = {},
+): Promise<S.SyncSharingResponse> {
   const res = await client.get<unknown>(`/sync/sharing/${syncQuery(params)}`);
   return parseResponse(S.SyncSharingResponse, res, "sync sharing");
 }
@@ -3345,7 +4640,7 @@ export async function setPhotosFavorite(
   client: ApiClient,
   imageHashes: string[],
   favorite: boolean,
-  selectAll?: SelectAllPhotos
+  selectAll?: SelectAllPhotos,
 ): Promise<S.BulkPhotoMutationResponse> {
   const res = await client.post<unknown>("/photosedit/favorite/", {
     ...photoSelection(imageHashes, selectAll),
@@ -3359,9 +4654,12 @@ export async function setPhotosHidden(
   client: ApiClient,
   imageHashes: string[],
   hidden: boolean,
-  selectAll?: SelectAllPhotos
+  selectAll?: SelectAllPhotos,
 ): Promise<S.BulkPhotoMutationResponse> {
-  const res = await client.post<unknown>("/photosedit/hide/", { ...photoSelection(imageHashes, selectAll), hidden });
+  const res = await client.post<unknown>("/photosedit/hide/", {
+    ...photoSelection(imageHashes, selectAll),
+    hidden,
+  });
   return parseResponse(S.BulkPhotoMutationResponse, res, "set hidden");
 }
 
@@ -3370,7 +4668,7 @@ export async function setPhotosOutOfLibrary(
   client: ApiClient,
   imageHashes: string[],
   out: boolean,
-  selectAll?: SelectAllPhotos
+  selectAll?: SelectAllPhotos,
 ): Promise<S.BulkPhotoMutationResponse> {
   const res = await client.post<unknown>("/library/out-of-library/", {
     ...photoSelection(imageHashes, selectAll),
@@ -3380,19 +4678,25 @@ export async function setPhotosOutOfLibrary(
 }
 
 /** The photos this user moved out of the library, newest first. */
-export async function fetchOutOfLibrary(client: ApiClient): Promise<S.OutOfLibraryPhoto[]> {
+export async function fetchOutOfLibrary(
+  client: ApiClient,
+): Promise<S.OutOfLibraryPhoto[]> {
   const rows = await fetchAllPages(client, "/library/out-of-library/list/");
-  return rows.map(row => S.OutOfLibraryPhoto.parse(row));
+  return rows.map((row) => S.OutOfLibraryPhoto.parse(row));
 }
 
 /** What the database file wastes, and whether it may be compacted now (2026-12-03). */
-export async function fetchMaintenanceReport(client: ApiClient): Promise<S.MaintenanceReport> {
+export async function fetchMaintenanceReport(
+  client: ApiClient,
+): Promise<S.MaintenanceReport> {
   const res = await client.get<unknown>("/library/maintenance/");
   return parseResponse(S.MaintenanceReport, res, "maintenance report");
 }
 
 /** Rewrite the database file without its free pages; refused while tasks are queued. */
-export async function runVacuum(client: ApiClient): Promise<S.MaintenanceVacuum> {
+export async function runVacuum(
+  client: ApiClient,
+): Promise<S.MaintenanceVacuum> {
   const res = await client.post<unknown>("/library/maintenance/", {});
   return parseResponse(S.MaintenanceVacuum, res, "vacuum");
 }
@@ -3405,7 +4709,7 @@ export async function setPhotosArchived(
   client: ApiClient,
   imageHashes: string[],
   archived: boolean,
-  selectAll?: SelectAllPhotos
+  selectAll?: SelectAllPhotos,
 ): Promise<S.BulkPhotoMutationResponse> {
   const res = await client.post<unknown>("/photosedit/archive/", {
     ...photoSelection(imageHashes, selectAll),
@@ -3419,7 +4723,7 @@ export async function setPhotosDeleted(
   client: ApiClient,
   imageHashes: string[],
   deleted: boolean,
-  selectAll?: SelectAllPhotos
+  selectAll?: SelectAllPhotos,
 ): Promise<S.BulkPhotoMutationResponse> {
   const res = await client.post<unknown>("/photosedit/setdeleted/", {
     ...photoSelection(imageHashes, selectAll),
@@ -3439,7 +4743,7 @@ export async function setPhotosCategory(
   client: ApiClient,
   imageHashes: string[],
   category: PhotoCategory | "auto",
-  selectAll?: SelectAllPhotos
+  selectAll?: SelectAllPhotos,
 ): Promise<S.BulkPhotoMutationResponse> {
   const res = await client.post<unknown>("/photosedit/category/", {
     ...photoSelection(imageHashes, selectAll),
@@ -3449,19 +4753,29 @@ export async function setPhotosCategory(
 }
 
 /** Delete photos for good, with their files: only those in the trash (by hash, or selected-all). */
-export type PurgeBound = { expectedCount: number; trashedBefore?: string; expectedDigest?: string };
+export type PurgeBound = {
+  expectedCount: number;
+  trashedBefore?: string;
+  expectedDigest?: string;
+};
 
 export async function deletePhotos(
   client: ApiClient,
   imageHashes: string[],
   selectAll?: SelectAllPhotos,
-  bound?: PurgeBound
+  bound?: PurgeBound,
 ): Promise<S.DeletePhotosResponse> {
   const body = {
     ...photoSelection(imageHashes, selectAll),
     ...(selectAll && bound && { expected_count: bound.expectedCount }),
-    ...(selectAll && bound?.trashedBefore !== undefined && { trashed_before: bound.trashedBefore }),
-    ...(selectAll && bound?.expectedDigest !== undefined && { expected_digest: bound.expectedDigest }),
+    ...(selectAll &&
+      bound?.trashedBefore !== undefined && {
+        trashed_before: bound.trashedBefore,
+      }),
+    ...(selectAll &&
+      bound?.expectedDigest !== undefined && {
+        expected_digest: bound.expectedDigest,
+      }),
   };
   const res = await client.delete<unknown>("/photosedit/delete/", body);
   return parseResponse(S.DeletePhotosResponse, res, "delete photos");
@@ -3481,7 +4795,7 @@ export async function deletePhotos(
 export async function setPhotosRating(
   client: ApiClient,
   imageHashes: string[],
-  rating: number
+  rating: number,
 ): Promise<S.BulkPhotoMutationResponse> {
   const res = await client.post<unknown>("/photosedit/rating/", {
     image_hashes: imageHashes,
@@ -3494,7 +4808,7 @@ export async function setPhotosColorLabel(
   client: ApiClient,
   imageHashes: string[],
   colorLabel: S.ColorLabel,
-  selectAll?: SelectAllPhotos
+  selectAll?: SelectAllPhotos,
 ): Promise<S.BulkPhotoMutationResponse> {
   const res = await client.post<unknown>("/photosedit/color-label/", {
     ...photoSelection(imageHashes, selectAll),
@@ -3507,7 +4821,7 @@ export async function setPhotosPick(
   client: ApiClient,
   imageHashes: string[],
   pick: S.Pick,
-  selectAll?: SelectAllPhotos
+  selectAll?: SelectAllPhotos,
 ): Promise<S.BulkPhotoMutationResponse> {
   const res = await client.post<unknown>("/photosedit/pick/", {
     ...photoSelection(imageHashes, selectAll),
@@ -3519,9 +4833,12 @@ export async function setPhotosPick(
 export async function restorePhotoRatings(
   client: ApiClient,
   ratings: Readonly<Record<string, number>>,
-  newRatings: Readonly<Record<string, number>>
+  newRatings: Readonly<Record<string, number>>,
 ): Promise<S.BulkPhotoMutationResponse> {
-  const res = await client.post<unknown>("/photosedit/restore-ratings/", { ratings, new_ratings: newRatings });
+  const res = await client.post<unknown>("/photosedit/restore-ratings/", {
+    ratings,
+    new_ratings: newRatings,
+  });
   return parseResponse(S.BulkPhotoMutationResponse, res, "restore ratings");
 }
 
@@ -3529,7 +4846,7 @@ export async function restorePhotoRatings(
 export async function setPhotoRating(
   client: ApiClient,
   imageHash: string,
-  rating: number
+  rating: number,
 ): Promise<S.BulkPhotoMutationResponse> {
   return setPhotosRating(client, [imageHash], rating);
 }
@@ -3547,7 +4864,7 @@ export async function setPhotoRating(
 export async function setPhotoTimestamp(
   client: ApiClient,
   imageHash: string,
-  timestamp: string | null
+  timestamp: string | null,
 ): Promise<S.PhotoEditResponse> {
   const res = await client.patch<unknown>(`/photos/edit/${imageHash}/`, {
     exif_timestamp: timestamp,
@@ -3570,22 +4887,29 @@ export async function setPhotosDateTime(
   client: ApiClient,
   imageHashes: string[],
   change: DateTimeChange,
-  selectAll?: SelectAllPhotos
+  selectAll?: SelectAllPhotos,
 ): Promise<S.SetPhotosDateTimeResponse> {
   const res = await client.post<unknown>("/photosedit/datetime/", {
     ...photoSelection(imageHashes, selectAll),
     ...change,
   });
-  return parseResponse(S.SetPhotosDateTimeResponse, res, "set photos date and time");
+  return parseResponse(
+    S.SetPhotosDateTimeResponse,
+    res,
+    "set photos date and time",
+  );
 }
 
 /** The dates of a selection (by hash, or selected-all): counts and the oldest and newest dated photo. */
 export async function fetchDateSummary(
   client: ApiClient,
   imageHashes: string[],
-  selectAll?: SelectAllPhotos
+  selectAll?: SelectAllPhotos,
 ): Promise<S.DateSummary> {
-  const res = await client.post<unknown>("/photos/date-summary/", photoSelection(imageHashes, selectAll));
+  const res = await client.post<unknown>(
+    "/photos/date-summary/",
+    photoSelection(imageHashes, selectAll),
+  );
   return parseResponse(S.DateSummary, res, "date summary");
 }
 
@@ -3593,7 +4917,7 @@ export async function fetchDateSummary(
 export async function savePhotoCaption(
   client: ApiClient,
   imageHash: string,
-  caption: string
+  caption: string,
 ): Promise<S.StatusResponse> {
   const res = await client.post<unknown>("/photosedit/savecaption/", {
     image_hash: imageHash,
@@ -3615,12 +4939,23 @@ export type SelectAllPhotos = {
  * Which photos a bulk photo mutation applies to: the hashes, or with `selectAll` the query and its
  * exclusions (`select_all`, `query`, `excluded_hashes`; what is not set is left out).
  */
-function photoSelection(imageHashes: string[], selectAll: SelectAllPhotos | undefined) {
+function photoSelection(
+  imageHashes: string[],
+  selectAll: SelectAllPhotos | undefined,
+) {
   if (!selectAll) return { image_hashes: imageHashes };
-  return { select_all: true, query: selectAll.query, excluded_hashes: selectAll.excludedHashes };
+  return {
+    select_all: true,
+    query: selectAll.query,
+    excluded_hashes: selectAll.excludedHashes,
+  };
 }
 
-function userAlbumPhotosBody(title: string, photoIds: string[], selectAll: SelectAllPhotos | undefined) {
+function userAlbumPhotosBody(
+  title: string,
+  photoIds: string[],
+  selectAll: SelectAllPhotos | undefined,
+) {
   if (!selectAll) return { title, photos: photoIds };
   return {
     title,
@@ -3636,9 +4971,12 @@ export async function createUserAlbum(
   client: ApiClient,
   title: string,
   photoIds: string[],
-  selectAll?: SelectAllPhotos
+  selectAll?: SelectAllPhotos,
 ): Promise<S.CreateUserAlbumResponse> {
-  const res = await client.post<unknown>("/albums/user/edit/", userAlbumPhotosBody(title, photoIds, selectAll));
+  const res = await client.post<unknown>(
+    "/albums/user/edit/",
+    userAlbumPhotosBody(title, photoIds, selectAll),
+  );
   return parseResponse(S.CreateUserAlbumResponse, res, "create user album");
 }
 
@@ -3649,10 +4987,16 @@ export async function createUserAlbum(
 export async function addPhotosToUserAlbumById(
   client: ApiClient,
   albumId: number | string,
-  photoIds: string[]
+  photoIds: string[],
 ): Promise<S.UserAlbumEditResponse> {
-  const res = await client.patch<unknown>(`/albums/user/edit/${albumId}/`, { photos: photoIds });
-  return parseResponse(S.UserAlbumEditResponse, res, "add photos to user album by id");
+  const res = await client.patch<unknown>(`/albums/user/edit/${albumId}/`, {
+    photos: photoIds,
+  });
+  return parseResponse(
+    S.UserAlbumEditResponse,
+    res,
+    "add photos to user album by id",
+  );
 }
 
 /** Add photos (by UUID pk, or a selected-all set) to an existing user album. */
@@ -3661,30 +5005,45 @@ export async function addPhotosToUserAlbum(
   albumId: number | string,
   title: string,
   photoIds: string[],
-  selectAll?: SelectAllPhotos
+  selectAll?: SelectAllPhotos,
 ): Promise<S.UserAlbumEditResponse> {
   const body = userAlbumPhotosBody(title, photoIds, selectAll);
-  const res = await client.patch<unknown>(`/albums/user/edit/${albumId}/`, body);
-  return parseResponse(S.UserAlbumEditResponse, res, "add photos to user album");
+  const res = await client.patch<unknown>(
+    `/albums/user/edit/${albumId}/`,
+    body,
+  );
+  return parseResponse(
+    S.UserAlbumEditResponse,
+    res,
+    "add photos to user album",
+  );
 }
 
 /** Remove photos (by image hash) from a user album. */
 export async function removePhotosFromUserAlbum(
   client: ApiClient,
   albumId: number | string,
-  imageHashes: string[]
+  imageHashes: string[],
 ): Promise<S.UserAlbumEditResponse> {
-  const res = await client.patch<unknown>(`/albums/user/edit/${albumId}/`, { removedPhotos: imageHashes });
-  return parseResponse(S.UserAlbumEditResponse, res, "remove photos from user album");
+  const res = await client.patch<unknown>(`/albums/user/edit/${albumId}/`, {
+    removedPhotos: imageHashes,
+  });
+  return parseResponse(
+    S.UserAlbumEditResponse,
+    res,
+    "remove photos from user album",
+  );
 }
 
 /** Set a user album's cover photo by photo id, or null for the automatic cover. */
 export async function setUserAlbumCover(
   client: ApiClient,
   albumId: number | string,
-  coverPhoto: string | null
+  coverPhoto: string | null,
 ): Promise<S.UserAlbumEditResponse> {
-  const res = await client.patch<unknown>(`/albums/user/edit/${albumId}/`, { cover_photo: coverPhoto });
+  const res = await client.patch<unknown>(`/albums/user/edit/${albumId}/`, {
+    cover_photo: coverPhoto,
+  });
   return parseResponse(S.UserAlbumEditResponse, res, "set user album cover");
 }
 
@@ -3692,9 +5051,11 @@ export async function setUserAlbumCover(
 export async function setUserAlbumLocked(
   client: ApiClient,
   albumId: number | string,
-  locked: boolean
+  locked: boolean,
 ): Promise<S.UserAlbumEditResponse> {
-  const res = await client.patch<unknown>(`/albums/user/edit/${albumId}/`, { locked });
+  const res = await client.patch<unknown>(`/albums/user/edit/${albumId}/`, {
+    locked,
+  });
   return parseResponse(S.UserAlbumEditResponse, res, "lock user album");
 }
 
@@ -3702,21 +5063,26 @@ export async function setUserAlbumLocked(
 export async function renameUserAlbum(
   client: ApiClient,
   albumId: number | string,
-  title: string
+  title: string,
 ): Promise<S.UserAlbumRenameResponse> {
-  const res = await client.patch<unknown>(`/albums/user/${albumId}/`, { title });
+  const res = await client.patch<unknown>(`/albums/user/${albumId}/`, {
+    title,
+  });
   return parseResponse(S.UserAlbumRenameResponse, res, "rename user album");
 }
 
 /** Delete a user album; its photos stay. Answers 204. */
-export async function deleteUserAlbum(client: ApiClient, albumId: number | string): Promise<void> {
+export async function deleteUserAlbum(
+  client: ApiClient,
+  albumId: number | string,
+): Promise<void> {
   await client.delete(`/albums/user/${albumId}/`);
 }
 
 export async function mergeUserAlbums(
   client: ApiClient,
   targetAlbumId: number | string,
-  sourceAlbumIds: Array<number | string>
+  sourceAlbumIds: Array<number | string>,
 ): Promise<S.AlbumUserMergeResponse> {
   const res = await client.post<unknown>("/albums/user/merge/", {
     target_album_id: Number(targetAlbumId),
@@ -3727,24 +5093,37 @@ export async function mergeUserAlbums(
 
 export async function bulkDeleteUserAlbums(
   client: ApiClient,
-  albumIds: Array<number | string>
+  albumIds: Array<number | string>,
 ): Promise<S.AlbumUserBulkDeleteResponse> {
   const res = await client.post<unknown>("/albums/user/bulk-delete/", {
     album_ids: albumIds.map(Number),
   });
-  return parseResponse(S.AlbumUserBulkDeleteResponse, res, "bulk delete user albums");
+  return parseResponse(
+    S.AlbumUserBulkDeleteResponse,
+    res,
+    "bulk delete user albums",
+  );
 }
 
 /* ---- album collections (#1009) ----------------------------------------- */
 
 /** The user's album collections by name, all pages. */
-export async function fetchAlbumCollections(client: ApiClient): Promise<S.AlbumCollection[]> {
+export async function fetchAlbumCollections(
+  client: ApiClient,
+): Promise<S.AlbumCollection[]> {
   const results = await fetchAllPages(client, "/albums/collections/");
-  return parseResponse(S.AlbumCollectionListResponse, { results }, "album collections").results;
+  return parseResponse(
+    S.AlbumCollectionListResponse,
+    { results },
+    "album collections",
+  ).results;
 }
 
 /** Create a collection. A name the user already has (in any letter case) is a 400 on `name`. */
-export async function createAlbumCollection(client: ApiClient, name: string): Promise<S.AlbumCollection> {
+export async function createAlbumCollection(
+  client: ApiClient,
+  name: string,
+): Promise<S.AlbumCollection> {
   const res = await client.post<unknown>("/albums/collections/", { name });
   return parseResponse(S.AlbumCollection, res, "create album collection");
 }
@@ -3753,14 +5132,20 @@ export async function createAlbumCollection(client: ApiClient, name: string): Pr
 export async function renameAlbumCollection(
   client: ApiClient,
   collectionId: number,
-  name: string
+  name: string,
 ): Promise<S.AlbumCollection> {
-  const res = await client.patch<unknown>(`/albums/collections/${collectionId}/`, { name });
+  const res = await client.patch<unknown>(
+    `/albums/collections/${collectionId}/`,
+    { name },
+  );
   return parseResponse(S.AlbumCollection, res, "rename album collection");
 }
 
 /** Delete a collection; its albums stay. Answers 204. */
-export async function deleteAlbumCollection(client: ApiClient, collectionId: number): Promise<void> {
+export async function deleteAlbumCollection(
+  client: ApiClient,
+  collectionId: number,
+): Promise<void> {
   await client.delete(`/albums/collections/${collectionId}/`);
 }
 
@@ -3768,13 +5153,20 @@ export async function deleteAlbumCollection(client: ApiClient, collectionId: num
 export async function setUserAlbumCollections(
   client: ApiClient,
   albumId: number | string,
-  collectionIds: number[]
+  collectionIds: number[],
 ): Promise<S.UserAlbumCollections> {
-  const res = await client.request<unknown>(`/albums/user/${albumId}/collections/`, {
-    method: "PUT",
-    body: { collection_ids: collectionIds },
-  });
-  return parseResponse(S.UserAlbumCollections, res, "set user album collections");
+  const res = await client.request<unknown>(
+    `/albums/user/${albumId}/collections/`,
+    {
+      method: "PUT",
+      body: { collection_ids: collectionIds },
+    },
+  );
+  return parseResponse(
+    S.UserAlbumCollections,
+    res,
+    "set user album collections",
+  );
 }
 
 /**
@@ -3784,14 +5176,19 @@ export async function setUserAlbumCollections(
 export async function setAutoAlbumCover(
   client: ApiClient,
   albumId: number | string,
-  coverPhoto: string | null
+  coverPhoto: string | null,
 ): Promise<S.AutoAlbumEdit> {
-  const res = await client.patch<unknown>(`/albums/auto/${albumId}/`, { cover_photo: coverPhoto });
+  const res = await client.patch<unknown>(`/albums/auto/${albumId}/`, {
+    cover_photo: coverPhoto,
+  });
   return parseResponse(S.AutoAlbumEdit, res, "set event cover");
 }
 
 /** Delete one event album. Answers 204. */
-export async function deleteAutoAlbum(client: ApiClient, albumId: number | string): Promise<void> {
+export async function deleteAutoAlbum(
+  client: ApiClient,
+  albumId: number | string,
+): Promise<void> {
   await client.delete(`/albums/auto/${albumId}/`);
 }
 
@@ -3802,7 +5199,9 @@ export async function deleteAllAutoAlbums(client: ApiClient): Promise<string> {
 }
 
 /** The saved error reports, newest first, at most 30 (admins only, #2938). */
-export async function fetchErrorReports(client: ApiClient): Promise<S.ErrorReport[]> {
+export async function fetchErrorReports(
+  client: ApiClient,
+): Promise<S.ErrorReport[]> {
   const res = await client.get<unknown>("/error-reports/");
   return parseResponse(S.ErrorReport.array(), res, "error reports");
 }
@@ -3812,19 +5211,30 @@ export async function fetchErrorReports(client: ApiClient): Promise<S.ErrorRepor
  * error reporting is off. A 502 when that server refuses it, a 503 `no_error_reporting_server` when
  * there is none.
  */
-export async function sendErrorReport(client: ApiClient, reportId: number): Promise<S.ErrorReport> {
-  const res = await client.post<unknown>(`/error-reports/${reportId}/send/`, {});
+export async function sendErrorReport(
+  client: ApiClient,
+  reportId: number,
+): Promise<S.ErrorReport> {
+  const res = await client.post<unknown>(
+    `/error-reports/${reportId}/send/`,
+    {},
+  );
   return parseResponse(S.ErrorReport, res, "send error report");
 }
 
 /** Send all: every saved report not sent yet, to the same server as Send once. */
-export async function sendAllErrorReports(client: ApiClient): Promise<S.ErrorReportSendAll> {
+export async function sendAllErrorReports(
+  client: ApiClient,
+): Promise<S.ErrorReportSendAll> {
   const res = await client.post<unknown>("/error-reports/send/", {});
   return parseResponse(S.ErrorReportSendAll, res, "send all error reports");
 }
 
 /** Delete one saved report. Answers 204. */
-export async function deleteErrorReport(client: ApiClient, reportId: number): Promise<void> {
+export async function deleteErrorReport(
+  client: ApiClient,
+  reportId: number,
+): Promise<void> {
   await client.delete(`/error-reports/${reportId}/`);
 }
 
@@ -3834,7 +5244,10 @@ export async function deleteAllErrorReports(client: ApiClient): Promise<void> {
 }
 
 /** One saved report's event, exactly as it would be sent, as a JSON file. */
-export async function downloadErrorReport(client: ApiClient, reportId: number): Promise<Blob> {
+export async function downloadErrorReport(
+  client: ApiClient,
+  reportId: number,
+): Promise<Blob> {
   return client.getBlob(`/error-reports/${reportId}/download/`);
 }
 
@@ -3842,8 +5255,13 @@ export async function downloadErrorReport(client: ApiClient, reportId: number): 
  * Forward a browser error (a Sentry envelope, as text) to the server, which scrubs and saves it like
  * its own and sends it on only when an admin chose a server (#2938). Any signed-in user may.
  */
-export async function forwardBrowserErrorReport(client: ApiClient, envelope: string): Promise<S.BrowserErrorReport> {
-  const res = await client.post<unknown>("/error-reports/browser/", { envelope });
+export async function forwardBrowserErrorReport(
+  client: ApiClient,
+  envelope: string,
+): Promise<S.BrowserErrorReport> {
+  const res = await client.post<unknown>("/error-reports/browser/", {
+    envelope,
+  });
   return parseResponse(S.BrowserErrorReport, res, "forward browser error");
 }
 
@@ -3854,18 +5272,25 @@ export async function forwardBrowserErrorReport(client: ApiClient, envelope: str
  * but the status and passphrase ones carries it as `X-Vault-Token`; the server
  * re-checks it, the owner and its expiry on each request.
  */
-const vaultHeaders = (token?: string): Record<string, string> => (token ? { "X-Vault-Token": token } : {});
+const vaultHeaders = (token?: string): Record<string, string> =>
+  token ? { "X-Vault-Token": token } : {};
 
 /** Whether a passphrase is set and whether this client currently holds a grant. */
-export async function fetchVaultStatus(client: ApiClient, token?: string): Promise<S.VaultStatus> {
-  const res = await client.request<unknown>("/vault/status/", { method: "GET", headers: vaultHeaders(token) });
+export async function fetchVaultStatus(
+  client: ApiClient,
+  token?: string,
+): Promise<S.VaultStatus> {
+  const res = await client.request<unknown>("/vault/status/", {
+    method: "GET",
+    headers: vaultHeaders(token),
+  });
   return parseResponse(S.VaultStatus, res, "vault status");
 }
 
 /** Set or replace the passphrase. Replacing it needs the current one and ends every grant. */
 export async function setVaultPassphrase(
   client: ApiClient,
-  data: { passphrase: string; current_passphrase?: string }
+  data: { passphrase: string; current_passphrase?: string },
 ): Promise<S.VaultStatus> {
   const res = await client.post<unknown>("/vault/passphrase/", data);
   return parseResponse(S.VaultStatus, res, "vault passphrase");
@@ -3874,9 +5299,10 @@ export async function setVaultPassphrase(
 /** Unlock with the passphrase or gesture; the answer's token opens the vault for a while. */
 export async function unlockVault(
   client: ApiClient,
-  credentials: string | { passphrase?: string; gesture?: number[] }
+  credentials: string | { passphrase?: string; gesture?: number[] },
 ): Promise<S.VaultUnlock> {
-  const payload = typeof credentials === "string" ? { passphrase: credentials } : credentials;
+  const payload =
+    typeof credentials === "string" ? { passphrase: credentials } : credentials;
   const res = await client.post<unknown>("/vault/unlock/", payload);
   return parseResponse(S.VaultUnlock, res, "vault unlock");
 }
@@ -3890,7 +5316,7 @@ export async function updateVaultGesture(
     default_unlock_method?: "passphrase" | "gesture";
     clear?: boolean;
   },
-  token: string
+  token: string,
 ): Promise<S.VaultStatus> {
   const res = await client.request<unknown>("/vault/gesture/", {
     method: "POST",
@@ -3909,14 +5335,21 @@ export async function lockVault(client: ApiClient): Promise<void> {
  * The vault's albums, every page (1.6.0.30: an album list longer than one page
  * was cut short). The grant goes with each page, not only the first.
  */
-export async function fetchVaultAlbums(client: ApiClient, token: string): Promise<S.VaultAlbum[]> {
+export async function fetchVaultAlbums(
+  client: ApiClient,
+  token: string,
+): Promise<S.VaultAlbum[]> {
   const rows = await fetchAllPages(client, "/vault/albums/?page_size=200", {
     headers: vaultHeaders(token),
   });
   return parseResponse(S.VaultAlbum.array(), rows, "vault albums");
 }
 
-export async function createVaultAlbum(client: ApiClient, title: string, token: string): Promise<S.VaultAlbum> {
+export async function createVaultAlbum(
+  client: ApiClient,
+  title: string,
+  token: string,
+): Promise<S.VaultAlbum> {
   const res = await client.request<unknown>("/vault/albums/", {
     method: "POST",
     body: { title },
@@ -3926,10 +5359,18 @@ export async function createVaultAlbum(client: ApiClient, title: string, token: 
 }
 
 /** One album's items, every page (1.6.0.30). */
-export async function fetchVaultAlbumItems(client: ApiClient, albumId: number, token: string): Promise<S.VaultItem[]> {
-  const rows = await fetchAllPages(client, `/vault/albums/${albumId}/items/?page_size=200`, {
-    headers: vaultHeaders(token),
-  });
+export async function fetchVaultAlbumItems(
+  client: ApiClient,
+  albumId: number,
+  token: string,
+): Promise<S.VaultItem[]> {
+  const rows = await fetchAllPages(
+    client,
+    `/vault/albums/${albumId}/items/?page_size=200`,
+    {
+      headers: vaultHeaders(token),
+    },
+  );
   return parseResponse(S.VaultItem.array(), rows, "vault items");
 }
 
@@ -3940,7 +5381,12 @@ export async function fetchVaultAlbumItems(client: ApiClient, albumId: number, t
 export async function fetchVaultRoam(
   client: ApiClient,
   token: string,
-  options: { albumId?: number | null; count?: number; videosOnly?: boolean; exclude?: readonly number[] } = {}
+  options: {
+    albumId?: number | null;
+    count?: number;
+    videosOnly?: boolean;
+    exclude?: readonly number[];
+  } = {},
 ): Promise<S.VaultItem[]> {
   const res = await client.request<unknown>(
     `/vault/roam/${buildQuery({
@@ -3949,7 +5395,7 @@ export async function fetchVaultRoam(
       videos_only: options.videosOnly ? "true" : undefined,
       exclude: options.exclude,
     })}`,
-    { method: "GET", headers: vaultHeaders(token) }
+    { method: "GET", headers: vaultHeaders(token) },
   );
   return parseResponse(S.VaultItem.array(), res, "vault roam");
 }
@@ -3960,12 +5406,13 @@ export async function uploadVaultItem(
   albumId: number | null,
   file: File,
   token: string,
-  targetFolder?: string
+  targetFolder?: string,
 ): Promise<S.VaultUpload> {
   const form = new FormData();
   form.append("file", file);
   if (targetFolder) form.append("target_folder", targetFolder);
-  const url = albumId === null ? "/vault/items/" : `/vault/albums/${albumId}/items/`;
+  const url =
+    albumId === null ? "/vault/items/" : `/vault/albums/${albumId}/items/`;
   const res = await client.request<unknown>(url, {
     method: "POST",
     body: form,
@@ -3983,10 +5430,11 @@ export async function importVaultPhotos(
   albumId: number | null,
   imageHashes: string[],
   token: string,
-  selectAll?: SelectAllPhotos
+  selectAll?: SelectAllPhotos,
 ): Promise<S.VaultImportResult> {
   const selectionBody = photoSelection(imageHashes, selectAll);
-  const body = albumId === null ? selectionBody : { album_id: albumId, ...selectionBody };
+  const body =
+    albumId === null ? selectionBody : { album_id: albumId, ...selectionBody };
   const res = await client.request<unknown>("/vault/import/", {
     method: "POST",
     body,
@@ -3996,7 +5444,10 @@ export async function importVaultPhotos(
 }
 
 /** Pending background thumbnail generation count for the unlocked private space. */
-export async function fetchVaultThumbStatus(client: ApiClient, token: string): Promise<S.VaultThumbStatus> {
+export async function fetchVaultThumbStatus(
+  client: ApiClient,
+  token: string,
+): Promise<S.VaultThumbStatus> {
   const res = await client.request<unknown>("/vault/thumbs/status/", {
     method: "GET",
     headers: vaultHeaders(token),
@@ -4005,7 +5456,10 @@ export async function fetchVaultThumbStatus(client: ApiClient, token: string): P
 }
 
 /** Every item of the space, across albums: the "All" view, every page (1.6.0.30). */
-export async function fetchVaultItems(client: ApiClient, token: string): Promise<S.VaultItem[]> {
+export async function fetchVaultItems(
+  client: ApiClient,
+  token: string,
+): Promise<S.VaultItem[]> {
   const rows = await fetchAllPages(client, "/vault/items/?page_size=200", {
     headers: vaultHeaders(token),
   });
@@ -4013,10 +5467,17 @@ export async function fetchVaultItems(client: ApiClient, token: string): Promise
 }
 
 /** Items in the private space's own trash, every page. */
-export async function fetchVaultTrashedItems(client: ApiClient, token: string): Promise<S.VaultItem[]> {
-  const rows = await fetchAllPages(client, "/vault/items/?trashed=true&page_size=200", {
-    headers: vaultHeaders(token),
-  });
+export async function fetchVaultTrashedItems(
+  client: ApiClient,
+  token: string,
+): Promise<S.VaultItem[]> {
+  const rows = await fetchAllPages(
+    client,
+    "/vault/items/?trashed=true&page_size=200",
+    {
+      headers: vaultHeaders(token),
+    },
+  );
   return parseResponse(S.VaultItem.array(), rows, "vault trashed items");
 }
 
@@ -4025,7 +5486,7 @@ export async function trashVaultItems(
   client: ApiClient,
   itemIds: number[],
   trashed: boolean,
-  token: string
+  token: string,
 ): Promise<{ updated: number }> {
   return client.request<{ updated: number }>("/vault/items/trash/", {
     method: "POST",
@@ -4038,7 +5499,7 @@ export async function trashVaultItems(
 export async function moveOutVaultItems(
   client: ApiClient,
   itemIds: number[],
-  token: string
+  token: string,
 ): Promise<{ moved: number }> {
   return client.request<{ moved: number }>("/vault/items/move-out/", {
     method: "POST",
@@ -4051,7 +5512,7 @@ export async function moveOutVaultItems(
 export async function purgeVaultItems(
   client: ApiClient,
   itemIds: number[],
-  token: string
+  token: string,
 ): Promise<{ purged: number }> {
   return client.request<{ purged: number }>("/vault/items/purge/", {
     method: "POST",
@@ -4064,7 +5525,7 @@ export async function purgeVaultItems(
 export async function fetchVaultNames(
   client: ApiClient,
   token: string,
-  options: { query?: string; albumId?: number | null } = {}
+  options: { query?: string; albumId?: number | null } = {},
 ): Promise<S.VaultNameListResponse> {
   const params = new URLSearchParams();
   if (options.query?.trim()) params.set("q", options.query.trim());
@@ -4072,14 +5533,21 @@ export async function fetchVaultNames(
     params.set("album_id", String(options.albumId));
   }
   const suffix = params.toString();
-  const res = await client.request<unknown>(`/vault/names/${suffix ? `?${suffix}` : ""}`, {
-    headers: vaultHeaders(token),
-  });
+  const res = await client.request<unknown>(
+    `/vault/names/${suffix ? `?${suffix}` : ""}`,
+    {
+      headers: vaultHeaders(token),
+    },
+  );
   return parseResponse(S.VaultNameListResponse, res, "vault names");
 }
 
 /** Mint a single short-lived signed file URL on demand for one named vault item. */
-export async function pullVaultItem(client: ApiClient, itemId: number, token: string): Promise<S.VaultItem> {
+export async function pullVaultItem(
+  client: ApiClient,
+  itemId: number,
+  token: string,
+): Promise<S.VaultItem> {
   const res = await client.request<unknown>(`/vault/items/${itemId}/pull/`, {
     headers: vaultHeaders(token),
   });
@@ -4087,7 +5555,11 @@ export async function pullVaultItem(client: ApiClient, itemId: number, token: st
 }
 
 /** Delete one item: its file and its still go with it. */
-export async function deleteVaultItem(client: ApiClient, itemId: number, token: string): Promise<void> {
+export async function deleteVaultItem(
+  client: ApiClient,
+  itemId: number,
+  token: string,
+): Promise<void> {
   await client.request<unknown>(`/vault/items/${itemId}/`, {
     method: "DELETE",
     headers: vaultHeaders(token),
@@ -4095,7 +5567,11 @@ export async function deleteVaultItem(client: ApiClient, itemId: number, token: 
 }
 
 /** Delete an album and everything in it. */
-export async function deleteVaultAlbum(client: ApiClient, albumId: number, token: string): Promise<void> {
+export async function deleteVaultAlbum(
+  client: ApiClient,
+  albumId: number,
+  token: string,
+): Promise<void> {
   await client.request<unknown>(`/vault/albums/${albumId}/`, {
     method: "DELETE",
     headers: vaultHeaders(token),
@@ -4106,7 +5582,11 @@ const IdleScheduleStatusSchema = z.object({
   enabled: z.boolean(),
   idle_minutes: z.number(),
   yield_on_active: z.boolean(),
-  tasks: z.object({ scan_photos: z.boolean(), scan_faces: z.boolean(), cluster_faces: z.boolean() }),
+  tasks: z.object({
+    scan_photos: z.boolean(),
+    scan_faces: z.boolean(),
+    cluster_faces: z.boolean(),
+  }),
   hourly_hits: z.array(z.number()),
   learned_quiet_hours: z.array(z.number()),
   idle_seconds: z.number(),
@@ -4126,14 +5606,24 @@ export type IdleSchedulePatch = {
 };
 
 /** Read the smart idle auto-scheduler status and learned 24h activity histogram. */
-export async function fetchIdleSchedule(client: ApiClient): Promise<IdleScheduleStatus> {
-  const result = await client.request<unknown>("/admin/idle-schedule/", { method: "GET" });
+export async function fetchIdleSchedule(
+  client: ApiClient,
+): Promise<IdleScheduleStatus> {
+  const result = await client.request<unknown>("/admin/idle-schedule/", {
+    method: "GET",
+  });
   return parseResponse(IdleScheduleStatusSchema, result, "IdleScheduleStatus");
 }
 
 /** Update smart idle auto-scheduler settings or reset learned activity. */
-export async function updateIdleSchedule(client: ApiClient, patch: IdleSchedulePatch): Promise<IdleScheduleStatus> {
-  const result = await client.request<unknown>("/admin/idle-schedule/", { method: "POST", body: patch });
+export async function updateIdleSchedule(
+  client: ApiClient,
+  patch: IdleSchedulePatch,
+): Promise<IdleScheduleStatus> {
+  const result = await client.request<unknown>("/admin/idle-schedule/", {
+    method: "POST",
+    body: patch,
+  });
   return parseResponse(IdleScheduleStatusSchema, result, "IdleScheduleStatus");
 }
 
@@ -4204,7 +5694,9 @@ const AIRestoreStartResponseSchema = z.object({
   job_id: z.string(),
   job_ids: z.array(z.string()),
 });
-export type AIRestoreStartResponse = z.infer<typeof AIRestoreStartResponseSchema>;
+export type AIRestoreStartResponse = z.infer<
+  typeof AIRestoreStartResponseSchema
+>;
 
 const AIRestoreJobStatusSchema = z.object({
   job_id: z.string(),
@@ -4227,74 +5719,129 @@ const AIRestoreJobStatusSchema = z.object({
 export type AIRestoreJobStatus = z.infer<typeof AIRestoreJobStatusSchema>;
 
 /** Read AI temporal restoration settings (full config for admins, public defaults for users). */
-export async function fetchAIRestoreConfig(client: ApiClient): Promise<AIRestoreConfig> {
-  const result = await client.request<unknown>("/ai-restore/config/", { method: "GET" });
+export async function fetchAIRestoreConfig(
+  client: ApiClient,
+): Promise<AIRestoreConfig> {
+  const result = await client.request<unknown>("/ai-restore/config/", {
+    method: "GET",
+  });
   return parseResponse(AIRestoreConfigSchema, result, "AIRestoreConfig");
 }
 
 /** Update AI temporal restoration settings (admin only). */
-export async function updateAIRestoreConfig(client: ApiClient, patch: AIRestoreConfigPatch): Promise<AIRestoreConfig> {
-  const result = await client.request<unknown>("/ai-restore/config/", { method: "POST", body: patch });
+export async function updateAIRestoreConfig(
+  client: ApiClient,
+  patch: AIRestoreConfigPatch,
+): Promise<AIRestoreConfig> {
+  const result = await client.request<unknown>("/ai-restore/config/", {
+    method: "POST",
+    body: patch,
+  });
   return parseResponse(AIRestoreConfigSchema, result, "AIRestoreConfig");
 }
 
 /** Test connectivity to a ComfyUI server (admin only). */
-export async function testAIRestoreConnection(client: ApiClient, comfyuiUrl?: string): Promise<AIRestoreTestResult> {
+export async function testAIRestoreConnection(
+  client: ApiClient,
+  comfyuiUrl?: string,
+): Promise<AIRestoreTestResult> {
   const result = await client.request<unknown>("/ai-restore/test/", {
     method: "POST",
     body: comfyuiUrl !== undefined ? { comfyui_url: comfyuiUrl } : {},
   });
-  return parseResponse(AIRestoreTestResultSchema, result, "AIRestoreTestResult");
+  return parseResponse(
+    AIRestoreTestResultSchema,
+    result,
+    "AIRestoreTestResult",
+  );
 }
 
 /** Start a non-destructive AI temporal restoration job for a photo or video. */
 export async function startAIRestore(
   client: ApiClient,
-  payload: AIRestoreStartRequest
+  payload: AIRestoreStartRequest,
 ): Promise<AIRestoreStartResponse> {
-  const result = await client.request<unknown>("/ai-restore/start/", { method: "POST", body: payload });
-  return parseResponse(AIRestoreStartResponseSchema, result, "AIRestoreStartResponse");
+  const result = await client.request<unknown>("/ai-restore/start/", {
+    method: "POST",
+    body: payload,
+  });
+  return parseResponse(
+    AIRestoreStartResponseSchema,
+    result,
+    "AIRestoreStartResponse",
+  );
 }
 
 /** Poll status of an AI temporal restoration job. */
-export async function fetchAIRestoreJobStatus(client: ApiClient, jobId: string): Promise<AIRestoreJobStatus> {
-  const result = await client.request<unknown>(`/ai-restore/jobs/${encodeURIComponent(jobId)}/`, { method: "GET" });
+export async function fetchAIRestoreJobStatus(
+  client: ApiClient,
+  jobId: string,
+): Promise<AIRestoreJobStatus> {
+  const result = await client.request<unknown>(
+    `/ai-restore/jobs/${encodeURIComponent(jobId)}/`,
+    { method: "GET" },
+  );
   return parseResponse(AIRestoreJobStatusSchema, result, "AIRestoreJobStatus");
 }
 
 /* ---- optional components (on-demand download) ---------------------------- */
 
 export type OptionalComponentStatus =
-  "not_installed" | "downloading" | "verifying" | "installed" | "error" | "cancelled";
+  | "not_installed"
+  | "downloading"
+  | "verifying"
+  | "installed"
+  | "error"
+  | "cancelled";
 
 export type OptionalComponentInfo = S.OptionalComponentInfo;
 
-export async function fetchOptionalComponents(client: ApiClient): Promise<{ components: OptionalComponentInfo[] }> {
+export async function fetchOptionalComponents(
+  client: ApiClient,
+): Promise<{ components: OptionalComponentInfo[] }> {
   return parseResponse(
     S.OptionalComponentList,
     await client.get<unknown>("/optional-components/"),
-    "optional components"
+    "optional components",
   );
 }
 
-export async function installOptionalComponent(client: ApiClient, componentId: string): Promise<OptionalComponentInfo> {
-  return client.request<OptionalComponentInfo>(`/optional-components/${encodeURIComponent(componentId)}/install/`, {
-    method: "POST",
-    body: {},
-  });
+export async function installOptionalComponent(
+  client: ApiClient,
+  componentId: string,
+): Promise<OptionalComponentInfo> {
+  return client.request<OptionalComponentInfo>(
+    `/optional-components/${encodeURIComponent(componentId)}/install/`,
+    {
+      method: "POST",
+      body: {},
+    },
+  );
 }
 
-export async function cancelOptionalComponent(client: ApiClient, componentId: string): Promise<OptionalComponentInfo> {
-  return client.request<OptionalComponentInfo>(`/optional-components/${encodeURIComponent(componentId)}/cancel/`, {
-    method: "POST",
-    body: {},
-  });
+export async function cancelOptionalComponent(
+  client: ApiClient,
+  componentId: string,
+): Promise<OptionalComponentInfo> {
+  return client.request<OptionalComponentInfo>(
+    `/optional-components/${encodeURIComponent(componentId)}/cancel/`,
+    {
+      method: "POST",
+      body: {},
+    },
+  );
 }
 
-export async function removeOptionalComponent(client: ApiClient, componentId: string): Promise<OptionalComponentInfo> {
-  return client.request<OptionalComponentInfo>(`/optional-components/${encodeURIComponent(componentId)}/`, {
-    method: "DELETE",
-  });
+export async function removeOptionalComponent(
+  client: ApiClient,
+  componentId: string,
+): Promise<OptionalComponentInfo> {
+  return client.request<OptionalComponentInfo>(
+    `/optional-components/${encodeURIComponent(componentId)}/`,
+    {
+      method: "DELETE",
+    },
+  );
 }
 
 /* ---- the library in one flat order -------------------------------------- */
@@ -4304,7 +5851,10 @@ export async function removeOptionalComponent(client: ApiClient, componentId: st
  * time: the sorted view of the main library page (1.6.0.25). The filters are
  * the timeline's, so the sorted list holds what the day list holds.
  */
-export async function fetchOrderedLibrary(client: ApiClient, query: S.LibraryOrderQuery): Promise<S.OrderedPhotoPage> {
+export async function fetchOrderedLibrary(
+  client: ApiClient,
+  query: S.LibraryOrderQuery,
+): Promise<S.OrderedPhotoPage> {
   const params = buildQuery({
     order_by: query.orderBy,
     desc: query.desc ? "true" : "false",
@@ -4322,85 +5872,143 @@ export async function fetchOrderedLibrary(client: ApiClient, query: S.LibraryOrd
   return parseResponse(S.OrderedPhotoPage, res, "the ordered library");
 }
 
-export async function fetchVideoDatePreview(client: ApiClient): Promise<S.VideoDateResult> {
+export async function fetchVideoDatePreview(
+  client: ApiClient,
+): Promise<S.VideoDateResult> {
   return parseResponse(
     S.VideoDateResult,
     await client.get<unknown>("/photos/video-date-repair/"),
-    "video date preview"
+    "video date preview",
   );
 }
-export async function repairVideoDates(client: ApiClient): Promise<S.VideoDateResult> {
+export async function repairVideoDates(
+  client: ApiClient,
+): Promise<S.VideoDateResult> {
   return parseResponse(
     S.VideoDateResult,
     await client.post<unknown>("/photos/video-date-repair/"),
-    "video date repair"
+    "video date repair",
   );
 }
 export async function fetchOcrDrawer(
   client: ApiClient,
   kind: string,
   q: string,
-  page: number
+  page: number,
 ): Promise<S.OcrDrawerPage> {
   return parseResponse(
     S.OcrDrawerPage,
-    await client.get<unknown>(`/photos/ocr-drawer/?${new URLSearchParams({ kind, q, page: String(page) })}`),
-    "OCR drawer"
+    await client.get<unknown>(
+      `/photos/ocr-drawer/?${new URLSearchParams({ kind, q, page: String(page) })}`,
+    ),
+    "OCR drawer",
   );
 }
 
-export async function fetchSimilarImages(client: ApiClient, hash: string): Promise<S.SimilarPage> {
+export async function fetchSimilarImages(
+  client: ApiClient,
+  hash: string,
+): Promise<S.SimilarPage> {
   return parseResponse(
     S.SimilarPage,
-    await client.get<unknown>(`/windows/photos/${encodeURIComponent(hash)}/similar/`),
-    "similar images"
+    await client.get<unknown>(
+      `/windows/photos/${encodeURIComponent(hash)}/similar/`,
+    ),
+    "similar images",
   );
 }
 
-export async function fetchEventRecaps(client: ApiClient): Promise<S.EventRecaps> {
-  return parseResponse(S.EventRecaps, await client.get<unknown>("/windows/story/"), "event recaps");
+export async function fetchEventRecaps(
+  client: ApiClient,
+): Promise<S.EventRecaps> {
+  return parseResponse(
+    S.EventRecaps,
+    await client.get<unknown>("/windows/story/"),
+    "event recaps",
+  );
 }
 
-export async function createStory(client: ApiClient, source: object): Promise<S.StoryDraft> {
-  return parseResponse(S.StoryDraft, await client.post<unknown>("/windows/story/", source), "story draft");
+export async function createStory(
+  client: ApiClient,
+  source: object,
+): Promise<S.StoryDraft> {
+  return parseResponse(
+    S.StoryDraft,
+    await client.post<unknown>("/windows/story/", source),
+    "story draft",
+  );
 }
 
 const smartPickUrl = "/windows/smart-pick/";
 
-export async function fetchSmartPick(client: ApiClient, kind: "burst" | "duplicate", group: string) {
-  const result = await client.get<unknown>(smartPickUrl + "?" + new URLSearchParams({ kind, group }));
+export async function fetchSmartPick(
+  client: ApiClient,
+  kind: "burst" | "duplicate",
+  group: string,
+) {
+  const result = await client.get<unknown>(
+    smartPickUrl + "?" + new URLSearchParams({ kind, group }),
+  );
   return result ? parseResponse(S.SmartPickResult, result, "smart pick") : null;
 }
 
-export function keepSmartPick(client: ApiClient, kind: "burst" | "duplicate", group: string, pick: S.SmartPickResult) {
+export function keepSmartPick(
+  client: ApiClient,
+  kind: "burst" | "duplicate",
+  group: string,
+  pick: S.SmartPickResult,
+) {
   return client.request<void>(smartPickUrl, {
     method: "POST",
     body: { kind, group, members: pick.members, best: pick.best },
   });
 }
 
-export async function fetchCleanupPool(client: ApiClient, pool: string, cursor?: string): Promise<S.CleanupPage> {
+export async function fetchCleanupPool(
+  client: ApiClient,
+  pool: string,
+  cursor?: string,
+): Promise<S.CleanupPage> {
   return parseResponse(
     S.CleanupPage,
-    await client.get<unknown>(`/windows/cleanup/?pool=${encodeURIComponent(pool)}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`),
-    "cleanup pool"
+    await client.get<unknown>(
+      `/windows/cleanup/?pool=${encodeURIComponent(pool)}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`,
+    ),
+    "cleanup pool",
   );
 }
 
-export async function drawBlindBox(client: ApiClient, restart = false): Promise<S.BlindBoxResponse> {
+export async function drawBlindBox(
+  client: ApiClient,
+  restart = false,
+): Promise<S.BlindBoxResponse> {
   const url = restart ? "/windows/blind-box/?restart=1" : "/windows/blind-box/";
-  return parseResponse(S.BlindBoxResponse, await client.post<unknown>(url, {}), "blind box");
+  return parseResponse(
+    S.BlindBoxResponse,
+    await client.post<unknown>(url, {}),
+    "blind box",
+  );
 }
 
-export async function fetchBlindBox(client: ApiClient, exclude: string[] = []): Promise<S.BlindBoxResponse> {
-  const query = exclude.length > 0 ? `?exclude=${encodeURIComponent(exclude.join(","))}` : "";
-  return parseResponse(S.BlindBoxResponse, await client.get<unknown>(`/windows/blind-box/${query}`), "blind box");
+export async function fetchBlindBox(
+  client: ApiClient,
+  exclude: string[] = [],
+): Promise<S.BlindBoxResponse> {
+  const query =
+    exclude.length > 0
+      ? `?exclude=${encodeURIComponent(exclude.join(","))}`
+      : "";
+  return parseResponse(
+    S.BlindBoxResponse,
+    await client.get<unknown>(`/windows/blind-box/${query}`),
+    "blind box",
+  );
 }
 
 export async function fetchYearCompare(
   client: ApiClient,
   mode: S.YearCompareMode = "auto",
-  exclude: string[] = []
+  exclude: string[] = [],
 ): Promise<S.YearCompareResponse> {
   const params = new URLSearchParams({ mode });
   if (exclude.length > 0) {
@@ -4409,6 +6017,6 @@ export async function fetchYearCompare(
   return parseResponse(
     S.YearCompareResponse,
     await client.get<unknown>(`/windows/year-compare/?${params}`),
-    "year compare"
+    "year compare",
   );
 }

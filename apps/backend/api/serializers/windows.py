@@ -297,3 +297,54 @@ class DuplicateMetaResponse(s.Serializer):
     note = s.CharField(allow_null=True, allow_blank=True)
     user_tags = s.ListField(child=s.CharField())
     match_reasons = s.ListField(child=s.CharField())
+
+
+class PendingFolderItemSerializer(s.Serializer):
+    id = s.CharField()
+    name = s.CharField()
+    path = s.CharField()
+    kind = s.ChoiceField(choices=("image", "video"))
+    size = s.IntegerField()
+    mtime = s.DateTimeField()
+    is_writing = s.BooleanField()
+
+
+class PendingFolderResponseSerializer(s.Serializer):
+    folder = s.CharField()
+    items = PendingFolderItemSerializer(many=True)
+    truncated = s.BooleanField()
+
+
+class IngestModePendingCountsSerializer(s.Serializer):
+    tags = s.IntegerField()
+    clip = s.IntegerField()
+    faces = s.IntegerField()
+    ocr = s.IntegerField()
+    geolocation = s.IntegerField()
+    bursts = s.IntegerField()
+    video_probe = s.IntegerField()
+    total = s.IntegerField()
+
+
+class IngestModeStatusSerializer(s.Serializer):
+    fast_ingest_only = s.BooleanField()
+    fast_ingest_probe_hdr = s.BooleanField()
+    ai_enrich_schedule_enabled = s.BooleanField()
+    ai_enrich_schedule_hour = s.IntegerField()
+    last_auto_backfill_date = s.CharField(allow_blank=True)
+    can_edit = s.BooleanField()
+    pending = IngestModePendingCountsSerializer()
+
+
+class IngestModePatchSerializer(s.Serializer):
+    fast_ingest_only = s.BooleanField(required=False)
+    fast_ingest_probe_hdr = s.BooleanField(required=False)
+    ai_enrich_schedule_enabled = s.BooleanField(required=False)
+    ai_enrich_schedule_hour = s.IntegerField(min_value=0, max_value=23, required=False)
+
+
+class IngestBackfillResponseSerializer(s.Serializer):
+    queued = s.ListField(child=s.CharField())
+    skipped = s.ListField(child=s.CharField())
+    job_ids = s.ListField(child=s.CharField())
+    total_queued = s.IntegerField()
