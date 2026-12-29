@@ -168,14 +168,24 @@ def memory_identity(
     }
 
 
+def _is_portrait(photo: Photo) -> bool:
+    thumb = getattr(photo, "thumbnail", None)
+    ratio = getattr(thumb, "aspect_ratio", None) if thumb is not None else None
+    return ratio is not None and ratio < 0.9
+
+
 def pick_cover(photos: list[Photo]) -> Photo:
     """The photo that best represents a memory.
 
     Favourites (which are ratings, see ``User.favorite_min_rating``) win, stills
-    beat videos because a video makes a poor tile, and the earliest photo of the
-    day breaks the tie.
+    beat videos because a video makes a poor tile, landscape/square frames beat
+    tall portraits for horizontal cards, and the earliest photo of the day
+    breaks the tie.
     """
-    return min(photos, key=lambda photo: (photo.video, -(photo.rating or 0)))
+    return min(
+        photos,
+        key=lambda photo: (photo.video, -(photo.rating or 0), _is_portrait(photo)),
+    )
 
 
 def memory_candidates(user: User) -> QuerySet[Photo]:

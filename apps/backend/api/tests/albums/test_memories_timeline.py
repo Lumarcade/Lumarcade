@@ -107,6 +107,11 @@ class MemoryHelperTest(SimpleTestCase):
         rated = SimpleNamespace(video=False, rating=2)
         self.assertIs(pick_cover([unrated, rated]), rated)
 
+    def test_pick_cover_prefers_landscape_over_tall_portrait(self):
+        portrait = SimpleNamespace(video=False, rating=0, thumbnail=SimpleNamespace(aspect_ratio=0.56))
+        landscape = SimpleNamespace(video=False, rating=0, thumbnail=SimpleNamespace(aspect_ratio=1.5))
+        self.assertIs(pick_cover([portrait, landscape]), landscape)
+
 
 class TodayForUserTest(TestCase):
     def setUp(self):

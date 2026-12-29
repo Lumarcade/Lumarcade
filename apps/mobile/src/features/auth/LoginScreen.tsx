@@ -87,7 +87,7 @@ export function LoginScreen({ onSuccess }: { onSuccess?: () => void }) {
         contentContainerStyle={{ flexGrow: 1, justifyContent: "center", paddingHorizontal: 24, paddingVertical: 32, gap: 14 }}
       >
         <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 10, marginBottom: 12 }}>
-          <Image testID="login-logo" source={LOGO} style={{ width: 40, height: 40 }} contentFit="contain" />
+          <Image testID="login-logo" source={LOGO} style={{ width: 40, height: 40, borderRadius: 10 }} contentFit="contain" />
           <Text style={{ fontSize: 24, fontWeight: "700", color: theme.text }}>{t("common.appName")}</Text>
         </View>
         <Text testID="login-title" style={{ fontSize: 22, fontWeight: "700", color: theme.text, textAlign: "center", marginBottom: 4 }}>

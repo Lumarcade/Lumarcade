@@ -26,6 +26,22 @@ from librephotos.env import env_list
 # loopback, but the socket is reachable from the LAN.
 LAN_HOSTS = frozenset({"0.0.0.0", "::"})
 DEFAULT_TRUSTED_LOOPBACK = ("localhost", "127.0.0.1")
+# RFC 2544 benchmark range used by Clash / Mihomo / sing-box Fake-IP TUN adapters.
+_PROXY_TUN_NETWORK = ipaddress.IPv4Network("198.18.0.0/15")
+_RFC1918_NETWORKS = (
+    ipaddress.IPv4Network("192.168.0.0/16"),
+    ipaddress.IPv4Network("10.0.0.0/8"),
+    ipaddress.IPv4Network("172.16.0.0/12"),
+)
+
+
+def _lan_priority(ip: str) -> int:
+    """Rank RFC 1918 LAN addresses ahead of non-RFC1918 (e.g. Tailscale 100.64/10)."""
+    parsed = ipaddress.IPv4Address(ip)
+    for idx, net in enumerate(_RFC1918_NETWORKS):
+        if parsed in net:
+            return idx
+    return len(_RFC1918_NETWORKS)
 
 
 def binds_lan(host: str | None) -> bool:
@@ -56,7 +72,13 @@ def lan_ipv4_addresses() -> list[str]:
                 parsed = ipaddress.IPv4Address(ip)
             except ValueError:
                 continue
-            if parsed.is_loopback or parsed.is_link_local:
+            if (
+                parsed.is_loopback
+                or parsed.is_link_local
+                or parsed.is_unspecified
+                or parsed.is_multicast
+                or parsed in _PROXY_TUN_NETWORK
+            ):
                 continue
             if ip not in addresses:
                 addresses.append(ip)
@@ -66,6 +88,8 @@ def lan_ipv4_addresses() -> list[str]:
     if routed and routed in addresses:
         addresses.remove(routed)
         addresses.insert(0, routed)
+    else:
+        addresses.sort(key=_lan_priority)
     return addresses
 
 

@@ -1,4 +1,4 @@
-import { Button, SimpleGrid, Stack, Text, UnstyledButton } from "@mantine/core";
+import { Button, SimpleGrid, Stack, UnstyledButton } from "@mantine/core";
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -17,7 +17,7 @@ export function MemoryFeed() {
   const { t } = useTranslation();
   const recaps = useEventRecaps();
   const day = useFetchMemoriesQuery();
-  const roam = useRoamPhotosQuery([], false);
+  const roam = useRoamPhotosQuery([], false, true, { coverSafe: true });
   const story = useStory();
   const [panel, setPanel] = useState<"compare" | "blind" | "story" | null>(null);
   const close = () => setPanel(null);
@@ -29,12 +29,21 @@ export function MemoryFeed() {
       )
     ),
   ];
-  function face(label: string, index: number, hero = false) {
+  const emptyHint =
+    !day.isLoading && !roam.isLoading && !memories.length
+      ? covers.length
+        ? t("hub.noDay")
+        : t("hub.empty")
+      : undefined;
+  function face(label: string, index: number, hero = false, subtitle?: string) {
     const hash = covers.length ? covers[index % covers.length] : undefined;
     return (
       <span className={classes.face} data-hero={hero}>
         {hash && <img src={mediaUrl.bigThumbnail(hash)} alt="" loading={hero ? "eager" : "lazy"} />}
-        <span className={classes.caption}>{label}</span>
+        <span className={classes.caption}>
+          <span className={classes.title}>{label}</span>
+          {subtitle && <span className={classes.subcaption}>{subtitle}</span>}
+        </span>
       </span>
     );
   }
@@ -75,17 +84,12 @@ export function MemoryFeed() {
       )}
       <SimpleGrid cols={{ base: 1, sm: 2 }}>
         <UnstyledButton aria-label={t("hub.today")} component={Link} to="/memories">
-          {face(t("hub.today"), 0, true)}
+          {face(t("hub.today"), 0, true, emptyHint)}
         </UnstyledButton>
         <UnstyledButton aria-label={t("hub.compare")} onClick={() => setPanel("compare")}>
           {face(t("hub.compare"), 1, true)}
         </UnstyledButton>
       </SimpleGrid>
-      {!day.isLoading && !roam.isLoading && !memories.length && (
-        <Text c="dimmed" size="sm">
-          {covers.length ? t("hub.noDay") : t("hub.empty")}
-        </Text>
-      )}
       <SimpleGrid cols={{ base: 1, sm: 3 }}>
         <UnstyledButton aria-label={t("hub.blind")} onClick={() => setPanel("blind")}>
           {face(t("hub.blind"), 2)}

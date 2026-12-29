@@ -63,7 +63,17 @@ class PhotoRoamView(APIView):
             photos = photos.exclude(pk__in=query["exclude"])
         count = query["count"] or ROAM_DEFAULT
         # Randomize only the filtered key projection. Hydrate at most one batch.
-        chosen = list(photos.order_by("?").values_list("pk", flat=True)[:count])
+        if query["cover_safe"]:
+            preferred = photos.filter(video=False, thumbnail__aspect_ratio__gte=0.9)
+            chosen = list(preferred.order_by("?").values_list("pk", flat=True)[:count])
+            if len(chosen) < count:
+                chosen.extend(
+                    photos.exclude(pk__in=chosen)
+                    .order_by("?")
+                    .values_list("pk", flat=True)[: count - len(chosen)]
+                )
+        else:
+            chosen = list(photos.order_by("?").values_list("pk", flat=True)[:count])
         if not chosen:
             return Response([])
         by_pk = {

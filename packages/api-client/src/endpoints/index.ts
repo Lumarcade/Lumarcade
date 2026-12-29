@@ -2602,6 +2602,7 @@ export async function fetchRoamPhotos(
     count?: number;
     videosOnly?: boolean;
     orientation?: RoamOrientation;
+    coverSafe?: boolean;
     exclude?: readonly string[];
   } = {},
 ): Promise<S.PigPhoto[]> {
@@ -2613,6 +2614,7 @@ export async function fetchRoamPhotos(
         options.orientation && options.orientation !== "all"
           ? options.orientation
           : undefined,
+      cover_safe: options.coverSafe ? "true" : undefined,
       exclude: options.exclude,
     })}`,
   );

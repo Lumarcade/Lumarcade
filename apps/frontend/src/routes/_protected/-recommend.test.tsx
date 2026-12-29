@@ -77,6 +77,7 @@ describe("recommendations", () => {
   it("uses available covers for small libraries and keeps deep links", () => {
     state.roam.mockReturnValue({ data: [{ image_hash: "one" }], isLoading: false });
     const html = render(false);
+    expect(state.roam).toHaveBeenCalledWith([], false, true, { coverSafe: true });
     expect(html).toContain("/thumb/one");
     expect(html).toContain('href="/memories"');
     expect(html).toContain('href="/roam"');

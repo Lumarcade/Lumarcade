@@ -340,6 +340,10 @@ class PhotoRoamQuery(serializers.Serializer[None]):
         default="all",
         help_text="Filter by frame orientation (all, portrait, landscape)",
     )
+    cover_safe = serializers.BooleanField(
+        default=False,
+        help_text="Prefer well-framed landscape stills for recommendation covers",
+    )
     exclude = serializers.ListField(
         child=serializers.UUIDField(),
         default=list,

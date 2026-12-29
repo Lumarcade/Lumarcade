@@ -41,6 +41,29 @@ class LanIpsTest(SimpleTestCase):
         with patch.dict("sys.modules", {"psutil": None}):
             self.assertEqual(lan.lan_ipv4_addresses(), [])
 
+    def test_proxy_tun_benchmark_range_is_filtered(self):
+        fake = {
+            "Meta": [type("A", (), {"family": 2, "address": "198.18.0.1"})()],
+            "WLAN": [type("A", (), {"family": 2, "address": "192.168.1.22"})()],
+        }
+        with (
+            patch("psutil.net_if_addrs", return_value=fake),
+            patch.object(lan, "_default_route_address", return_value="198.18.0.1"),
+        ):
+            self.assertEqual(lan.lan_ipv4_addresses(), ["192.168.1.22"])
+
+    def test_rfc1918_preferred_when_default_route_is_filtered(self):
+        fake = {
+            "Meta": [type("A", (), {"family": 2, "address": "198.18.0.1"})()],
+            "Tailscale": [type("A", (), {"family": 2, "address": "100.64.0.5"})()],
+            "WLAN": [type("A", (), {"family": 2, "address": "192.168.1.22"})()],
+        }
+        with (
+            patch("psutil.net_if_addrs", return_value=fake),
+            patch.object(lan, "_default_route_address", return_value="198.18.0.1"),
+        ):
+            self.assertEqual(lan.lan_ipv4_addresses(), ["192.168.1.22", "100.64.0.5"])
+
 
 class TrustedOriginsTest(SimpleTestCase):
     def setUp(self):

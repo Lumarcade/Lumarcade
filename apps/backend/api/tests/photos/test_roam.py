@@ -123,3 +123,17 @@ class RoamTest(TestCase):
     def test_orientation_invalid_value_returns_400(self):
         response = self.client.get("/api/photos/roam/", {"orientation": "diagonal"})
         self.assertEqual(400, response.status_code)
+
+    def test_cover_safe_prefers_landscape_stills_and_backfills_if_needed(self):
+        portrait = create_test_photo(owner=self.user, video=False, aspect_ratio=0.5625)
+        video = create_test_photo(owner=self.user, video=True, aspect_ratio=1.777)
+        landscape = create_test_photo(owner=self.user, video=False, aspect_ratio=1.5)
+
+        drawn_one = self.roam({"cover_safe": "true", "count": 1})
+        self.assertEqual([str(landscape.pk)], [row["id"] for row in drawn_one])
+
+        drawn_all = self.roam({"cover_safe": "true", "count": 5})
+        self.assertEqual(
+            {str(landscape.pk), str(portrait.pk), str(video.pk)},
+            {row["id"] for row in drawn_all},
+        )
