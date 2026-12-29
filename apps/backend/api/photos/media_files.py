@@ -9,9 +9,14 @@ answer from live in ``api.mime``.
 
 from __future__ import annotations
 
+import contextlib
+import errno
 import hashlib
 import logging
 import os
+import tempfile
+import time
+from collections.abc import Iterator
 
 from api.mime import (
     AUDIO_EXTENSIONS,
@@ -29,9 +34,11 @@ from api.runtime.features import feature_enabled
 
 logger = logging.getLogger(__name__)
 
-# Most optimal value for performance/memory. Found here:
-# https://stackoverflow.com/questions/17731660/hashlib-optimal-size-of-chunks-to-be-used-in-md5-update
-BUFFER_SIZE = 65536
+# 4 MiB read buffer reduces read fragmentation and syscalls on large media.
+BUFFER_SIZE = 4 * 1024 * 1024
+LARGE_FILE_HASH_THRESHOLD = 100 * 1024 * 1024
+_LARGE_FILE_HASH_LOCK_NAME = "lumarcade-large-file-hash.lock"
+_LARGE_FILE_HASH_LOCK_POLL_SECONDS = 0.05
 
 
 class StagedForDeletionError(ValueError):
@@ -202,9 +209,65 @@ def _can_decode(path: str) -> bool:
     return decodable
 
 
-def calculate_hash(user: User, path: str) -> str:
+def _large_file_hash_lock_path() -> str:
+    return os.path.join(tempfile.gettempdir(), _LARGE_FILE_HASH_LOCK_NAME)
+
+
+@contextlib.contextmanager
+def _large_file_hash_lock() -> Iterator[None]:
+    """Serialize multi-worker reads of large files to avoid HDD head thrashing."""
+    with open(_large_file_hash_lock_path(), "a+b") as handle:
+        locked = False
+        try:
+            if os.name == "nt":
+                import msvcrt
+
+                deadlock_err = getattr(errno, "EDEADLOCK", errno.EDEADLK)
+                while True:
+                    try:
+                        handle.seek(0)
+                        msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+                        locked = True
+                        break
+                    except OSError as exc:
+                        if exc.errno not in (errno.EACCES, errno.EDEADLK, deadlock_err):
+                            raise
+                        time.sleep(_LARGE_FILE_HASH_LOCK_POLL_SECONDS)
+            else:
+                import fcntl
+
+                fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
+                locked = True
+            yield
+        finally:
+            if locked:
+                if os.name == "nt":
+                    import msvcrt
+
+                    handle.seek(0)
+                    msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
+                else:
+                    import fcntl
+
+                    fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
+
+
+def _hash_file(path: str) -> str:
     hash_md5 = hashlib.md5()
     with open(path, "rb") as f:
         for chunk in iter(lambda: f.read(BUFFER_SIZE), b""):
             hash_md5.update(chunk)
-    return hash_md5.hexdigest() + str(user.id)
+    return hash_md5.hexdigest()
+
+
+def calculate_hash(user: User, path: str) -> str:
+    try:
+        is_large = os.path.getsize(path) > LARGE_FILE_HASH_THRESHOLD
+    except OSError:
+        is_large = False
+    if is_large:
+        with _large_file_hash_lock():
+            digest = _hash_file(path)
+    else:
+        digest = _hash_file(path)
+    return digest + str(user.id)

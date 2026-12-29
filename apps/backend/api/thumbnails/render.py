@@ -6,7 +6,8 @@ import os
 import shutil
 import time
 import uuid
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Iterable, Iterator, Mapping, Sequence
+from contextvars import ContextVar
 from dataclasses import dataclass, replace
 from datetime import timedelta
 from functools import partial
@@ -749,8 +750,29 @@ CLIP: Final[Output] = ("square_thumbnails", ".mp4")
 GRID: Final[Output] = (GRID_SQUARE_DIR, ".webp")
 
 
-def _outputs(photo: Photo) -> tuple[Output, ...]:
-    if photo.video and feature_enabled("VIDEO_PREVIEWS"):
+_DEFER_ANIMATED_THUMBNAILS: ContextVar[bool] = ContextVar(
+    "defer_animated_thumbnails", default=False
+)
+
+
+@contextlib.contextmanager
+def defer_video_animated_thumbnails() -> Iterator[None]:
+    """Defer animated mp4 preview generation for video thumbnails in this context."""
+    token = _DEFER_ANIMATED_THUMBNAILS.set(True)
+    try:
+        yield
+    finally:
+        _DEFER_ANIMATED_THUMBNAILS.reset(token)
+
+
+def _resolve_defer_animated(defer_animated: bool | None) -> bool:
+    if defer_animated is None:
+        return _DEFER_ANIMATED_THUMBNAILS.get()
+    return bool(defer_animated)
+
+
+def _outputs(photo: Photo, *, defer_animated: bool = False) -> tuple[Output, ...]:
+    if photo.video and feature_enabled("VIDEO_PREVIEWS") and not defer_animated:
         return BIG, STILL, CLIP
     if photo.video:
         return BIG, STILL
@@ -773,8 +795,10 @@ def _on_disk(photo_hash: str, output: Output) -> bool:
     return does_static_thumbnail_exist(output[0], photo_hash)
 
 
-def _missing_outputs(photo: Photo) -> tuple[Output, ...]:
-    outputs = _outputs(photo)
+def _missing_outputs(
+    photo: Photo, *, defer_animated: bool = False
+) -> tuple[Output, ...]:
+    outputs = _outputs(photo, defer_animated=defer_animated)
     missing = tuple(o for o in outputs if not _on_disk(photo.image_hash, o))
     return missing if photo.video or not missing else outputs
 
@@ -883,17 +907,25 @@ def _remove_clip_on_commit(photo_hash: str) -> None:
     transaction.on_commit(partial(_remove_partial, _output_path(photo_hash, CLIP)))
 
 
-def _is_complete(thumbnail: Thumbnail) -> bool:
+def _is_complete(thumbnail: Thumbnail, *, defer_animated: bool = False) -> bool:
+    if (
+        defer_animated
+        and thumbnail.photo.video
+        and feature_enabled("VIDEO_PREVIEWS")
+        and _is_complete(thumbnail, defer_animated=False)
+    ):
+        return True
     photo = thumbnail.photo
-    square = CLIP if CLIP in _outputs(photo) else STILL
+    outputs = _outputs(photo, defer_animated=defer_animated)
+    square = CLIP if CLIP in outputs else STILL
     named = (
         thumbnail.thumbnail_big.name == _output_name(photo.image_hash, BIG)
         and thumbnail.square_thumbnail.name == _output_name(photo.image_hash, square)
         and thumbnail.video_poster == bool(photo.video)
     )
-    if not named or _missing_outputs(photo):
+    if not named or _missing_outputs(photo, defer_animated=defer_animated):
         return False
-    return square == CLIP or not _on_disk(photo.image_hash, CLIP)
+    return square == CLIP or defer_animated or not _on_disk(photo.image_hash, CLIP)
 
 
 def ensure_grid_square(thumbnail: Thumbnail) -> None:
@@ -915,14 +947,22 @@ def ensure_grid_square(thumbnail: Thumbnail) -> None:
         thumbnail.square_thumbnail_250 = name
 
 
-def generate_thumbnail(thumbnail: Thumbnail) -> None:
+def generate_thumbnail(
+    thumbnail: Thumbnail, *, defer_animated: bool | None = None
+) -> None:
+    defer = _resolve_defer_animated(defer_animated)
     try:
         if thumbnail._state.adding:
             thumbnail.save()
-        if _is_complete(thumbnail):
+        if _is_complete(thumbnail, defer_animated=defer):
             return
         ticket = want_thumbnails(thumbnail, request=False)
-        staged = stage_thumbnails(thumbnail, ticket, _missing_outputs(thumbnail.photo))
+        staged = stage_thumbnails(
+            thumbnail,
+            ticket,
+            _missing_outputs(thumbnail.photo, defer_animated=defer),
+            defer_animated=defer,
+        )
         publish_thumbnails(thumbnail, staged, first_build=True)
         if thumbnail.photo.video:
             ensure_grid_square(thumbnail)
@@ -964,6 +1004,7 @@ class StagedThumbnails:
     source: str
     square: Output | None
     whole: bool
+    keep_clip: bool = False
 
 
 def request_thumbnails(photo: Photo, thumbnail_id: uuid.UUID) -> int:
@@ -1051,10 +1092,12 @@ def stage_thumbnails(
     ticket: RenderTicket,
     missing: Sequence[Output] | None = None,
     still_required: bool = False,
+    *,
+    defer_animated: bool = False,
 ) -> StagedThumbnails:
     photo = thumbnail.photo
     photo.local_orientation = ticket.local_orientation
-    outputs = _outputs(photo)
+    outputs = _outputs(photo, defer_animated=defer_animated)
     token = uuid.uuid4().hex
     targets = {
         output: staged_thumbnail_path(photo.image_hash, token, *output)
@@ -1063,7 +1106,7 @@ def stage_thumbnails(
     if targets:
         remove_abandoned_staged_thumbnails()
     try:
-        made = _render_outputs(thumbnail, targets, still_required)
+        made = _render_outputs(thumbnail, targets, still_required or defer_animated)
     except Exception:
         _discard_paths(targets.values())
         raise
@@ -1077,6 +1120,7 @@ def stage_thumbnails(
         source=photo.main_file_id or "",
         square=CLIP if animated else STILL,
         whole=len(targets) == len(outputs),
+        keep_clip=defer_animated,
     )
 
 
@@ -1158,7 +1202,7 @@ def _record_published(
     photo = thumbnail.photo
     if not first_build:
         _remove_other_files(staged, photo.image_hash)
-    elif photo.video and staged.square == STILL:
+    elif photo.video and staged.square == STILL and not staged.keep_clip:
         _remove_clip_on_commit(photo.image_hash)
     fields: dict[str, object] = {
         "video_poster": photo.video and _on_disk(photo.image_hash, STILL)

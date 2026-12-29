@@ -96,6 +96,7 @@ from api.search.embedding_jobs import batch_calculate_clip_embedding
 from api.search.semantic import semantic_shares_tagger
 from api.stacks.new_bursts import has_new_photos, stack_new_bursts_job
 from api.thumbnails import render
+from api.thumbnails.animated_previews import enqueue_video_animated_previews_backfill
 from api.video import color
 
 logger = logging.getLogger(__name__)
@@ -816,6 +817,8 @@ def _queue_followup_jobs(user: User, full_scan: bool, scan_missing: bool) -> Non
 
     if fast_ingest:
         return
+
+    enqueue_video_animated_previews_backfill(user)
 
     downloads = missing_models_prerequisites(user)
     tags = tag_steps(user)

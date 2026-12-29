@@ -41,6 +41,10 @@ from api.search.embedding_jobs import (
 )
 from api.search.semantic import semantic_shares_tagger
 from api.stacks.new_bursts import has_new_photos, stack_new_bursts_job
+from api.thumbnails.animated_previews import (
+    enqueue_video_animated_previews_backfill,
+    videos_missing_animated_previews,
+)
 from api.video import color
 
 logger = logging.getLogger(__name__)
@@ -157,6 +161,11 @@ def pending_ai_counts(user: User) -> dict[str, int]:
             union_q |= Q(pk__in=qs.values("pk"))
             has_any = True
 
+    video_previews_qs = videos_missing_animated_previews(user)
+    if video_previews_qs.exists():
+        union_q |= Q(pk__in=video_previews_qs.values("pk"))
+        has_any = True
+
     total = Photo.objects.owned_by(user).filter(union_q).distinct().count() if has_any else 0
     return {**counts, "total": total}
 
@@ -222,18 +231,25 @@ def enqueue_ai_backfill(user: User, *, include_video_probe: bool = True) -> dict
             JobStep(LongRunningJob.JOB_DETECT_STACKS, stack_new_bursts_job, (user,))
         )
 
-    if not steps:
+    has_video_previews = videos_missing_animated_previews(user).exists()
+
+    if not steps and not has_video_previews:
         return {"queued": [], "skipped": [], "job_ids": [], "total_queued": 0}
 
-    jobs = enqueue_unique_followups(user, steps)
+    jobs = enqueue_unique_followups(user, steps) if steps else []
     queued_types = {job.job_type for job in jobs}
     queued = [_JOB_LABELS[step.job_type] for step in steps if step.job_type in queued_types]
     skipped = [_JOB_LABELS[step.job_type] for step in steps if step.job_type not in queued_types]
+    if has_video_previews:
+        if enqueue_video_animated_previews_backfill(user):
+            queued.append("video_previews")
+        else:
+            skipped.append("video_previews")
     return {
         "queued": queued,
         "skipped": skipped,
         "job_ids": [str(job.job_id) for job in jobs],
-        "total_queued": len(jobs),
+        "total_queued": len(queued),
     }
 
 

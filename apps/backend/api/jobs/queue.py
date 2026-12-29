@@ -290,9 +290,17 @@ def reserve_job(user: User, job_type: int) -> LongRunningJob:
 
 
 def enqueue_task(
-    func: TaskFunc, *args: Queueable, dedupe_key: str = "", **kwargs: Queueable
+    func: TaskFunc,
+    *args: Queueable,
+    dedupe_key: str = "",
+    priority: int = 0,
+    **kwargs: Queueable,
 ) -> None:
-    placement = store.Placement(dedupe_key=dedupe_key) if dedupe_key else None
+    placement = (
+        store.Placement(dedupe_key=dedupe_key, priority=priority)
+        if (dedupe_key or priority)
+        else None
+    )
     store.add(func, args, kwargs, placement)
 
 

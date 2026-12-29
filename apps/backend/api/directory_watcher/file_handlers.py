@@ -1093,7 +1093,7 @@ def process_uploaded_photo(photo: Photo, path: str, job_id: UUID | str) -> None:
     raised.
     """
     observed = _observe_media([path])
-    _process_photo(photo, path, job_id, datetime.datetime.now())
+    _process_photo(photo, path, job_id, datetime.datetime.now(), defer_animated=False)
     _record_read(observed)
 
 
@@ -1372,7 +1372,13 @@ def _read_metadata(
     logger.debug("job %s: extract date time: %s, elapsed: %s", job_id, path, elapsed)
 
 
-def _render_thumbnails(photo: Photo, thumbnail: Thumbnail, rebuild: bool) -> None:
+def _render_thumbnails(
+    photo: Photo,
+    thumbnail: Thumbnail,
+    rebuild: bool,
+    *,
+    defer_animated: bool = False,
+) -> None:
     """Render the photo's missing thumbnails, or with ``rebuild`` all of them.
 
     A rebuild keeps the old thumbnails when rendering fails, and drops a
@@ -1380,7 +1386,11 @@ def _render_thumbnails(photo: Photo, thumbnail: Thumbnail, rebuild: bool) -> Non
     a wrong thumbnail or copy whose file did not change.
     """
     if not rebuild:
-        render.generate_thumbnail(thumbnail)
+        if defer_animated and photo.video:
+            with render.defer_video_animated_thumbnails():
+                render.generate_thumbnail(thumbnail)
+        else:
+            render.generate_thumbnail(thumbnail)
         return
     thumbnail.photo = photo
     if photo.video:
@@ -1394,6 +1404,7 @@ def _process_photo(
     job_id: UUID | str,
     start: datetime.datetime,
     rebuild_thumbnails: bool = False,
+    defer_animated: bool = True,
 ) -> None:
     """
     Process a photo: generate thumbnails, extract EXIF, calculate hashes, etc.
@@ -1443,7 +1454,12 @@ def _process_photo(
     if rebuild_fields:
         _rebuild_made_before_probe(photo, thumbnail, rebuild_fields, job_id, path)
     else:
-        _render_thumbnails(photo, thumbnail, rebuild_thumbnails and not created)
+        _render_thumbnails(
+            photo,
+            thumbnail,
+            rebuild_thumbnails and not created,
+            defer_animated=defer_animated,
+        )
     elapsed = (datetime.datetime.now() - start).total_seconds()
     logger.debug("job %s: generate thumbnails: %s, elapsed: %s", job_id, path, elapsed)
 
