@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import os
 import shutil
 import threading
@@ -42,10 +43,25 @@ def component_dir(component_id: str) -> Path:
     return components_root() / component_id
 
 
-def _is_installed_on_disk(spec: ComponentSpec) -> tuple[bool, str | None]:
+def _has_comfyui_local_config(spec: ComponentSpec) -> tuple[bool, str | None]:
+    cfg_path = ai_restore_config._config_path()
+    try:
+        if cfg_path.is_file():
+            raw = json.loads(cfg_path.read_text(encoding="utf-8"))
+            if isinstance(raw, dict):
+                configured_url = str(raw.get("comfyui_url") or "").strip()
+                has_workflow = bool(str(raw.get("workflow_json") or "").strip())
+                if bool(raw.get("enabled")) or bool(configured_url) or has_workflow:
+                    return True, configured_url or None
+    except Exception:
+        pass
     target = component_dir(spec.id) / spec.binary_relpath
     if target.is_file() and target.stat().st_size > 0:
         return True, str(target)
+    return False, None
+
+
+def _resolve_disk_status(spec: ComponentSpec) -> tuple[str, str | None]:
     if spec.id == "comfyui":
         cfg = ai_restore_config.load_config()
         url = str(cfg.get("comfyui_url") or "")
@@ -53,10 +69,18 @@ def _is_installed_on_disk(spec: ComponentSpec) -> tuple[bool, str | None]:
             try:
                 res = comfyui_client.check_connection(url)
                 if res.get("reachable"):
-                    return True, url
+                    return "installed", url
             except Exception:
                 pass
-    return False, None
+        configured, configured_target = _has_comfyui_local_config(spec)
+        if configured:
+            return "configured_offline", configured_target
+        return "not_installed", None
+
+    target = component_dir(spec.id) / spec.binary_relpath
+    if target.is_file() and target.stat().st_size > 0:
+        return "installed", str(target)
+    return "not_installed", None
 
 
 def get_component_status(component_id: str) -> dict[str, Any]:
@@ -84,7 +108,7 @@ def get_component_status(component_id: str) -> dict[str, Any]:
                 "error": active.error,
             }
 
-    installed, installed_path = _is_installed_on_disk(spec)
+    disk_status, installed_path = _resolve_disk_status(spec)
     return {
         "id": spec.id,
         "name": spec.name,
@@ -92,10 +116,10 @@ def get_component_status(component_id: str) -> dict[str, Any]:
         "source_url": spec.source_url,
         "estimated_size_mb": spec.estimated_size_mb,
         "kind": spec.kind,
-        "status": "installed" if installed else "not_installed",
+        "status": disk_status,
         "downloaded_bytes": 0,
         "total_bytes": 0,
-        "percent": 100 if installed else 0,
+        "percent": 100 if disk_status == "installed" else 0,
         "installed_path": installed_path,
         "error": None,
     }
@@ -145,10 +169,7 @@ def _run_download(
                 with _lock:
                     state.status = "installed"
                 return
-            raise RuntimeError(
-                "ComfyUI service is not reachable at 127.0.0.1:8188. "
-                "Please follow docs/AI修复-ComfyUI安装说明.md to install and start ComfyUI."
-            )
+            raise RuntimeError("comfyui_unreachable")
 
         with requests.get(url, stream=True, timeout=30) as resp:
             resp.raise_for_status()

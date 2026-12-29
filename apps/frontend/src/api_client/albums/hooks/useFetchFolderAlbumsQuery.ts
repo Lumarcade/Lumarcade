@@ -24,10 +24,10 @@ export const useFolderCoverQuery = () =>
  * Every subfolder of `path`, with its parent path (the folder page's strip and back button). The
  * endpoint pages by 100 directory entries; reading only the first page lost the rest.
  */
-export const useFetchFolderSubfoldersQuery = (path?: string) =>
+export const useFetchFolderSubfoldersQuery = (path?: string, options?: { includeEmpty?: boolean }) =>
   useQuery({
-    queryKey: albumKeys.folder(path),
-    queryFn: () => endpoints.fetchAllFolderSubfolders(apiClient, { path }),
+    queryKey: albumKeys.folder(path, options?.includeEmpty),
+    queryFn: () => endpoints.fetchAllFolderSubfolders(apiClient, { path, includeEmpty: options?.includeEmpty }),
     retry: retryFolderRequest,
     retryDelay: 1000,
     refetchOnWindowFocus: true,

@@ -2267,7 +2267,7 @@
     "actions": {
       "scanPhotos": "扫描照片",
       "rescanPhotos": "重新扫描所有照片",
-      "trainFaces": "查找这些人物的更多照片",
+      "trainFaces": "重新整理人物",
       "rescanFaces": "在照片中检测人脸",
       "generateEvents": "生成活动相册",
       "deleteMissing": "移除丢失的照片",
@@ -3199,7 +3199,7 @@
     "selectedfaces": "已选择 {{number}} 个",
     "explanationdeleting": "删除所选人脸",
     "findmorehint": "在全部项目中查找你已命名的人物，结果会出现在「{{tab}}」下。",
-    "train": "查找这些人物的更多照片",
+    "train": "重新整理人物",
     "trainshort": "查找更多照片",
     "rejectselected": "不是此人：移至「{{group}}」",
     "collapseperson": "折叠 {{name}}",
@@ -4041,7 +4041,7 @@
     "facesTab": {
       "inferred": {
         "title": "没有推荐",
-        "description": "再为几张人脸命名，然后选择“查找这些人物的更多照片”。或者打开“筛选”，调低推荐需要的确定程度。"
+        "description": "再为几张人脸命名，然后点击“重新整理人物”。或者打开“筛选”，调低推荐需要的确定程度。"
       },
       "unknown": {
         "title": "这里已没有内容",
@@ -6038,9 +6038,9 @@
       "smallfacesoff": "保留检测到的所有人脸。",
       "groupsize": "成组所需最少人脸数",
       "groupsizehint": "数值越小会生成越多分组（包含不太熟的人）。",
-      "strictness": "分组严格度",
+      "strictness": "人物归类严格度",
       "strictnesshint": "数值越高，只把高度相似的人脸归为同一人。",
-      "joining": "自动合并相似人物分组",
+      "joining": "人物合并松紧度",
       "joininghint": "数值过高可能会把长相相近的亲友混为同一人。",
       "nametags": "将人名写回照片文件",
       "nametagshint": "命名后同时按「写入方式」保存人名与人脸框位置，Lightroom 等软件可读取。",
@@ -6050,7 +6050,7 @@
       "captionsknowhint": "生成照片一句话描述时，可附带人物与地点信息。",
       "captionspeople": "包含人物姓名",
       "captionsplace": "包含拍摄地点",
-      "groupshint": "自动把相似的未命名人脸归成一组，以下参数将在下次人物聚类时生效。"
+      "groupshint": "自动把相似的人脸归为同一人物，修改后将在下次「重新整理人物」时生效。"
     },
     "sharing": {
       "about": "控制通过公开链接访问时可见的信息范围。",
@@ -6702,12 +6702,31 @@
     "estimatedSize": "预估体积",
     "status": {
       "not_installed": "未安装",
+      "configured_offline": "已配置 · 未启动",
       "downloading": "下载中",
       "verifying": "校验中",
       "installed": "已就绪",
       "error": "下载失败",
       "cancelled": "已取消"
     },
+    "items": {
+      "portrait_landmarks": {
+        "name": "人像闭眼与歪脸检测",
+        "description": "可在设置中按需下载人像闭眼检测组件，连拍挑片更准。"
+      },
+      "cloudflared": {
+        "name": "外网访问（内网穿透）",
+        "description": "无需配置路由器端口转发，通过 Cloudflare 隧道在外出时安全访问家中图库。"
+      },
+      "comfyui": {
+        "name": "ComfyUI + LTX-Video AI 修复",
+        "description": "用于 AI 局部时序视频修复的本机 ComfyUI 推理服务与 LTX-Video 2B 模型（约 11 GB）。"
+      }
+    },
+    "errors": {
+      "comfyui_unreachable": "未检测到正在运行的 ComfyUI（默认 127.0.0.1:8188）。请先按 docs/AI修复-ComfyUI安装说明.md 安装并启动 ComfyUI，再点检测。"
+    },
+    "configuredOfflineHint": "本机已配置 ComfyUI，目前未启动；需要修视频时请先手动打开 ComfyUI 再点检测。",
     "confirmTitle": "下载并启用 {{name}}？",
     "confirmBody": "该可选组件未打入主安装包，确认后将从官方源下载到本地数据目录并自动配置。",
     "startDownload": "确认下载",
@@ -6723,6 +6742,25 @@
     "checkLocal": "检测本机已安装的 ComfyUI",
     "checkConfirmTitle": "检测本机已安装的 ComfyUI？",
     "checkConfirmBody": "ComfyUI 及视频修复模型（约 11 GB）不会由软件自动下载。请先按安装说明在本机部署并启动 ComfyUI（默认 127.0.0.1:8188），再点击下方按钮检测连接状态。"
+  },
+  "folderExplorer": {
+    "currentPathLabel": "当前路径",
+    "subfoldersTitle": "子文件夹 ({{count}})",
+    "onlySubfoldersTitle": "当前目录只有子文件夹",
+    "onlySubfoldersDesc": "这一层没有直接存放照片或视频，点击上方子文件夹可继续浏览。",
+    "noDirectMediaTitle": "当前目录暂无已入库照片或视频",
+    "noDirectMediaDesc": "本层暂时没有已入库的直接文件，新放入的文件会在上方待入库区显示。"
+  },
+  "faceQuickActions": {
+    "title": "人脸识别与分组",
+    "desc": "在这里快速重新整理人物分组，或切换人脸识别模型与严格度，无需翻找深层高级选项。",
+    "modelBadge": "当前模型：{{model}}",
+    "clusteringSummaryTitle": "当前人物分组松紧状态",
+    "clusteringSummary": "归类严格度 {{strictness}}，人物合并松紧度 {{epsilon}}（数值越小越严格，不易混人）。",
+    "openParams": "去调详细参数",
+    "switchModel": "去切换模型",
+    "reclusterButton": "重新整理人物分组",
+    "rebuildButton": "清空旧人脸向量并重新识别"
   },
   "defaulttimezone": "默认时区",
   "smartPick": {

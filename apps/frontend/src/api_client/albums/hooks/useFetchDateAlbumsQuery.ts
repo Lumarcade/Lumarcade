@@ -132,6 +132,8 @@ export type AlbumDateListOptions = {
   withLibraries?: boolean;
   // Newest or oldest day first (#2712); the hooks fill it in from the user's photo order.
   order?: PhotoOrder;
+  // With folder: only media directly inside this folder (excluding subfolders).
+  directOnly?: boolean;
 };
 
 // Whose days a list holds, for its key: left out for my own library alone.
@@ -150,6 +152,7 @@ export function dateAlbumRequestFilter(options: AlbumDateListOptions): DateAlbum
     person: options.person_id,
     username: options.username,
     folder: options.folder,
+    direct_only: options.directOnly || undefined,
     library: options.library,
     libraries: options.withLibraries,
     order: options.order,
@@ -170,6 +173,7 @@ export function dateAlbumsListKey(options: AlbumDateListOptions): DateAlbumsList
   // Only when set, so the keys of my own newest-first lists stay as they were.
   if (library !== undefined) key.push(library);
   if (options.order === "oldest") key.push("order:oldest");
+  if (options.directOnly) key.push("directOnly");
   return key;
 }
 

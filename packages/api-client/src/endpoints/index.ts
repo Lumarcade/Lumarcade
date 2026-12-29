@@ -252,6 +252,7 @@ export type DateAlbumFilter = {
   person?: number;
   username?: string;
   folder?: string;
+  direct_only?: boolean;
   /** A user who shares their library with me: their days instead of mine (#2731). */
   library?: number;
   /** Also the libraries I show in my timeline (#2731). */
@@ -303,6 +304,7 @@ function dateAlbumParams(filter: DateAlbumFilter) {
     person: filter.person,
     username: filter.username,
     folder: filter.folder,
+    direct_only: filter.direct_only ? "true" : undefined,
     library: filter.library,
     libraries: filter.libraries ? "true" : undefined,
     // Only when it differs from what every server does, so an older server reads the same request.
@@ -1019,12 +1021,13 @@ export async function fetchLocationClusters(
  */
 export async function fetchFolderSubfolders(
   client: ApiClient,
-  options: { path?: string; page?: number; pageSize?: number } = {},
+  options: { path?: string; page?: number; pageSize?: number; includeEmpty?: boolean } = {},
 ): Promise<S.FolderSubfoldersResponse> {
   const query = buildQuery({
     path: options.path,
     page: options.page,
     page_size: options.pageSize,
+    include_empty: options.includeEmpty ? "1" : undefined,
   });
   const res = await client.get<unknown>(`/folders/subfolders/${query}`);
   return parseResponse(S.FolderSubfoldersResponse, res, "folder subfolders");
@@ -1036,13 +1039,16 @@ export async function fetchFolderSubfolders(
  */
 export async function fetchAllFolderSubfolders(
   client: ApiClient,
-  options: { path?: string } = {},
+  options: { path?: string; includeEmpty?: boolean } = {},
 ): Promise<S.FolderSubfolderListing> {
   const { first, rows } = await fetchAllPagesWithFirst(
     client,
-    `/folders/subfolders/${buildQuery({ path: options.path })}`,
+    `/folders/subfolders/${buildQuery({
+      path: options.path,
+      include_empty: options.includeEmpty ? "1" : undefined,
+    })}`,
   );
-  const { current_path, parent_path } = parseResponse(
+  const { current_path, parent_path, library_roots } = parseResponse(
     S.FolderSubfoldersResponse,
     first,
     "folder subfolders",
@@ -1052,7 +1058,7 @@ export async function fetchAllFolderSubfolders(
     rows,
     "folder subfolders",
   );
-  return { current_path, parent_path, results };
+  return { current_path, parent_path, results, library_roots };
 }
 
 /** Photo grid (grouped by date) for one tag album. */
@@ -5796,6 +5802,7 @@ export async function fetchAIRestoreJobStatus(
 
 export type OptionalComponentStatus =
   | "not_installed"
+  | "configured_offline"
   | "downloading"
   | "verifying"
   | "installed"

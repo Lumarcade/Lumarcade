@@ -118,4 +118,51 @@ describe("OptionalComponentModal (#19)", () => {
     });
     expect(stubs.install).toHaveBeenCalledWith("comfyui");
   });
+
+  it("shows configured_offline alert and structured comfyui_unreachable error key", async () => {
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    const root = createRoot(container);
+
+    await act(async () => {
+      root.render(
+        <MantineProvider>
+          <OptionalComponentModal
+            opened
+            onClose={vi.fn<() => void>()}
+            component={{
+              ...baseComp,
+              id: "comfyui",
+              kind: "service",
+              status: "configured_offline",
+            }}
+          />
+        </MantineProvider>
+      );
+    });
+    expect(document.querySelector('[data-testid="optional-component-offline"]')?.textContent).toContain(
+      "optionalComponents.configuredOfflineHint"
+    );
+
+    await act(async () => {
+      root.render(
+        <MantineProvider>
+          <OptionalComponentModal
+            opened
+            onClose={vi.fn<() => void>()}
+            component={{
+              ...baseComp,
+              id: "comfyui",
+              kind: "service",
+              status: "error",
+              error: "comfyui_unreachable",
+            }}
+          />
+        </MantineProvider>
+      );
+    });
+    expect(document.querySelector('[data-testid="optional-component-error"]')?.textContent).toContain(
+      "optionalComponents.errors.comfyui_unreachable"
+    );
+  });
 });

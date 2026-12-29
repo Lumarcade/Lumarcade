@@ -60,6 +60,10 @@ class DayQuery(PublicViewQuery):
         trim_whitespace=False,
         help_text="Only photos with a file under this folder",
     )
+    direct_only = serializers.BooleanField(
+        default=False,
+        help_text="With folder: only photos directly inside this folder, excluding subfolders",
+    )
     person = serializers.IntegerField(
         required=False, help_text="Only photos showing this person"
     )

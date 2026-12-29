@@ -215,3 +215,16 @@ def folder_path_q(lookup: str, folder_path: str) -> Q:
     for prefix in folder_path_prefixes(folder_path):
         query |= Q(**{f"{lookup}__startswith": prefix})
     return query
+
+
+def folder_direct_path_q(lookup: str, folder_path: str) -> Q:
+    """``Q`` matching files directly inside ``folder_path`` (excluding subfolders)."""
+    stripped = folder_path.rstrip("/\\")
+    if _WINDOWS_PATH.match(folder_path) or (
+        "\\" in stripped and not stripped.startswith("/")
+    ):
+        prefixes = "|".join(
+            re.escape(prefix) for prefix in folder_path_prefixes(folder_path)
+        )
+        return Q(**{f"{lookup}__iregex": rf"^(?:{prefixes})[^/\\]+$"})
+    return Q(**{f"{lookup}__regex": rf"^{re.escape(stripped + '/')}[^/]+$"})

@@ -502,6 +502,7 @@ export const FolderSubfoldersResponse = z.object({
   /** null, with an empty listing, for a user without a scan directory. */
   current_path: z.string().nullable(),
   parent_path: z.string().nullable(),
+  library_roots: z.array(z.string()).optional(),
   results: FolderSubfolder.array(),
   count: z.number(),
   next: z.string().nullable(),
@@ -513,7 +514,10 @@ export const FolderSubfoldersResponse = z.object({
 export type FolderSubfoldersResponse = z.infer<typeof FolderSubfoldersResponse>;
 
 /** Every subfolder of a folder (all pages of GET /folders/subfolders/), with the folder's own paths. */
-export type FolderSubfolderListing = Pick<FolderSubfoldersResponse, "current_path" | "parent_path" | "results">;
+export type FolderSubfolderListing = Pick<
+  FolderSubfoldersResponse,
+  "current_path" | "parent_path" | "results" | "library_roots"
+>;
 
 /* ---- Mutation params (platform-agnostic) ------------------------------ */
 

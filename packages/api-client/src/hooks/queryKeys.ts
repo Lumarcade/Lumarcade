@@ -393,11 +393,15 @@ export const albumKeys = {
   folders: () => [...albumRoot, "folders"] as const,
   folderCovers: () => [...albumKeys.folders(), "covers"] as const,
   /** Every subfolder of one folder, all pages read at once (the folder page). */
-  folder: (path: string | undefined) =>
-    [...albumKeys.folders(), "page", path] as const,
+  folder: (path: string | undefined, includeEmpty?: boolean) =>
+    includeEmpty
+      ? ([...albumKeys.folders(), "page", path, "includeEmpty"] as const)
+      : ([...albumKeys.folders(), "page", path] as const),
   /** The same listing as an infinite query, one page at a time. */
-  folderPages: (path: string | undefined) =>
-    [...albumKeys.folders(), "infinite", path] as const,
+  folderPages: (path: string | undefined, includeEmpty?: boolean) =>
+    includeEmpty
+      ? ([...albumKeys.folders(), "infinite", path, "includeEmpty"] as const)
+      : ([...albumKeys.folders(), "infinite", path] as const),
   /** The comments on one photo in one shared album (#262). */
   photoComments: (albumId: string, photoId: string) =>
     [...albumRoot, "comments", albumId, photoId] as const,

@@ -23,7 +23,12 @@ from api.drf.request_user import request_user
 from api.models.photo import Photo
 from api.models.user import User
 from api.photos.allowed_folders import UnpluggedDrives, place_problem, top_folders
-from api.photos.paths import folder_path_q, is_valid_path, library_roots
+from api.photos.paths import (
+    excluded_folders,
+    folder_path_q,
+    is_valid_path,
+    library_roots,
+)
 from api.serializers.folders import FolderPathQuery, FolderSubfoldersPageSerializer
 
 logger = logging.getLogger(__name__)
@@ -69,6 +74,16 @@ def _refuse_unplugged(path: str) -> None:
         )
 
 
+def _readable_roots(user: User, is_admin: bool) -> list[str]:
+    if _starts_at_data_root(user, is_admin):
+        return [os.path.normpath(settings.DATA_ROOT)] if settings.DATA_ROOT else []
+    return [os.path.normpath(r) for r in library_roots(user)]
+
+
+def _is_excluded(path: str, excluded: list[str]) -> bool:
+    return any(is_valid_path(path, ex) for ex in excluded)
+
+
 def _check_access(user: User, base_path: str, is_admin: bool) -> None:
     roots = library_roots(user)
     if is_admin:
@@ -76,6 +91,8 @@ def _check_access(user: User, base_path: str, is_admin: bool) -> None:
         in_library = any(is_valid_path(base_path, root) for root in roots)
         if not in_library and place_problem(base_path) is not None:
             raise PermissionDenied("Access denied")
+        if _is_excluded(base_path, excluded_folders(user)):
+            raise PermissionDenied("Access denied - folder is excluded from your library")
         return
 
     if not roots:
@@ -91,6 +108,8 @@ def _check_access(user: User, base_path: str, is_admin: bool) -> None:
         raise PermissionDenied(
             "Access denied - can only access folders within your scan directory"
         )
+    if _is_excluded(base_path, excluded_folders(user)):
+        raise PermissionDenied("Access denied - folder is excluded from your library")
 
 
 def _parent_path(user: User, base_path: str, is_admin: bool) -> str | None:
@@ -116,8 +135,11 @@ def _root_entries(user: User) -> list[tuple[str, str, float]]:
     return entries
 
 
+_SYSTEM_SKIP_FOLDERS = frozenset({"$recycle.bin", "system volume information"})
+
+
 def _folder_entry(item: os.DirEntry[str]) -> tuple[str, str, float] | None:
-    if item.name.startswith("."):
+    if item.name.startswith(".") or item.name.lower() in _SYSTEM_SKIP_FOLDERS:
         return None
     try:
         if not item.is_dir():
@@ -128,9 +150,17 @@ def _folder_entry(item: os.DirEntry[str]) -> tuple[str, str, float] | None:
         return None
 
 
-def _scan_folder_entries(base_path: str) -> list[tuple[str, str, float]]:
+def _scan_folder_entries(
+    base_path: str, excluded: list[str] | tuple[str, ...] = ()
+) -> list[tuple[str, str, float]]:
+    excluded_list = list(excluded)
     with os.scandir(base_path) as items:
-        entries = [entry for item in items if (entry := _folder_entry(item))]
+        entries = [
+            entry
+            for item in items
+            if (entry := _folder_entry(item))
+            and not _is_excluded(entry[1], excluded_list)
+        ]
     entries.sort(key=lambda x: x[0].lower())
     return entries
 
@@ -206,7 +236,7 @@ def _folder_covers(
 
 
 def _folder_listing(
-    user: User, entries: list[tuple[str, str, float]]
+    user: User, entries: list[tuple[str, str, float]], include_empty: bool = False
 ) -> list[FolderEntry]:
     counts = _photo_counts(user, entries)
     covers = _folder_covers(user, entries)
@@ -221,7 +251,7 @@ def _folder_listing(
         for idx, ((name, folder_path, mtime), photo_count) in enumerate(
             zip(entries, counts)
         )
-        if photo_count > 0
+        if include_empty or photo_count > 0
     ]
 
 
@@ -263,7 +293,10 @@ class FolderNavigationViewSet(PaginatedViewMixin, viewsets.ViewSet):
         # refused below.
         if not is_admin and not _user_scan_directory(user) and "path" not in params:
             self.paginate_queryset([])
-            return self._folder_response(None, None, [])
+            return self._folder_response(None, None, [], [])
+
+        include_empty = bool(params.get("include_empty", False))
+        roots = _readable_roots(user, is_admin)
 
         # The default is worked out even when a path is given: a user without a
         # scan directory is refused here for an explicit path too.
@@ -272,8 +305,12 @@ class FolderNavigationViewSet(PaginatedViewMixin, viewsets.ViewSet):
         if base_path is None:
             # Several library folders (#123): they are the top of the tree.
             page_entries = self.paginate_queryset(_root_entries(user))
-            subfolders = _folder_listing(user, page_entries) if page_entries else []
-            return self._folder_response(None, None, subfolders)
+            subfolders = (
+                _folder_listing(user, page_entries, include_empty=include_empty)
+                if page_entries
+                else []
+            )
+            return self._folder_response(None, None, subfolders, roots)
 
         # Access first: validating first answered "does not exist" or "is not
         # a directory" for paths the caller may not see, which made this an
@@ -282,23 +319,36 @@ class FolderNavigationViewSet(PaginatedViewMixin, viewsets.ViewSet):
         _validate_path(base_path)
 
         try:
-            folder_entries = _scan_folder_entries(base_path)
+            folder_entries = _scan_folder_entries(
+                base_path, excluded=excluded_folders(user)
+            )
         except Exception as e:
             logger.error("Error scanning directory %s: %s", base_path, e)
             raise APIException("Error scanning directory") from e
 
         parent_path = _parent_path(user, base_path, is_admin)
         page_entries = self.paginate_queryset(folder_entries)
-        subfolders = _folder_listing(user, page_entries) if page_entries else []
-        return self._folder_response(base_path, parent_path, subfolders)
+        subfolders = (
+            _folder_listing(user, page_entries, include_empty=include_empty)
+            if page_entries
+            else []
+        )
+        return self._folder_response(base_path, parent_path, subfolders, roots)
 
     def _folder_response(
         self,
         base_path: str | None,
         parent_path: str | None,
         subfolders: list[FolderEntry],
+        library_roots_list: list[str] | None = None,
     ) -> Response:
         """The page ``paginate_queryset`` cut, with the folder's own fields."""
         response = self.get_paginated_response(subfolders)
-        response.data.update({"current_path": base_path, "parent_path": parent_path})
+        response.data.update(
+            {
+                "current_path": base_path,
+                "parent_path": parent_path,
+                "library_roots": library_roots_list or [],
+            }
+        )
         return response

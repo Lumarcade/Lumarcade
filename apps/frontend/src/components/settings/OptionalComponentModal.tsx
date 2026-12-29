@@ -17,6 +17,16 @@ function formatMb(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
+const COMPONENT_NAME_KEY = {
+  portrait_landmarks: "optionalComponents.items.portrait_landmarks.name",
+  cloudflared: "optionalComponents.items.cloudflared.name",
+  comfyui: "optionalComponents.items.comfyui.name",
+} as const;
+
+function isKnownComponentId(id: string): id is keyof typeof COMPONENT_NAME_KEY {
+  return id in COMPONENT_NAME_KEY;
+}
+
 export function OptionalComponentModal({ opened, onClose, component }: Props) {
   const { t } = useTranslation();
   const install = useInstallOptionalComponentMutation();
@@ -26,8 +36,10 @@ export function OptionalComponentModal({ opened, onClose, component }: Props) {
 
   const isDownloading = component.status === "downloading" || component.status === "verifying";
   const isInstalled = component.status === "installed";
+  const isConfiguredOffline = component.status === "configured_offline";
   const isError = component.status === "error";
   const isServiceCheck = component.kind === "service";
+  const displayName = isKnownComponentId(component.id) ? t(COMPONENT_NAME_KEY[component.id]) : component.name;
 
   return (
     <Modal
@@ -37,7 +49,7 @@ export function OptionalComponentModal({ opened, onClose, component }: Props) {
         isServiceCheck
           ? t("optionalComponents.checkConfirmTitle")
           : t("optionalComponents.confirmTitle", {
-              name: component.id === "portrait_landmarks" ? t("smartPick.component") : component.name,
+              name: displayName,
             })
       }
       centered
@@ -82,9 +94,17 @@ export function OptionalComponentModal({ opened, onClose, component }: Props) {
           </Stack>
         )}
 
+        {isConfiguredOffline && (
+          <Alert color="orange" icon={<IconAlertCircle size={16} />} data-testid="optional-component-offline">
+            {t("optionalComponents.configuredOfflineHint")}
+          </Alert>
+        )}
+
         {isError && (
           <Alert color="red" icon={<IconAlertCircle size={16} />} data-testid="optional-component-error">
-            {component.error || t("optionalComponents.status.error")}
+            {component.error === "comfyui_unreachable"
+              ? t("optionalComponents.errors.comfyui_unreachable")
+              : component.error || t("optionalComponents.status.error")}
           </Alert>
         )}
 

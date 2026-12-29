@@ -1,6 +1,6 @@
+import { Badge, Code, Group } from "@mantine/core";
 import { IconFolder as Folder } from "@tabler/icons-react";
-import { createFileRoute } from "@tanstack/react-router";
-import React from "react";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 import { useAllFolderSubfolders } from "../../../api_client/albums/hooks";
 import { FOLDER_SORT } from "../../../components/album/albumSortConfigs";
@@ -20,10 +20,13 @@ export const Route = createFileRoute("/_protected/album/folder/")({
 
 function AlbumFolder() {
   const { t } = useTranslation();
-  const { subfolders, isLoading, isFetching, query } = useAllFolderSubfolders();
+  const { subfolders, currentPath, libraryRoots, isLoading, isFetching, query } = useAllFolderSubfolders(undefined, {
+    includeEmpty: true,
+  });
   const listFailure = useListFailure(query);
   const sizing = useAlbumListGridConfig();
   const folderSort = useAlbumSort(FOLDER_SORT, subfolders);
+  const roots = libraryRoots ?? [];
 
   return (
     <div>
@@ -33,6 +36,33 @@ function AlbumFolder() {
         subtitle={t("folders_count", { count: subfolders.length })}
         actions={subfolders.length > 0 ? <AlbumSortMenu {...folderSort.menu} /> : null}
       />
+
+      {(currentPath || roots.length > 0) && (
+        <Group gap="xs" mb="md" px="md" wrap="wrap" data-testid="folder-roots-bar">
+          {currentPath && (
+            <Group gap={6}>
+              <Badge variant="light" color="gray" size="sm">
+                {t("folderExplorer.currentPathLabel")}
+              </Badge>
+              <Code>{currentPath}</Code>
+            </Group>
+          )}
+          {roots.length > 0 &&
+            roots.map(rootPath => (
+              <Badge
+                key={rootPath}
+                variant="outline"
+                size="sm"
+                renderRoot={props => (
+                  <Link to="/album/folder/$id" params={{ id: encodeURIComponent(rootPath) }} {...props} />
+                )}
+                style={{ cursor: "pointer" }}
+              >
+                {rootPath}
+              </Badge>
+            ))}
+        </Group>
+      )}
 
       {/* Outside the grid: with no folders it renders no cells to put a message in */}
       {listFailure ? (

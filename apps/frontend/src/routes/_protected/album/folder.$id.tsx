@@ -1,7 +1,6 @@
 import { Photoset } from "@librephotos/api-client";
-import type { MantineFontSize } from "@mantine/core";
-import { Box, Button, Group, useMantineTheme } from "@mantine/core";
-import { useDisclosure, useMediaQuery } from "@mantine/hooks";
+import { Anchor, Box, Breadcrumbs, Button, Code, Group, SimpleGrid, Stack, Text, useMantineTheme } from "@mantine/core";
+import { useMediaQuery } from "@mantine/hooks";
 import { IconFolder as Folder, IconArrowLeft } from "@tabler/icons-react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
@@ -11,12 +10,13 @@ import {
   useFetchFolderSubfoldersQuery,
 } from "../../../api_client/albums/hooks";
 import { FolderActionsMenu } from "../../../components/album/FolderActionsMenu";
-import { FolderListModal } from "../../../components/album/FolderListModal";
+import { FolderCoverTile } from "../../../components/album/FolderCoverTile";
 import { PendingFolderStrip } from "../../../components/album/PendingFolderStrip";
 import { useAlbumView } from "../../../components/photolist/albumView";
 import { PhotoListView } from "../../../components/photolist/PhotoListView";
 import { validatePhotoSearch } from "../../../components/photolist/photoSearch";
 import { useGroupedPhotos } from "../../../components/photolist/useGroupedPhotos";
+import { buildFolderBreadcrumbs } from "../../../util/folderBreadcrumbs";
 
 export const Route = createFileRoute("/_protected/album/folder/$id")({
   component: FolderDetail,
@@ -27,22 +27,7 @@ export const Route = createFileRoute("/_protected/album/folder/$id")({
 });
 
 // The last segment of a path from the server, which on Windows mixes \ and /
-const folderName = (path: string) => path.split(/[\\/]/).pop();
-
-function getFontSize(isSmallMobile: boolean, isMobile: boolean): MantineFontSize {
-  if (isSmallMobile) return "12px";
-  return isMobile ? "13px" : "14px";
-}
-
-function getMaxFolders(isSmallMobile: boolean, isMobile: boolean): number {
-  if (isSmallMobile) return 3;
-  return isMobile ? 4 : 6;
-}
-
-function getMaxFolderNameLength(isSmallMobile: boolean, isMobile: boolean): number {
-  if (isSmallMobile) return 12;
-  return isMobile ? 15 : 20;
-}
+const folderName = (path: string) => path.split(/[\\/]/).filter(Boolean).pop() || path;
 
 // The id is the encoded folder path. A malformed one (a folder name with a bare
 // "%" reached through an old link) is taken as it is rather than throwing.
@@ -60,27 +45,33 @@ function FolderDetail() {
   const options = { order: view.order, mediaType: view.mediaType };
   const folderPath = decodeFolderId(id);
   const { t } = useTranslation();
-  const [folderListOpened, { open: openFolderList, close: closeFolderList }] = useDisclosure(false);
   // Responsive breakpoints, in the theme's em values so they follow the browser font size
   const theme = useMantineTheme();
   const isMobile = useMediaQuery(`(max-width: ${theme.breakpoints.sm})`);
   const isSmallMobile = useMediaQuery(`(max-width: ${theme.breakpoints.xs})`);
 
-  // Get photos from this folder using FOLDERS photoset
+  // Get direct photos from this folder only (excluding subfolders)
   const { data: photosGroupedByDate, isLoading } = useFetchDateAlbumsQuery({
     ...options,
     photosetType: Photoset.NONE,
     folder: folderPath,
+    directOnly: true,
   });
 
-  // Get subfolders for navigation
-  const { data: folderData } = useFetchFolderSubfoldersQuery(folderPath);
+  // Get subfolders for navigation (including empty / newly created folders)
+  const { data: folderData } = useFetchFolderSubfoldersQuery(folderPath, { includeEmpty: true });
   const subfolders = folderData?.results || [];
+  const breadcrumbs = buildFolderBreadcrumbs(folderPath, folderData?.library_roots);
 
   const { groups, photosFlat } = useGroupedPhotos(photosGroupedByDate);
 
   // Pig reports the day groups on screen; their placeholders name the pages still to load.
-  const getAlbums = useDateAlbumDayPages({ ...options, photosetType: Photoset.NONE, folder: folderPath });
+  const getAlbums = useDateAlbumDayPages({
+    ...options,
+    photosetType: Photoset.NONE,
+    folder: folderPath,
+    directOnly: true,
+  });
 
   function getSubheader() {
     // The server knows where the library ends (null at the scan directory) and
@@ -91,29 +82,13 @@ function FolderDetail() {
       ? folderData.parent_path
       : folderPath.substring(0, folderPath.lastIndexOf("/")) || null;
     const canGoBack = Boolean(parentPath) && parentPath !== folderPath;
-
-    // Responsive settings
-    const maxFolders = getMaxFolders(isSmallMobile, isMobile);
     const buttonSize = isMobile ? "sm" : "xs";
     const iconSize = isMobile ? 16 : 14;
-    const maxFolderNameLength = getMaxFolderNameLength(isSmallMobile, isMobile);
-
-    // Truncate folder names for mobile
-    const truncateFolderName = (name: string) => {
-      if (name.length <= maxFolderNameLength) return name;
-      return `${name.substring(0, maxFolderNameLength - 3)}...`;
-    };
+    const tileSize = isSmallMobile ? 140 : isMobile ? 160 : 180;
 
     return (
-      <Box style={{ marginTop: isMobile ? "12px" : "16px", marginBottom: isMobile ? "12px" : "16px" }}>
-        <Group
-          gap={isSmallMobile ? "xs" : "sm"}
-          style={{
-            flexWrap: "wrap",
-            alignItems: "center",
-          }}
-        >
-          {/* Back button */}
+      <Stack gap="sm" style={{ marginTop: isMobile ? "12px" : "16px", marginBottom: isMobile ? "12px" : "16px" }}>
+        <Group gap="xs" wrap="wrap" align="center" data-testid="folder-explorer-nav">
           {canGoBack ? (
             <Button
               renderRoot={props => (
@@ -122,12 +97,7 @@ function FolderDetail() {
               variant="subtle"
               size={buttonSize}
               leftSection={<IconArrowLeft size={iconSize} />}
-              styles={{
-                root: {
-                  minHeight: isMobile ? "32px" : "28px",
-                  padding: isMobile ? "4px 8px" : "2px 6px",
-                },
-              }}
+              data-testid="folder-back-parent-btn"
             >
               {isSmallMobile ? t("back") : t("back_to_parent")}
             </Button>
@@ -138,70 +108,71 @@ function FolderDetail() {
               variant="subtle"
               size={buttonSize}
               leftSection={<IconArrowLeft size={iconSize} />}
-              styles={{
-                root: {
-                  minHeight: isMobile ? "32px" : "28px",
-                  padding: isMobile ? "4px 8px" : "2px 6px",
-                },
-              }}
+              data-testid="folder-back-root-btn"
             >
               {isSmallMobile ? t("folders") : t("back_to_folders")}
             </Button>
           )}
 
-          {/* Folder buttons */}
-          {subfolders.slice(0, maxFolders).map(subfolder => (
-            <Button
-              key={subfolder.path}
-              renderRoot={props => (
-                <Link to="/album/folder/$id" params={{ id: encodeURIComponent(subfolder.path) }} {...props} />
-              )}
-              variant="light"
-              size={buttonSize}
-              leftSection={<Folder size={iconSize} />}
-              styles={{
-                root: {
-                  minHeight: isMobile ? "32px" : "28px",
-                  padding: isMobile ? "4px 8px" : "2px 6px",
-                  fontSize: getFontSize(isSmallMobile, isMobile),
-                },
-              }}
-              title={subfolder.name} // Show full name on hover
+          <Breadcrumbs separator="/" data-testid="folder-breadcrumbs">
+            <Anchor
+              size="sm"
+              renderRoot={props => <Link to="/album/folder" activeOptions={{ exact: true }} {...props} />}
             >
-              {isSmallMobile
-                ? // On very small screens, show just icon and count
-                  subfolder.photo_count
-                : // On larger screens, show truncated name and count
-                  `${truncateFolderName(subfolder.name)} (${subfolder.photo_count})`}
-            </Button>
-          ))}
-
-          {/* Folder list modal with trigger button */}
-          {subfolders.length > maxFolders && (
-            <Button
-              variant="light"
-              size={buttonSize}
-              onClick={openFolderList}
-              styles={{
-                root: {
-                  minHeight: isMobile ? "32px" : "28px",
-                  padding: isMobile ? "4px 8px" : "2px 6px",
-                  fontSize: isMobile ? "12px" : "13px",
-                },
-              }}
-              title={t("show_all_subfolders")}
-            >
-              {t("moresubfolders", { count: subfolders.length - maxFolders })}
-            </Button>
-          )}
-          <FolderListModal opened={folderListOpened} onClose={closeFolderList} folderPath={folderPath} />
+              {t("folders")}
+            </Anchor>
+            {breadcrumbs.map((crumb, idx) => {
+              const isLast = idx === breadcrumbs.length - 1;
+              return isLast ? (
+                <Text key={crumb.path} size="sm" fw={600}>
+                  {crumb.label}
+                </Text>
+              ) : (
+                <Anchor
+                  key={crumb.path}
+                  size="sm"
+                  renderRoot={props => (
+                    <Link to="/album/folder/$id" params={{ id: encodeURIComponent(crumb.path) }} {...props} />
+                  )}
+                >
+                  {crumb.label}
+                </Anchor>
+              );
+            })}
+          </Breadcrumbs>
         </Group>
+
+        <Group gap="xs" align="center">
+          <Text size="xs" c="dimmed">
+            {t("folderExplorer.currentPathLabel")}
+          </Text>
+          <Code title={folderPath} data-testid="folder-full-path">
+            {folderPath}
+          </Code>
+        </Group>
+
+        {subfolders.length > 0 && (
+          <Stack gap="xs" data-testid="folder-subfolders-grid">
+            <Text size="sm" fw={600}>
+              {t("folderExplorer.subfoldersTitle", { count: subfolders.length })}
+            </Text>
+            <SimpleGrid cols={{ base: 2, xs: 3, sm: 4, md: 5, lg: 6 }} spacing="sm">
+              {subfolders.map(subfolder => (
+                <Box key={subfolder.path}>
+                  <FolderCoverTile folder={subfolder} size={tileSize} />
+                </Box>
+              ))}
+            </SimpleGrid>
+          </Stack>
+        )}
+
         <PendingFolderStrip folderPath={folderPath} />
-      </Box>
+      </Stack>
     );
   }
 
   const title = folderName(folderPath) || t("folder");
+  const hasSubfoldersOnly = subfolders.length > 0 && photosFlat.length === 0;
   return (
     <PhotoListView
       title={title}
@@ -218,6 +189,19 @@ function FolderDetail() {
       updateGroups={getAlbums}
       idx2hash={photosFlat}
       photosetQuery={{ folder: folderPath, ...(view.mediaType === "all" ? {} : { media: view.mediaType }) }}
+      emptyStateConfig={
+        photosFlat.length === 0
+          ? {
+              icon: <Folder size={36} />,
+              title: hasSubfoldersOnly
+                ? t("folderExplorer.onlySubfoldersTitle")
+                : t("folderExplorer.noDirectMediaTitle"),
+              description: hasSubfoldersOnly
+                ? t("folderExplorer.onlySubfoldersDesc")
+                : t("folderExplorer.noDirectMediaDesc"),
+            }
+          : undefined
+      }
       selectable
     />
   );

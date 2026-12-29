@@ -63,6 +63,9 @@ vi.mock("../upload", () => ({
 }));
 
 vi.mock("./Settings", () => ({ Settings: () => <div data-testid="mock-settings" /> }));
+vi.mock("./FaceQuickActionsCard", () => ({
+  FaceQuickActionsCard: () => <div data-testid="mock-face-quick-actions" />,
+}));
 vi.mock("./Library", () => ({ Library: () => <div data-testid="mock-library" /> }));
 vi.mock("./AdminPage", () => ({ AdminPage: () => <div data-testid="mock-admin" /> }));
 vi.mock("./AccessCard", () => ({ AccessCard: () => <div data-testid="mock-access" /> }));

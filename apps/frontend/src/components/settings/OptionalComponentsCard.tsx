@@ -13,12 +13,29 @@ import { SettingsCard } from "./SettingsCard";
 
 const STATUS_COLOR: Record<OptionalComponentInfo["status"], string> = {
   not_installed: "gray",
+  configured_offline: "orange",
   downloading: "brand",
   verifying: "brand",
   installed: "green",
   error: "red",
   cancelled: "orange",
 };
+
+const COMPONENT_NAME_KEY = {
+  portrait_landmarks: "optionalComponents.items.portrait_landmarks.name",
+  cloudflared: "optionalComponents.items.cloudflared.name",
+  comfyui: "optionalComponents.items.comfyui.name",
+} as const;
+
+const COMPONENT_DESC_KEY = {
+  portrait_landmarks: "optionalComponents.items.portrait_landmarks.description",
+  cloudflared: "optionalComponents.items.cloudflared.description",
+  comfyui: "optionalComponents.items.comfyui.description",
+} as const;
+
+function isKnownComponentId(id: string): id is keyof typeof COMPONENT_NAME_KEY {
+  return id in COMPONENT_NAME_KEY;
+}
 
 export function OptionalComponentsCard() {
   const { t } = useTranslation();
@@ -48,16 +65,20 @@ export function OptionalComponentsCard() {
                 <Stack gap={2} flex="1 1 240px">
                   <Group gap="xs">
                     <Text fw={600} size="sm">
-                      {comp.id === "portrait_landmarks" ? t("smartPick.component") : comp.name}
+                      {isKnownComponentId(comp.id) ? t(COMPONENT_NAME_KEY[comp.id]) : comp.name}
                     </Text>
                     <Badge size="sm" variant="light" color={STATUS_COLOR[comp.status]}>
                       {t(`optionalComponents.status.${comp.status}`)}
                     </Badge>
                   </Group>
                   <Text size="xs" c="dimmed">
-                    {comp.id === "portrait_landmarks"
-                      ? t(comp.status === "installed" ? "smartPick.active" : "smartPick.hint")
-                      : comp.description}
+                    {comp.id === "portrait_landmarks" && comp.status === "installed"
+                      ? t("smartPick.active")
+                      : comp.status === "configured_offline"
+                        ? t("optionalComponents.configuredOfflineHint")
+                        : isKnownComponentId(comp.id)
+                          ? t(COMPONENT_DESC_KEY[comp.id])
+                          : comp.description}
                   </Text>
                 </Stack>
                 <Group gap="xs">

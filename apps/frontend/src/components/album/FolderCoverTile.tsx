@@ -1,7 +1,6 @@
 import type { FolderSubfolder } from "@librephotos/api-client";
 import { IconFolder } from "@tabler/icons-react";
 import { Link } from "@tanstack/react-router";
-import React from "react";
 import { useTranslation } from "react-i18next";
 import { CollectionCard } from "../common/CollectionCard";
 
@@ -18,11 +17,14 @@ export function FolderCoverTile({ folder, size }: Props) {
   const { t } = useTranslation();
   const cover = folder.cover_photo;
   const hasCover = Boolean(cover?.image_hash);
+  const countText = t("numberofphotos", { count: folder.photo_count, number: folder.photo_count });
   return (
     <CollectionCard
       size={size}
       title={folder.name}
-      meta={t("numberofphotos", { count: folder.photo_count, number: folder.photo_count })}
+      meta={`${countText} · ${folder.path}`}
+      metaLines={2}
+      linkLabel={`${folder.name} (${folder.path})`}
       covers={cover?.image_hash ? [cover] : []}
       placeholder={<IconFolder />}
       // Decoration: the link is named after the folder

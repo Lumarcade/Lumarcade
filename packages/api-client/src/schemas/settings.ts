@@ -277,6 +277,7 @@ export const OptionalComponentInfo = z.object({
   kind: z.enum(["binary", "archive", "service"]),
   status: z.enum([
     "not_installed",
+    "configured_offline",
     "downloading",
     "verifying",
     "installed",

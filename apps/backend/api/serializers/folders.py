@@ -15,6 +15,11 @@ class FolderPathQuery(serializers.Serializer[None]):
         trim_whitespace=False,
         help_text="Absolute folder path; the default depends on the view",
     )
+    include_empty = serializers.BooleanField(
+        required=False,
+        default=False,
+        help_text="Include existing subfolders that currently have 0 indexed photos",
+    )
 
 
 class DirTreeQuery(serializers.Serializer[None]):
@@ -88,6 +93,11 @@ class FolderSubfoldersPageSerializer(serializers.Serializer[None]):
     )
     parent_path = serializers.CharField(
         allow_null=True, help_text="null at the top the caller may see"
+    )
+    library_roots = serializers.ListField(
+        child=serializers.CharField(),
+        required=False,
+        help_text="Normalized readable library roots for breadcrumb navigation",
     )
 
 

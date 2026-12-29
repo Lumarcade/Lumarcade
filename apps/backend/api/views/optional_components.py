@@ -24,7 +24,17 @@ class OptionalComponentSerializer(serializers.Serializer):
     source_url = serializers.CharField()
     estimated_size_mb = serializers.FloatField()
     kind = serializers.ChoiceField(choices=("binary", "archive", "service"))
-    status = serializers.ChoiceField(choices=("not_installed", "downloading", "verifying", "installed", "error", "cancelled"))
+    status = serializers.ChoiceField(
+        choices=(
+            "not_installed",
+            "configured_offline",
+            "downloading",
+            "verifying",
+            "installed",
+            "error",
+            "cancelled",
+        )
+    )
     downloaded_bytes = serializers.IntegerField()
     total_bytes = serializers.IntegerField()
     percent = serializers.IntegerField()

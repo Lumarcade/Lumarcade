@@ -6574,12 +6574,31 @@
     "estimatedSize": "Estimated size",
     "status": {
       "not_installed": "Not installed",
+      "configured_offline": "Configured · Offline",
       "downloading": "Downloading",
       "verifying": "Verifying",
       "installed": "Ready",
       "error": "Failed",
       "cancelled": "Cancelled"
     },
+    "items": {
+      "portrait_landmarks": {
+        "name": "Portrait eye and pose detection",
+        "description": "Download optional eye detection in Settings for better burst picks."
+      },
+      "cloudflared": {
+        "name": "Cloudflare Tunnel (cloudflared)",
+        "description": "Official Cloudflare Tunnel client for secure remote access without router port forwarding."
+      },
+      "comfyui": {
+        "name": "ComfyUI + LTX-Video AI Restoration",
+        "description": "Local ComfyUI inference server and LTX-Video 2B models for AI temporal restoration."
+      }
+    },
+    "errors": {
+      "comfyui_unreachable": "ComfyUI is not reachable at 127.0.0.1:8188. Follow docs/AI修复-ComfyUI安装说明.md to install and start ComfyUI, then check again."
+    },
+    "configuredOfflineHint": "ComfyUI is configured locally but not running right now. Start ComfyUI manually before video restoration, then click Check.",
     "confirmTitle": "Download & enable {{name}}?",
     "confirmBody": "This optional component is not bundled in the main app. Confirm to download it from the official source to your local data directory.",
     "startDownload": "Confirm & download",
@@ -6595,6 +6614,25 @@
     "checkLocal": "Check local ComfyUI",
     "checkConfirmTitle": "Check local ComfyUI?",
     "checkConfirmBody": "ComfyUI and video restoration models (~11 GB) are not downloaded automatically. Install and start ComfyUI locally (default 127.0.0.1:8188) following the guide, then click below to check its status."
+  },
+  "folderExplorer": {
+    "currentPathLabel": "Current path",
+    "subfoldersTitle": "Subfolders ({{count}})",
+    "onlySubfoldersTitle": "This folder contains subfolders only",
+    "onlySubfoldersDesc": "There are no direct photos or videos at this level. Open a subfolder above to continue.",
+    "noDirectMediaTitle": "No indexed photos or videos at this level",
+    "noDirectMediaDesc": "This folder has no direct indexed media yet. Newly added files appear in the pending section above."
+  },
+  "faceQuickActions": {
+    "title": "Face recognition & grouping",
+    "desc": "Quickly reorganize face groups or jump to model and clustering settings without digging through advanced menus.",
+    "modelBadge": "Model: {{model}}",
+    "clusteringSummaryTitle": "Current face grouping sensitivity",
+    "clusteringSummary": "Strictness {{strictness}}, merge distance {{epsilon}} (lower values keep similar people separate).",
+    "openParams": "Tune parameters",
+    "switchModel": "Switch model",
+    "reclusterButton": "Reorganize face groups",
+    "rebuildButton": "Clear old face vectors & re-recognize"
   },
   "smartPick": {
     "best": "Smart pick",

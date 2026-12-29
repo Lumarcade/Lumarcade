@@ -75,6 +75,7 @@ class SubfoldersAuthTests(SubfoldersTestBase):
         self.assertEqual(body["results"], [])
         self.assertIsNone(body["current_path"])
         self.assertIsNone(body["parent_path"])
+        self.assertEqual(body["library_roots"], [])
         self.assertEqual(body["count"], 0)
         self.assertIsNone(body["next"])
 
@@ -206,6 +207,7 @@ class SubfoldersListingTests(SubfoldersTestBase):
                 "num_pages": 1,
                 "current_path": self.root,
                 "parent_path": None,  # base_path == DATA_ROOT
+                "library_roots": [os.path.normpath(self.root)],
             },
         )
 

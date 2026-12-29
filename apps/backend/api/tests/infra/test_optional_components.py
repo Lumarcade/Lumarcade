@@ -118,3 +118,36 @@ class OptionalComponentsTests(APITestCase):
             self.assertEqual(res.status_code, status.HTTP_200_OK)
             by_id = {c["id"]: c for c in res.data["components"]}
             self.assertEqual(by_id["comfyui"]["status"], "installed")
+
+    @patch("api.optional_components.manager.comfyui_client.check_connection")
+    def test_comfyui_configured_offline_and_unreachable_error(self, check_conn):
+        check_conn.return_value = {"reachable": False, "devices": []}
+        with tempfile.TemporaryDirectory() as tmpdir, override_settings(BASE_DATA=tmpdir):
+            self.client.force_authenticate(user=self.admin)
+
+            # 1) Unconfigured and unreachable -> not_installed
+            res = self.client.get("/api/optional-components/")
+            by_id = {c["id"]: c for c in res.data["components"]}
+            self.assertEqual(by_id["comfyui"]["status"], "not_installed")
+
+            # 2) Configured via ai_restore_config.json while offline -> configured_offline
+            cfg_file = Path(tmpdir) / "ai_restore_config.json"
+            cfg_file.write_text('{"enabled": true, "comfyui_url": "http://127.0.0.1:8188"}', encoding="utf-8")
+            res_cfg = self.client.get("/api/optional-components/")
+            by_id_cfg = {c["id"]: c for c in res_cfg.data["components"]}
+            self.assertEqual(by_id_cfg["comfyui"]["status"], "configured_offline")
+
+            # 3) Failed check returns structured error code instead of hardcoded English
+            state = manager.start_install("comfyui", sync=True)
+            self.assertEqual(state["status"], "error")
+            self.assertEqual(state["error"], "comfyui_unreachable")
+
+            # 4) Historical comfyui_ready.json without ai_restore_config.json -> configured_offline
+            cfg_file.unlink()
+            manager._states.clear()
+            ready_file = Path(tmpdir) / "components" / "comfyui" / "comfyui_ready.json"
+            ready_file.parent.mkdir(parents=True, exist_ok=True)
+            ready_file.write_text('{"ready": true}', encoding="utf-8")
+            res_ready = self.client.get("/api/optional-components/")
+            by_id_ready = {c["id"]: c for c in res_ready.data["components"]}
+            self.assertEqual(by_id_ready["comfyui"]["status"], "configured_offline")

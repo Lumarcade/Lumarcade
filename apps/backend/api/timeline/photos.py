@@ -20,7 +20,7 @@ from api.albums.timeline_filter import timeline_filter_q
 from api.models import Face, Photo, PhotoStack, User
 from api.models.scopes import private_door_open
 from api.models.user import public_sharing_settings
-from api.photos.paths import folder_path_q
+from api.photos.paths import folder_direct_path_q, folder_path_q
 from api.sharing.grants import GrantLookup, LibraryViewLookup
 from api.sharing.library_photos import library_photos_q, library_share, timeline_shares
 
@@ -71,8 +71,13 @@ def _view_filters(user: User | AnonymousUser, params: Mapping[str, Any]) -> Q:
     if not params["show_all_stack_photos"]:
         q &= shown_in_stack_q()
     if params["folder"]:
+        matcher = (
+            folder_direct_path_q("file__path", params["folder"])
+            if params.get("direct_only")
+            else folder_path_q("file__path", params["folder"])
+        )
         files = Photo.files.through.objects.filter(
-            folder_path_q("file__path", params["folder"]), photo_id=OuterRef("pk")
+            matcher, photo_id=OuterRef("pk")
         )
         q &= Q(Exists(files))
     if params.get("person") is not None:
