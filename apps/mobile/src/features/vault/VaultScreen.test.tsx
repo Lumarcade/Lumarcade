@@ -1,8 +1,8 @@
 import { act, fireEvent, waitFor } from "@testing-library/react-native";
-import { AppState, type AppStateStatus } from "react-native";
+import { Alert, AppState, type AppStateStatus } from "react-native";
 import { Image } from "expo-image";
 import * as WebBrowser from "expo-web-browser";
-import { createApiClient } from "@librephotos/api-client";
+import { createApiClient, type VaultItem } from "@librephotos/api-client";
 import { VaultScreen } from "@/features/vault/VaultScreen";
 import { gestureDotCenter, hitTestGesturePad } from "@/features/vault/VaultGesturePad";
 import { clearVaultSession, setCachedDoorOrigin } from "@/features/vault/vaultSession";
@@ -64,6 +64,56 @@ function makeClient(origin: string, handler: (call: RecordedCall) => Promise<Res
   return { client, calls };
 }
 
+function statusResponse(unlocked = false, overrides: Record<string, unknown> = {}) {
+  return jsonResponse({
+    has_passphrase: true,
+    unlocked,
+    expires_at: unlocked ? "2099-01-01T00:00:00Z" : null,
+    has_gesture: false,
+    gesture_enabled: false,
+    default_unlock_method: "passphrase",
+    ...overrides,
+  });
+}
+
+function paged(results: unknown[]) {
+  return jsonResponse({ count: results.length, next: null, previous: null, results });
+}
+
+function itemIdsCount(body: unknown): number {
+  if (typeof body !== "object" || body === null || !("item_ids" in body)) return 0;
+  return Array.isArray(body.item_ids) ? body.item_ids.length : 0;
+}
+
+const SAMPLE_ITEMS: VaultItem[] = [
+  {
+    id: 1,
+    album_id: null,
+    name: "secret_note.jpg",
+    media_type: "photo",
+    size: 2048,
+    created_at: "2026-12-01T09:00:00Z",
+    trashed_at: null,
+    has_library_photo: false,
+    has_thumb: true,
+    thumb_url: "/api/vault/items/1/thumb/?sig=th1",
+    file_url: "/api/vault/items/1/file/?sig=f1",
+  },
+  {
+    id: 2,
+    album_id: null,
+    name: "holiday_clip.mp4",
+    media_type: "video",
+    size: 4096,
+    created_at: "2026-12-02T10:00:00Z",
+    trashed_at: null,
+    has_library_photo: false,
+    has_thumb: true,
+    thumb_url: "/api/vault/items/2/thumb/?sig=th2",
+    file_url: "/api/vault/items/2/file/?sig=f2",
+  },
+];
+
 describe("VaultScreen", () => {
   beforeEach(() => {
     jest.clearAllMocks();
@@ -76,21 +126,70 @@ describe("VaultScreen", () => {
     jest.restoreAllMocks();
   });
 
-  it("unlocks with passphrase on port 8001, shows pure-text names without thumbnails, and searches by query", async () => {
-    const main = makeClient(MAIN_ORIGIN, async () =>
-      jsonResponse({
-        has_passphrase: true,
-        unlocked: false,
-        expires_at: null,
-        has_gesture: false,
-        gesture_enabled: false,
-        default_unlock_method: "passphrase",
-      })
-    );
+  it("unlocks with passphrase on port 8001, defaults to day-grouped TimelineList with cachePolicy=none and zero SQLite", async () => {
+    const main = makeClient(MAIN_ORIGIN, async () => statusResponse());
     const door = makeClient(DOOR_ORIGIN, async ({ url }) => {
       if (url.endsWith("/api/vault/unlock/")) {
         return jsonResponse({ token: GRANT, expires_at: "2099-01-01T00:00:00Z", unlocked: true });
       }
+      if (url.includes("/api/vault/albums/?")) return paged([]);
+      if (url.includes("/api/vault/items/?page_size=200")) return paged(SAMPLE_ITEMS);
+      return jsonResponse({}, 404);
+    });
+
+    const { getByTestId, queryByTestId } = renderWithProviders(
+      <VaultScreen mainClient={main.client} privateClient={door.client} getServerUrl={() => MAIN_ORIGIN} />,
+      main.client
+    );
+
+    const input = await waitFor(() => getByTestId("vault-passphrase-input"));
+    fireEvent.changeText(input, "my-secret-passphrase");
+    fireEvent.press(getByTestId("vault-unlock-submit"));
+
+    await waitFor(() => expect(getByTestId("vault-timeline-list")).toBeTruthy());
+    await waitFor(() => expect(getByTestId("section-2026-12-02")).toBeTruthy());
+    expect(getByTestId("section-2026-12-01")).toBeTruthy();
+
+    // Tiles render with cachePolicy='none' and X-Vault-Token + Cache-Control: no-store
+    const thumb1 = getByTestId("thumb-1");
+    expect(thumb1.props.cachePolicy).toBe("none");
+    expect(thumb1.props.source).toEqual({
+      uri: `${DOOR_ORIGIN}/api/vault/items/1/thumb/?sig=th1`,
+      headers: {
+        "X-Vault-Token": GRANT,
+        "Cache-Control": "no-store",
+        Pragma: "no-cache",
+      },
+    });
+    // photoId is non-null so local-only badge must never appear
+    expect(queryByTestId("local-badge-1")).toBeNull();
+    expect(queryByTestId("local-badge-2")).toBeNull();
+    expect(Image.prefetch).not.toHaveBeenCalled();
+
+    // Unlock and items hit port 8001, main client only fetches status
+    expect(door.calls[0]).toEqual({
+      url: `${DOOR_ORIGIN}/api/vault/unlock/`,
+      method: "POST",
+      token: null,
+      body: { passphrase: "my-secret-passphrase" },
+    });
+    expect(door.calls.some((c) => c.url.includes("/api/vault/items/?page_size=200") && c.token === GRANT)).toBe(true);
+    expect(main.calls.every((c) => c.url.endsWith("/api/vault/status/"))).toBe(true);
+
+    // Media filter: Videos only
+    fireEvent.press(getByTestId("vault-filter-video"));
+    await waitFor(() => expect(queryByTestId("tile-1")).toBeNull());
+    expect(getByTestId("tile-2")).toBeTruthy();
+  });
+
+  it("supports optional pure-text Names mode with deterministic debounced search and on-demand pull viewer", async () => {
+    const main = makeClient(MAIN_ORIGIN, async () => statusResponse());
+    const door = makeClient(DOOR_ORIGIN, async ({ url }) => {
+      if (url.endsWith("/api/vault/unlock/")) {
+        return jsonResponse({ token: GRANT, expires_at: "2099-01-01T00:00:00Z", unlocked: true });
+      }
+      if (url.includes("/api/vault/albums/?")) return paged([]);
+      if (url.includes("/api/vault/items/?page_size=200")) return paged(SAMPLE_ITEMS);
       if (url.includes("/api/vault/names/")) {
         if (url.includes("q=clip")) {
           return jsonResponse({
@@ -102,7 +201,7 @@ describe("VaultScreen", () => {
                 name: "holiday_clip.mp4",
                 media_type: "video",
                 size: 4096,
-                created_at: "2026-12-01T10:00:00Z",
+                created_at: "2026-12-02T10:00:00Z",
               },
             ],
           });
@@ -124,11 +223,13 @@ describe("VaultScreen", () => {
               name: "holiday_clip.mp4",
               media_type: "video",
               size: 4096,
-              created_at: "2026-12-01T10:00:00Z",
+              created_at: "2026-12-02T10:00:00Z",
             },
           ],
         });
       }
+      if (url.endsWith("/api/vault/items/1/pull/")) return jsonResponse(SAMPLE_ITEMS[0]);
+      if (url.endsWith("/api/vault/items/2/pull/")) return jsonResponse(SAMPLE_ITEMS[1]);
       return jsonResponse({}, 404);
     });
 
@@ -137,54 +238,48 @@ describe("VaultScreen", () => {
       main.client
     );
 
-    const input = await waitFor(() => getByTestId("vault-passphrase-input"));
-    fireEvent.changeText(input, "my-secret-passphrase");
+    fireEvent.changeText(await waitFor(() => getByTestId("vault-passphrase-input")), "my-secret-passphrase");
     fireEvent.press(getByTestId("vault-unlock-submit"));
+    await waitFor(() => expect(getByTestId("vault-timeline-list")).toBeTruthy());
 
+    // Switch to optional pure-text Names mode
+    fireEvent.press(getByTestId("vault-mode-names"));
     await waitFor(() => expect(getByTestId("vault-name-row-1")).toBeTruthy());
     expect(getByTestId("vault-name-row-2")).toBeTruthy();
-    expect(queryByTestId("vault-pulled-image")).toBeNull();
-    expect(queryByTestId("vault-pulled-video")).toBeNull();
 
-    // Unlock and names list must hit port 8001, never port 8000.
-    expect(door.calls[0]).toEqual({
-      url: `${DOOR_ORIGIN}/api/vault/unlock/`,
-      method: "POST",
-      token: null,
-      body: { passphrase: "my-secret-passphrase" },
-    });
-    expect(door.calls).toContainEqual({
-      url: `${DOOR_ORIGIN}/api/vault/names/`,
-      method: "GET",
-      token: GRANT,
-      body: null,
-    });
-    expect(main.calls.every((c) => c.url.endsWith("/api/vault/status/"))).toBe(true);
-
-    // Search filters by name via /api/vault/names/?q=clip
+    // Wait for search debounce deterministically via /api/vault/names/?q=clip
     fireEvent.changeText(getByTestId("vault-name-search"), "clip");
-    await waitFor(() => expect(queryByTestId("vault-name-row-1")).toBeNull());
+    await waitFor(
+      () => {
+        expect(door.calls.some((c) => c.url.includes("/api/vault/names/?q=clip"))).toBe(true);
+        expect(queryByTestId("vault-name-row-1")).toBeNull();
+      },
+      { timeout: 2000 }
+    );
     expect(getByTestId("vault-name-row-2")).toBeTruthy();
+
+    // Pull video on demand into fullscreen MediaPagerViewer
+    fireEvent.press(getByTestId("vault-name-row-2"));
+    await waitFor(() => expect(getByTestId("vault-media-viewer")).toBeTruthy());
+    expect(getByTestId("viewer-video-2")).toBeTruthy();
+    expect(Image.prefetch).not.toHaveBeenCalled();
+
+    // Close viewer clears memory cache
+    fireEvent.press(getByTestId("vault-viewer-close"));
+    expect(queryByTestId("vault-media-viewer")).toBeNull();
+    expect(Image.clearMemoryCache).toHaveBeenCalled();
   });
 
   it("supports 3x3 gesture unlock and rejects fewer than 4 dots", async () => {
     const main = makeClient(MAIN_ORIGIN, async () =>
-      jsonResponse({
-        has_passphrase: true,
-        unlocked: false,
-        expires_at: null,
-        has_gesture: true,
-        gesture_enabled: true,
-        default_unlock_method: "gesture",
-      })
+      statusResponse(false, { has_gesture: true, gesture_enabled: true, default_unlock_method: "gesture" })
     );
     const door = makeClient(DOOR_ORIGIN, async ({ url }) => {
       if (url.endsWith("/api/vault/unlock/")) {
         return jsonResponse({ token: GRANT, expires_at: "2099-01-01T00:00:00Z", unlocked: true });
       }
-      if (url.includes("/api/vault/names/")) {
-        return jsonResponse({ count: 0, results: [] });
-      }
+      if (url.includes("/api/vault/albums/?")) return paged([]);
+      if (url.includes("/api/vault/items/?page_size=200")) return paged([]);
       return jsonResponse({}, 404);
     });
 
@@ -202,21 +297,19 @@ describe("VaultScreen", () => {
     expect(hitTestGesturePad(c0.x, c0.y)).toBe(0);
     expect(hitTestGesturePad(c5.x, c5.y)).toBe(5);
 
-    // Short gesture (< 4 dots): shows error without calling unlock.
     fireEvent(pad, "responderGrant", responderEvent(c0.x, c0.y));
     fireEvent(pad, "responderMove", responderEvent(c1.x, c1.y, c0.x, c0.y));
     fireEvent(pad, "responderRelease", responderEvent(c1.x, c1.y, c1.x, c1.y, false));
     expect(getByText("Connect at least 4 dots.")).toBeTruthy();
     expect(door.calls).toHaveLength(0);
 
-    // Valid 4-dot gesture [0, 1, 2, 5]: unlocks via port 8001.
     fireEvent(pad, "responderGrant", responderEvent(c0.x, c0.y));
     fireEvent(pad, "responderMove", responderEvent(c1.x, c1.y, c0.x, c0.y));
     fireEvent(pad, "responderMove", responderEvent(c2.x, c2.y, c1.x, c1.y));
     fireEvent(pad, "responderMove", responderEvent(c5.x, c5.y, c2.x, c2.y));
     fireEvent(pad, "responderRelease", responderEvent(c5.x, c5.y, c5.x, c5.y, false));
 
-    await waitFor(() => expect(getByTestId("vault-name-list")).toBeTruthy());
+    await waitFor(() => expect(getByTestId("vault-timeline-list")).toBeTruthy());
     expect(door.calls[0]).toEqual({
       url: `${DOOR_ORIGIN}/api/vault/unlock/`,
       method: "POST",
@@ -225,74 +318,14 @@ describe("VaultScreen", () => {
     });
   });
 
-  it("pulls a single photo or video on demand with cachePolicy=none and clears memory on close", async () => {
-    const main = makeClient(MAIN_ORIGIN, async () =>
-      jsonResponse({
-        has_passphrase: true,
-        unlocked: false,
-        expires_at: null,
-        has_gesture: false,
-        gesture_enabled: false,
-        default_unlock_method: "passphrase",
-      })
-    );
+  it("opens fullscreen VaultMediaViewer from timeline tile with cachePolicy=none, no prefetch, and X-Vault-Token", async () => {
+    const main = makeClient(MAIN_ORIGIN, async () => statusResponse());
     const door = makeClient(DOOR_ORIGIN, async ({ url }) => {
       if (url.endsWith("/api/vault/unlock/")) {
         return jsonResponse({ token: GRANT, expires_at: "2099-01-01T00:00:00Z", unlocked: true });
       }
-      if (url.includes("/api/vault/names/")) {
-        return jsonResponse({
-          count: 2,
-          results: [
-            {
-              id: 11,
-              album_id: null,
-              name: "private_photo.jpg",
-              media_type: "photo",
-              size: 1024,
-              created_at: "2026-12-01T09:00:00Z",
-            },
-            {
-              id: 12,
-              album_id: null,
-              name: "private_video.mp4",
-              media_type: "video",
-              size: 2048,
-              created_at: "2026-12-01T10:00:00Z",
-            },
-          ],
-        });
-      }
-      if (url.endsWith("/api/vault/items/11/pull/")) {
-        return jsonResponse({
-          id: 11,
-          album_id: null,
-          name: "private_photo.jpg",
-          media_type: "photo",
-          size: 1024,
-          created_at: "2026-12-01T09:00:00Z",
-          trashed_at: null,
-          has_library_photo: false,
-          has_thumb: false,
-          thumb_url: null,
-          file_url: "/api/vault/items/11/file/?sig=sig11",
-        });
-      }
-      if (url.endsWith("/api/vault/items/12/pull/")) {
-        return jsonResponse({
-          id: 12,
-          album_id: null,
-          name: "private_video.mp4",
-          media_type: "video",
-          size: 2048,
-          created_at: "2026-12-01T10:00:00Z",
-          trashed_at: null,
-          has_library_photo: false,
-          has_thumb: false,
-          thumb_url: null,
-          file_url: "/api/vault/items/12/file/?sig=sig12",
-        });
-      }
+      if (url.includes("/api/vault/albums/?")) return paged([]);
+      if (url.includes("/api/vault/items/?page_size=200")) return paged(SAMPLE_ITEMS);
       return jsonResponse({}, 404);
     });
 
@@ -303,14 +336,17 @@ describe("VaultScreen", () => {
 
     fireEvent.changeText(await waitFor(() => getByTestId("vault-passphrase-input")), "passphrase-123");
     fireEvent.press(getByTestId("vault-unlock-submit"));
-    await waitFor(() => expect(getByTestId("vault-name-row-11")).toBeTruthy());
+    await waitFor(() => expect(getByTestId("tile-1")).toBeTruthy());
 
-    // Pull photo on demand
-    fireEvent.press(getByTestId("vault-name-row-11"));
-    const pulledImg = await waitFor(() => getByTestId("vault-pulled-image"));
-    expect(pulledImg.props.cachePolicy).toBe("none");
-    expect(pulledImg.props.source).toEqual({
-      uri: `${DOOR_ORIGIN}/api/vault/items/11/file/?sig=sig11`,
+    fireEvent.press(getByTestId("tile-1"));
+    await waitFor(() => expect(getByTestId("vault-media-viewer")).toBeTruthy());
+    expect(getByTestId("vault-media-pager")).toBeTruthy();
+    expect(Image.prefetch).not.toHaveBeenCalled();
+
+    const img = getByTestId("viewer-image-1");
+    expect(img.props.cachePolicy).toBe("none");
+    expect(img.props.source).toEqual({
+      uri: `${DOOR_ORIGIN}/api/vault/items/1/file/?sig=f1`,
       headers: {
         "X-Vault-Token": GRANT,
         "Cache-Control": "no-store",
@@ -318,47 +354,189 @@ describe("VaultScreen", () => {
       },
     });
 
-    // Close viewer -> clears memory image cache immediately
     fireEvent.press(getByTestId("vault-viewer-close"));
-    expect(queryByTestId("vault-pulled-viewer")).toBeNull();
+    expect(queryByTestId("vault-media-viewer")).toBeNull();
     expect(Image.clearMemoryCache).toHaveBeenCalled();
+  });
 
-    // Pull video on demand
-    fireEvent.press(getByTestId("vault-name-row-12"));
-    await waitFor(() => expect(getByTestId("vault-pulled-video")).toBeTruthy());
+  it("supports long-press multi-select batch move-out/trash and trash-mode restore/purge via SelectionActionBar", async () => {
+    const alertSpy = jest.spyOn(Alert, "alert").mockImplementation((_title, _msg, buttons) => {
+      const confirm = buttons?.find((b) => b.style !== "cancel");
+      confirm?.onPress?.();
+    });
+    const browserSpy = jest
+      .spyOn(WebBrowser, "openBrowserAsync")
+      .mockResolvedValue({ type: WebBrowser.WebBrowserResultType.CANCEL });
+
+    const trashedItem: VaultItem = {
+      id: 99,
+      album_id: null,
+      name: "old_trash.jpg",
+      media_type: "photo",
+      size: 500,
+      created_at: "2026-12-01T08:00:00Z",
+      trashed_at: "2026-12-02T08:00:00Z",
+      has_library_photo: false,
+      has_thumb: true,
+      thumb_url: "/api/vault/items/99/thumb/?sig=th99",
+      file_url: "/api/vault/items/99/file/?sig=f99",
+    };
+
+    const main = makeClient(MAIN_ORIGIN, async () => statusResponse());
+    const door = makeClient(DOOR_ORIGIN, async ({ url, body }) => {
+      if (url.endsWith("/api/vault/unlock/")) {
+        return jsonResponse({ token: GRANT, expires_at: "2099-01-01T00:00:00Z", unlocked: true });
+      }
+      if (url.includes("/api/vault/albums/?")) return paged([]);
+      if (url.includes("/api/vault/items/?trashed=true")) return paged([trashedItem]);
+      if (url.includes("/api/vault/items/?page_size=200")) return paged(SAMPLE_ITEMS);
+      if (url.endsWith("/api/vault/items/trash/")) {
+        return jsonResponse({ updated: itemIdsCount(body) });
+      }
+      if (url.endsWith("/api/vault/items/move-out/")) {
+        return jsonResponse({ moved: itemIdsCount(body) });
+      }
+      if (url.endsWith("/api/vault/items/purge/")) {
+        return jsonResponse({ purged: itemIdsCount(body) });
+      }
+      return jsonResponse({}, 404);
+    });
+
+    try {
+      const { getByTestId, queryByTestId } = renderWithProviders(
+        <VaultScreen mainClient={main.client} privateClient={door.client} getServerUrl={() => MAIN_ORIGIN} />,
+        main.client
+      );
+
+      fireEvent.changeText(await waitFor(() => getByTestId("vault-passphrase-input")), "passphrase-123");
+      fireEvent.press(getByTestId("vault-unlock-submit"));
+      await waitFor(() => expect(getByTestId("tile-1")).toBeTruthy());
+
+      // Long-press enters pure-memory multi-select
+      fireEvent(getByTestId("tile-1"), "longPress");
+      await waitFor(() => expect(getByTestId("selection-action-bar")).toBeTruthy());
+      expect(getByTestId("vault-action-move-out")).toBeTruthy();
+      expect(getByTestId("vault-action-trash")).toBeTruthy();
+
+      // Batch move-out on item 1
+      fireEvent.press(getByTestId("vault-action-move-out"));
+      await waitFor(() => expect(queryByTestId("tile-1")).toBeNull());
+      expect(door.calls).toContainEqual({
+        url: `${DOOR_ORIGIN}/api/vault/items/move-out/`,
+        method: "POST",
+        token: GRANT,
+        body: { item_ids: [1] },
+      });
+
+      // Long-press item 2 and trash
+      fireEvent(getByTestId("tile-2"), "longPress");
+      await waitFor(() => expect(getByTestId("vault-action-trash")).toBeTruthy());
+      fireEvent.press(getByTestId("vault-action-trash"));
+      await waitFor(() => expect(queryByTestId("tile-2")).toBeNull());
+      expect(door.calls).toContainEqual({
+        url: `${DOOR_ORIGIN}/api/vault/items/trash/`,
+        method: "POST",
+        token: GRANT,
+        body: { item_ids: [2], trashed: true },
+      });
+
+      // Switch to Trash scope -> long-press -> restore & purge actions shown
+      fireEvent.press(getByTestId("vault-scope-trash"));
+      await waitFor(() => expect(getByTestId("tile-99")).toBeTruthy());
+      fireEvent(getByTestId("tile-99"), "longPress");
+      await waitFor(() => expect(getByTestId("vault-action-restore")).toBeTruthy());
+      expect(getByTestId("vault-action-purge")).toBeTruthy();
+
+      fireEvent.press(getByTestId("vault-action-purge"));
+      await waitFor(() => expect(queryByTestId("tile-99")).toBeNull());
+      expect(door.calls).toContainEqual({
+        url: `${DOOR_ORIGIN}/api/vault/items/purge/`,
+        method: "POST",
+        token: GRANT,
+        body: { item_ids: [99] },
+      });
+
+      // Header 8001 browser shortcut still works
+      fireEvent.press(getByTestId("vault-open-browser-header"));
+      expect(browserSpy).toHaveBeenCalledWith(`${DOOR_ORIGIN}/`);
+    } finally {
+      alertSpy.mockRestore();
+      browserSpy.mockRestore();
+    }
+  });
+
+  it("opens Private Reels using fetchVaultRoam(videosOnly=true), cachePolicy=none, X-Vault-Token, and zero SQLite", async () => {
+    const alertSpy = jest.spyOn(Alert, "alert").mockImplementation((_t, _m, buttons) => {
+      const destructive = buttons?.find((b) => b.style === "destructive");
+      destructive?.onPress?.();
+    });
+
+    const main = makeClient(MAIN_ORIGIN, async () => statusResponse());
+    const door = makeClient(DOOR_ORIGIN, async ({ url, body }) => {
+      if (url.endsWith("/api/vault/unlock/")) {
+        return jsonResponse({ token: GRANT, expires_at: "2099-01-01T00:00:00Z", unlocked: true });
+      }
+      if (url.includes("/api/vault/albums/?")) return paged([]);
+      if (url.includes("/api/vault/items/?page_size=200")) return paged(SAMPLE_ITEMS);
+      if (url.includes("/api/vault/roam/")) {
+        if (url.includes("exclude=")) return jsonResponse([]);
+        return jsonResponse([SAMPLE_ITEMS[1]]);
+      }
+      if (url.endsWith("/api/vault/items/trash/")) {
+        return jsonResponse({ updated: itemIdsCount(body) });
+      }
+      return jsonResponse({}, 404);
+    });
+
+    try {
+      const { getByTestId, queryByTestId } = renderWithProviders(
+        <VaultScreen mainClient={main.client} privateClient={door.client} getServerUrl={() => MAIN_ORIGIN} />,
+        main.client
+      );
+
+      fireEvent.changeText(await waitFor(() => getByTestId("vault-passphrase-input")), "passphrase-123");
+      fireEvent.press(getByTestId("vault-unlock-submit"));
+      await waitFor(() => expect(getByTestId("vault-reels-button")).toBeTruthy());
+
+      fireEvent.press(getByTestId("vault-reels-button"));
+      await waitFor(() => expect(getByTestId("vault-reels-overlay")).toBeTruthy());
+      await waitFor(() => expect(getByTestId("reels-video-2")).toBeTruthy());
+
+      // Roam endpoint called with videos_only=true and X-Vault-Token
+      expect(
+        door.calls.some((c) => c.url.includes("/api/vault/roam/") && c.url.includes("videos_only=true") && c.token === GRANT)
+      ).toBe(true);
+      // Vault Reels hides main-library favorite and add-to-album buttons
+      expect(queryByTestId("reels-fav-2")).toBeNull();
+      expect(queryByTestId("reels-album-2")).toBeNull();
+
+      // Vault Reels trash hits /api/vault/items/trash/ on port 8001
+      fireEvent.press(getByTestId("reels-trash-2"));
+      await waitFor(() =>
+        expect(door.calls).toContainEqual({
+          url: `${DOOR_ORIGIN}/api/vault/items/trash/`,
+          method: "POST",
+          token: GRANT,
+          body: { item_ids: [2], trashed: true },
+        })
+      );
+
+      fireEvent.press(getByTestId("reels-close"));
+      expect(queryByTestId("vault-reels-overlay")).toBeNull();
+      expect(Image.clearMemoryCache).toHaveBeenCalled();
+    } finally {
+      alertSpy.mockRestore();
+    }
   });
 
   it("intercepts 403 locked responses and clears memory immediately", async () => {
-    const main = makeClient(MAIN_ORIGIN, async () =>
-      jsonResponse({
-        has_passphrase: true,
-        unlocked: false,
-        expires_at: null,
-        has_gesture: false,
-        gesture_enabled: false,
-        default_unlock_method: "passphrase",
-      })
-    );
+    const main = makeClient(MAIN_ORIGIN, async () => statusResponse());
     const door = makeClient(DOOR_ORIGIN, async ({ url }) => {
       if (url.endsWith("/api/vault/unlock/")) {
         return jsonResponse({ token: GRANT, expires_at: "2099-01-01T00:00:00Z", unlocked: true });
       }
-      if (url.includes("/api/vault/names/")) {
-        return jsonResponse({
-          count: 1,
-          results: [
-            {
-              id: 21,
-              album_id: null,
-              name: "doc.jpg",
-              media_type: "photo",
-              size: 512,
-              created_at: "2026-12-01T09:00:00Z",
-            },
-          ],
-        });
-      }
-      if (url.endsWith("/api/vault/items/21/pull/")) {
+      if (url.includes("/api/vault/albums/?")) return paged([]);
+      if (url.includes("/api/vault/items/?page_size=200")) {
         return jsonResponse({ errors: [{ field: "detail", message: "Locked", code: "vault_locked" }] }, 403);
       }
       return new Response(null, { status: 204 });
@@ -371,12 +549,8 @@ describe("VaultScreen", () => {
 
     fireEvent.changeText(await waitFor(() => getByTestId("vault-passphrase-input")), "passphrase-123");
     fireEvent.press(getByTestId("vault-unlock-submit"));
-    await waitFor(() => expect(getByTestId("vault-name-row-21")).toBeTruthy());
-
-    fireEvent.press(getByTestId("vault-name-row-21"));
-    await waitFor(() => expect(getByTestId("vault-passphrase-input")).toBeTruthy());
-    expect(queryByTestId("vault-name-list")).toBeNull();
-    expect(getByTestId("vault-error-banner")).toHaveTextContent(/403/);
+    await waitFor(() => expect(getByTestId("vault-error-banner")).toHaveTextContent(/403/));
+    expect(queryByTestId("vault-timeline-list")).toBeNull();
     expect(Image.clearMemoryCache).toHaveBeenCalled();
   });
 
@@ -388,16 +562,7 @@ describe("VaultScreen", () => {
       return { remove: jest.fn() };
     });
 
-    const main = makeClient(MAIN_ORIGIN, async () =>
-      jsonResponse({
-        has_passphrase: true,
-        unlocked: false,
-        expires_at: null,
-        has_gesture: false,
-        gesture_enabled: false,
-        default_unlock_method: "passphrase",
-      })
-    );
+    const main = makeClient(MAIN_ORIGIN, async () => statusResponse());
     const door = makeClient(DOOR_ORIGIN, async ({ url }) => {
       if (url.endsWith("/api/vault/unlock/")) {
         return jsonResponse({
@@ -406,12 +571,9 @@ describe("VaultScreen", () => {
           unlocked: true,
         });
       }
-      if (url.includes("/api/vault/names/")) {
-        return jsonResponse({ count: 0, results: [] });
-      }
-      if (url.endsWith("/api/vault/lock/")) {
-        return new Response(null, { status: 204 });
-      }
+      if (url.includes("/api/vault/albums/?")) return paged([]);
+      if (url.includes("/api/vault/items/?page_size=200")) return paged([]);
+      if (url.endsWith("/api/vault/lock/")) return new Response(null, { status: 204 });
       return jsonResponse({}, 404);
     });
 
@@ -428,16 +590,15 @@ describe("VaultScreen", () => {
       fireEvent.press(getByTestId("vault-unlock-submit"));
       await Promise.resolve();
     });
-    await waitFor(() => expect(getByTestId("vault-name-list")).toBeTruthy());
+    await waitFor(() => expect(getByTestId("vault-timeline-list")).toBeTruthy());
 
-    // Backgrounding immediately locks and calls /api/vault/lock/ on port 8001.
     await act(async () => {
       appListener?.("background");
       await Promise.resolve();
       await Promise.resolve();
     });
     expect(getByTestId("vault-passphrase-input")).toBeTruthy();
-    expect(queryByTestId("vault-name-list")).toBeNull();
+    expect(queryByTestId("vault-timeline-list")).toBeNull();
     expect(Image.clearMemoryCache).toHaveBeenCalled();
     expect(door.calls.some((c) => c.url === `${DOOR_ORIGIN}/api/vault/lock/` && c.token === GRANT)).toBe(true);
 
@@ -447,7 +608,7 @@ describe("VaultScreen", () => {
       fireEvent.press(getByTestId("vault-unlock-submit"));
       await Promise.resolve();
     });
-    await waitFor(() => expect(getByTestId("vault-name-list")).toBeTruthy());
+    await waitFor(() => expect(getByTestId("vault-timeline-list")).toBeTruthy());
 
     act(() => {
       jest.advanceTimersByTime(180_000);
@@ -456,176 +617,17 @@ describe("VaultScreen", () => {
     expect(getByTestId("vault-notice-banner")).toBeTruthy();
   });
 
-  it("supports album/trash scope, media-type filters, list/cards mode, and header 8001 browser shortcut (1A)", async () => {
-    const browserSpy = jest
-      .spyOn(WebBrowser, "openBrowserAsync")
-      .mockResolvedValue({ type: WebBrowser.WebBrowserResultType.CANCEL });
-    const main = makeClient(MAIN_ORIGIN, async () =>
-      jsonResponse({
-        has_passphrase: true,
-        unlocked: false,
-        expires_at: null,
-        has_gesture: false,
-        gesture_enabled: false,
-        default_unlock_method: "passphrase",
-      })
-    );
+  it("reuses in-memory session across page unmount/remount and keeps session on transient error", async () => {
+    let failItems = false;
+    const main = makeClient(MAIN_ORIGIN, async ({ token }) => statusResponse(token === GRANT));
     const door = makeClient(DOOR_ORIGIN, async ({ url }) => {
       if (url.endsWith("/api/vault/unlock/")) {
         return jsonResponse({ token: GRANT, expires_at: "2099-01-01T00:00:00Z", unlocked: true });
       }
-      if (url.includes("/api/vault/albums/?")) {
-        return jsonResponse({
-          count: 1,
-          next: null,
-          previous: null,
-          results: [{ id: 5, title: "Trips", item_count: 1, created_at: "2026-12-01T00:00:00Z" }],
-        });
-      }
-      if (url.includes("/api/vault/names/")) {
-        if (url.includes("album_id=5")) {
-          return jsonResponse({
-            count: 1,
-            results: [
-              { id: 31, album_id: 5, name: "trip_pic.jpg", media_type: "photo", size: 1000, created_at: "2026-12-01T09:00:00Z" },
-            ],
-          });
-        }
-        return jsonResponse({
-          count: 2,
-          results: [
-            { id: 1, album_id: null, name: "a.jpg", media_type: "photo", size: 1024, created_at: "2026-12-01T09:00:00Z" },
-            { id: 2, album_id: null, name: "b.mp4", media_type: "video", size: 2048, created_at: "2026-12-01T10:00:00Z" },
-          ],
-        });
-      }
-      if (url.includes("/api/vault/items/?trashed=true")) {
-        return jsonResponse({
-          count: 1,
-          next: null,
-          previous: null,
-          results: [
-            {
-              id: 99,
-              album_id: null,
-              name: "old_trash.jpg",
-              media_type: "photo",
-              size: 500,
-              created_at: "2026-12-01T08:00:00Z",
-              trashed_at: "2026-12-02T08:00:00Z",
-              has_thumb: false,
-              thumb_url: null,
-              file_url: "/api/vault/items/99/file/?sig=t99",
-            },
-          ],
-        });
-      }
+      if (url.includes("/api/vault/albums/?")) return paged([]);
       if (url.includes("/api/vault/items/?page_size=200")) {
-        return jsonResponse({
-          count: 2,
-          next: null,
-          previous: null,
-          results: [
-            {
-              id: 1,
-              album_id: null,
-              name: "a.jpg",
-              media_type: "photo",
-              size: 1024,
-              created_at: "2026-12-01T09:00:00Z",
-              trashed_at: null,
-              has_thumb: true,
-              thumb_url: "/api/vault/items/1/thumb/?sig=th1",
-              file_url: "/api/vault/items/1/file/?sig=f1",
-            },
-            {
-              id: 2,
-              album_id: null,
-              name: "b.mp4",
-              media_type: "video",
-              size: 2048,
-              created_at: "2026-12-01T10:00:00Z",
-              trashed_at: null,
-              has_thumb: false,
-              thumb_url: null,
-              file_url: "/api/vault/items/2/file/?sig=f2",
-            },
-          ],
-        });
-      }
-      return jsonResponse({}, 404);
-    });
-
-    const { getByTestId, queryByTestId } = renderWithProviders(
-      <VaultScreen mainClient={main.client} privateClient={door.client} getServerUrl={() => MAIN_ORIGIN} />,
-      main.client
-    );
-
-    fireEvent.changeText(await waitFor(() => getByTestId("vault-passphrase-input")), "passphrase-123");
-    fireEvent.press(getByTestId("vault-unlock-submit"));
-    await waitFor(() => expect(getByTestId("vault-name-row-1")).toBeTruthy());
-
-    // Media filter: Videos only
-    fireEvent.press(getByTestId("vault-filter-video"));
-    expect(queryByTestId("vault-name-row-1")).toBeNull();
-    expect(getByTestId("vault-name-row-2")).toBeTruthy();
-
-    fireEvent.press(getByTestId("vault-filter-all"));
-    expect(getByTestId("vault-name-row-1")).toBeTruthy();
-
-    // Switch to Cards mode -> loads :8001 thumbnails with cachePolicy="none" and X-Vault-Token
-    fireEvent.press(getByTestId("vault-mode-cards"));
-    const thumb = await waitFor(() => getByTestId("vault-card-thumb-1"));
-    expect(thumb.props.cachePolicy).toBe("none");
-    expect(thumb.props.source).toEqual({
-      uri: `${DOOR_ORIGIN}/api/vault/items/1/thumb/?sig=th1`,
-      headers: {
-        "X-Vault-Token": GRANT,
-        "Cache-Control": "no-store",
-        Pragma: "no-cache",
-      },
-    });
-
-    // Switch back to List mode and select album
-    fireEvent.press(getByTestId("vault-mode-list"));
-    await waitFor(() => expect(getByTestId("vault-scope-album-5")).toBeTruthy());
-    fireEvent.press(getByTestId("vault-scope-album-5"));
-    await waitFor(() => expect(getByTestId("vault-name-row-31")).toBeTruthy());
-
-    // Switch to Trash scope
-    fireEvent.press(getByTestId("vault-scope-trash"));
-    await waitFor(() => expect(getByTestId("vault-name-row-99")).toBeTruthy());
-
-    // Header 8001 browser shortcut
-    fireEvent.press(getByTestId("vault-open-browser-header"));
-    expect(browserSpy).toHaveBeenCalledWith(`${DOOR_ORIGIN}/`);
-  });
-
-  it("reuses in-memory session across page unmount/remount and keeps session on transient error (1B)", async () => {
-    let failNames = false;
-    const main = makeClient(MAIN_ORIGIN, async ({ token }) =>
-      jsonResponse({
-        has_passphrase: true,
-        unlocked: token === GRANT,
-        expires_at: token === GRANT ? "2099-01-01T00:00:00Z" : null,
-        has_gesture: false,
-        gesture_enabled: false,
-        default_unlock_method: "passphrase",
-      })
-    );
-    const door = makeClient(DOOR_ORIGIN, async ({ url }) => {
-      if (url.endsWith("/api/vault/unlock/")) {
-        return jsonResponse({ token: GRANT, expires_at: "2099-01-01T00:00:00Z", unlocked: true });
-      }
-      if (url.includes("/api/vault/names/")) {
-        if (failNames) return jsonResponse({ detail: "temporary error" }, 500);
-        return jsonResponse({
-          count: 1,
-          results: [{ id: 1, album_id: null, name: "kept.jpg", media_type: "photo", size: 100, created_at: "2026-12-01T09:00:00Z" }],
-        });
-      }
-      if (url.includes("/api/vault/albums/")) {
-        return jsonResponse({ count: 0, next: null, previous: null, results: [] });
+        if (failItems) return jsonResponse({ detail: "temporary error" }, 500);
+        return paged([SAMPLE_ITEMS[0]]);
       }
       return new Response(null, { status: 204 });
     });
@@ -636,29 +638,26 @@ describe("VaultScreen", () => {
     );
     fireEvent.changeText(await waitFor(() => first.getByTestId("vault-passphrase-input")), "passphrase-123");
     fireEvent.press(first.getByTestId("vault-unlock-submit"));
-    await waitFor(() => expect(first.getByTestId("vault-name-row-1")).toBeTruthy());
+    await waitFor(() => expect(first.getByTestId("tile-1")).toBeTruthy());
 
-    // Unmount (e.g. user navigates to another tab) -> must NOT lockVault
     first.unmount();
     expect(door.calls.some((c) => c.url.endsWith("/api/vault/lock/"))).toBe(false);
 
-    // Remount -> reuses session token immediately without passphrase prompt
-    failNames = true;
+    failItems = true;
     const second = renderWithProviders(
       <VaultScreen mainClient={main.client} privateClient={door.client} getServerUrl={() => MAIN_ORIGIN} />,
       main.client
     );
-    await waitFor(() => expect(second.getByTestId("vault-name-list")).toBeTruthy());
+    await waitFor(() => expect(second.getByTestId("vault-timeline-list")).toBeTruthy());
     expect(second.queryByTestId("vault-passphrase-input")).toBeNull();
 
-    // Transient 500 error keeps session alive and shows retry button
     await waitFor(() => expect(second.getByTestId("vault-retry-load")).toBeTruthy());
-    failNames = false;
+    failItems = false;
     fireEvent.press(second.getByTestId("vault-retry-load"));
-    await waitFor(() => expect(second.getByTestId("vault-name-row-1")).toBeTruthy());
+    await waitFor(() => expect(second.getByTestId("tile-1")).toBeTruthy());
   });
 
-  it("relaxes foreground timeout during video playback via keep-alive and ignores transient inactive state (1C)", async () => {
+  it("relaxes foreground timeout during viewer playback via keep-alive and ignores transient inactive state", async () => {
     jest.useFakeTimers();
     let appListener: ((state: AppStateStatus) => void) | undefined;
     jest.spyOn(AppState, "addEventListener").mockImplementation((_, fn) => {
@@ -666,44 +665,14 @@ describe("VaultScreen", () => {
       return { remove: jest.fn() };
     });
 
-    const main = makeClient(MAIN_ORIGIN, async () =>
-      jsonResponse({
-        has_passphrase: true,
-        unlocked: false,
-        expires_at: null,
-        has_gesture: false,
-        gesture_enabled: false,
-        default_unlock_method: "passphrase",
-      })
-    );
+    const main = makeClient(MAIN_ORIGIN, async () => statusResponse());
     const door = makeClient(DOOR_ORIGIN, async ({ url }) => {
       if (url.endsWith("/api/vault/unlock/")) {
         return jsonResponse({ token: GRANT, expires_at: "2099-01-01T00:00:00Z", unlocked: true });
       }
-      if (url.includes("/api/vault/names/")) {
-        return jsonResponse({
-          count: 1,
-          results: [{ id: 12, album_id: null, name: "movie.mp4", media_type: "video", size: 4096, created_at: "2026-12-01T10:00:00Z" }],
-        });
-      }
-      if (url.endsWith("/api/vault/items/12/pull/")) {
-        return jsonResponse({
-          id: 12,
-          album_id: null,
-          name: "movie.mp4",
-          media_type: "video",
-          size: 4096,
-          created_at: "2026-12-01T10:00:00Z",
-          trashed_at: null,
-          has_library_photo: false,
-          has_thumb: false,
-          thumb_url: null,
-          file_url: "/api/vault/items/12/file/?sig=sig12",
-        });
-      }
-      if (url.endsWith("/api/vault/thumbs/status/")) {
-        return jsonResponse({ pending: 0 });
-      }
+      if (url.includes("/api/vault/albums/?")) return paged([]);
+      if (url.includes("/api/vault/items/?page_size=200")) return paged([SAMPLE_ITEMS[1]]);
+      if (url.endsWith("/api/vault/thumbs/status/")) return jsonResponse({ pending: 0 });
       return new Response(null, { status: 204 });
     });
 
@@ -720,30 +689,30 @@ describe("VaultScreen", () => {
       fireEvent.press(getByTestId("vault-unlock-submit"));
       await Promise.resolve();
     });
-    await waitFor(() => expect(getByTestId("vault-name-row-12")).toBeTruthy());
+    await waitFor(() => expect(getByTestId("tile-2")).toBeTruthy());
 
     await act(async () => {
-      fireEvent.press(getByTestId("vault-name-row-12"));
+      fireEvent.press(getByTestId("tile-2"));
       await Promise.resolve();
     });
-    await waitFor(() => expect(getByTestId("vault-pulled-video")).toBeTruthy());
+    await waitFor(() => expect(getByTestId("viewer-video-2")).toBeTruthy());
 
-    // Transient "inactive" (e.g. fullscreen transition or system sheet) must NOT kick out playback.
+    // Transient inactive must NOT kick out playback
     await act(async () => {
       appListener?.("inactive");
       await Promise.resolve();
     });
-    expect(getByTestId("vault-pulled-video")).toBeTruthy();
+    expect(getByTestId("viewer-video-2")).toBeTruthy();
 
-    // Advance 4 minutes (> 3-minute default TTL): keep-alive fires and video stays open!
+    // Advance 4 minutes: keep-alive fires and viewer stays open
     await act(async () => {
       jest.advanceTimersByTime(240_000);
       await Promise.resolve();
     });
-    expect(getByTestId("vault-pulled-video")).toBeTruthy();
+    expect(getByTestId("viewer-video-2")).toBeTruthy();
     expect(door.calls.some((c) => c.url === `${DOOR_ORIGIN}/api/vault/thumbs/status/` && c.token === GRANT)).toBe(true);
 
-    // Real backgrounding still locks immediately and clears memory cache.
+    // Real backgrounding still locks immediately and clears memory cache
     await act(async () => {
       appListener?.("background");
       await Promise.resolve();

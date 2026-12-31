@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  Alert,
   AppState,
   FlatList,
   Linking,
   Pressable,
   ScrollView,
+  StyleSheet,
   Text,
   TextInput,
   View,
@@ -17,7 +19,9 @@ import { useTranslation } from "react-i18next";
 import {
   ApiError,
   endpoints,
+  Media,
   type ApiClient,
+  type PigPhoto,
   type VaultAlbum,
   type VaultItem,
   type VaultNameEntry,
@@ -25,8 +29,17 @@ import {
 } from "@librephotos/api-client";
 import { Icon } from "@/components/Icon";
 import { ScreenHeader } from "@/components/ScreenHeader";
+import { SelectionActionBar, type SelectionBarAction } from "@/components/SelectionActionBar";
+import { TimelineList, UNDATED_DAY, type TimelineItem } from "@/components/TimelineList";
+import {
+  createMediaSourceConfig,
+  MediaSourceProvider,
+} from "@/features/mediaSource/MediaSourceContext";
+import { ReelsScreen } from "@/features/reels/ReelsScreen";
+import type { ReelsBatchRequest } from "@/features/reels/useReelsQueue";
 import { VaultGesturePad } from "@/features/vault/VaultGesturePad";
-import { VaultPulledViewer } from "@/features/vault/VaultPulledViewer";
+import { VaultMediaViewer } from "@/features/vault/VaultMediaViewer";
+import { useVaultSelection } from "@/features/vault/useVaultSelection";
 import {
   privateDoorHostLabel,
   privateDoorOrigin,
@@ -34,8 +47,6 @@ import {
   VAULT_GRANT_TTL_MS,
   VAULT_KEEPALIVE_INTERVAL_MS,
   VAULT_PLAYBACK_IDLE_TIMEOUT_MS,
-  vaultMediaHeaders,
-  vaultMediaUrl,
 } from "@/features/vault/privateDoor";
 import {
   clearVaultSession,
@@ -51,17 +62,18 @@ type UnlockMethod = "passphrase" | "gesture";
 type LockReason = "manual" | "timeout" | "background" | "expired_403";
 type VaultScope = "all" | "trash" | number;
 type MediaFilter = "all" | "photo" | "video";
-type BrowseMode = "list" | "cards";
+type BrowseMode = "timeline" | "names";
+
+type ViewerState = {
+  items: VaultItem[];
+  initialIndex: number;
+};
 
 type Props = {
   mainClient?: ApiClient;
   privateClient?: ApiClient;
   getServerUrl?: () => string;
 };
-
-function isVaultItem(entry: VaultItem | VaultNameEntry): entry is VaultItem {
-  return "file_url" in entry && "has_thumb" in entry;
-}
 
 function mapVaultError(error: unknown, t: (key: string) => string): string {
   if (error instanceof ApiError) {
@@ -83,12 +95,31 @@ function parseExpiryMs(expiresAt: string | null | undefined): number {
   return Math.min(parsed, maxExpiry);
 }
 
+function toReelsPhoto(item: VaultItem): PigPhoto {
+  const id = String(item.id);
+  return {
+    id,
+    image_hash: id,
+    aspectRatio: 0.56,
+    type: Media.VIDEO,
+    is_hdr: false,
+    rating: 0,
+    shared_to: [],
+    isTemp: false,
+    has_raw_variant: false,
+    date: item.created_at,
+    location: item.name,
+  };
+}
+
 /**
  * Native in-app private space (port 8001):
- * - Ephemeral in-memory unlock grant & results only (never persisted to disk or photo library).
- * - Reuses live in-memory grant across in-app page switches without re-prompting.
- * - Supports album/trash scope, photo/video filter, search, list & card modes, and on-demand pull.
- * - Relaxes foreground timeout during active playback via keep-alive; locks immediately on background/manual lock.
+ * - Ephemeral in-memory unlock grant & results only (zero SQLite, zero disk cache, no prefetch).
+ * - Default view reuses wave 1 `TimelineList` grouped by day (`created_at.slice(0, 10)`).
+ * - Fullscreen viewer reuses `MediaPagerViewer` with `cachePolicy="none"` and `disablePrefetch={true}`.
+ * - Batch multi-select reuses `SelectionActionBar` with pure in-memory selection state.
+ * - Private Reels reuses `ReelsScreen` backed by `endpoints.fetchVaultRoam` (`videosOnly: true`).
+ * - Optional pure-text name search mode & `:8001` web fallback remain available.
  */
 export function VaultScreen({
   mainClient = apiClient,
@@ -116,7 +147,7 @@ export function VaultScreen({
 
   const [scope, setScope] = useState<VaultScope>("all");
   const [mediaFilter, setMediaFilter] = useState<MediaFilter>("all");
-  const [browseMode, setBrowseMode] = useState<BrowseMode>("list");
+  const [browseMode, setBrowseMode] = useState<BrowseMode>("timeline");
   const [albums, setAlbums] = useState<VaultAlbum[]>([]);
   const [searchInput, setSearchInput] = useState("");
   const [debouncedQuery, setDebouncedQuery] = useState("");
@@ -125,12 +156,24 @@ export function VaultScreen({
   const [listLoading, setListLoading] = useState(false);
   const [refreshSeq, setRefreshSeq] = useState(0);
   const [pullingId, setPullingId] = useState<number | null>(null);
-  const [pulledItem, setPulledItem] = useState<VaultItem | null>(null);
+  const [viewerState, setViewerState] = useState<ViewerState | null>(null);
+  const [reelsOpen, setReelsOpen] = useState(false);
+  const [actionBusy, setActionBusy] = useState(false);
+
+  const selection = useVaultSelection();
+  const clearSelection = selection.clear;
+  const pruneSelection = selection.prune;
 
   const grantRef = useRef<string | null>(initialSession?.token ?? null);
   const requestSeqRef = useRef(0);
   const pullSeqRef = useRef(0);
   const mountedRef = useRef(true);
+  const reelsItemsMapRef = useRef<Map<string, VaultItem>>(new Map());
+
+  const mediaSource = useMemo(
+    () => createMediaSourceConfig({ mode: "vault", serverUrl, vaultGrant: grant }),
+    [serverUrl, grant]
+  );
 
   const clearMemoryImageCache = useCallback(() => {
     void Image.clearMemoryCache?.().catch(() => undefined);
@@ -150,6 +193,7 @@ export function VaultScreen({
       grantRef.current = null;
       requestSeqRef.current += 1;
       pullSeqRef.current += 1;
+      reelsItemsMapRef.current.clear();
       clearVaultSession();
       clearMemoryImageCache();
 
@@ -159,6 +203,7 @@ export function VaultScreen({
 
       if (!mountedRef.current) return;
 
+      clearSelection();
       setGrant(null);
       setExpiresAtMs(null);
       setAlbums([]);
@@ -167,8 +212,10 @@ export function VaultScreen({
       setListLoading(false);
       setSearchInput("");
       setDebouncedQuery("");
-      setPulledItem(null);
+      setViewerState(null);
+      setReelsOpen(false);
       setPullingId(null);
+      setActionBusy(false);
       setPassphrase("");
       setCanRetryLoad(false);
 
@@ -180,7 +227,7 @@ export function VaultScreen({
         setErrorMessage(t("vault.lockedByServer403"));
       }
     },
-    [clearMemoryImageCache, privateClient, t]
+    [clearMemoryImageCache, clearSelection, privateClient, t]
   );
 
   const handleApiError = useCallback(
@@ -261,9 +308,11 @@ export function VaultScreen({
     return () => clearTimeout(timer);
   }, [expiresAtMs, grant, lockSession]);
 
-  // Foreground keep-alive while viewing/streaming a pulled item so long playback does not get kicked.
+  const viewerOpen = viewerState !== null;
+
+  // Foreground keep-alive while viewing/streaming or in private reels so playback is not kicked.
   useEffect(() => {
-    if (!grant || !pulledItem) return;
+    if (!grant || (!viewerOpen && !reelsOpen)) return;
     renewSessionWindow(VAULT_PLAYBACK_IDLE_TIMEOUT_MS);
 
     const timer = setInterval(() => {
@@ -284,16 +333,29 @@ export function VaultScreen({
     }, VAULT_KEEPALIVE_INTERVAL_MS);
 
     return () => clearInterval(timer);
-  }, [grant, lockSession, privateClient, pulledItem, renewSessionWindow]);
+  }, [grant, lockSession, privateClient, reelsOpen, renewSessionWindow, viewerOpen]);
 
+  // Debounce search input without scheduling redundant timers when already settled.
   useEffect(() => {
+    const trimmed = searchInput.trim();
+    if (trimmed === debouncedQuery) return;
     const timer = setTimeout(() => {
-      setDebouncedQuery(searchInput.trim());
+      setDebouncedQuery(trimmed);
     }, 200);
     return () => clearTimeout(timer);
-  }, [searchInput]);
+  }, [debouncedQuery, searchInput]);
 
-  // Load album list once unlocked (gracefully degrades if server returns non-403 error).
+  // Clear selection whenever scope, browse mode, or session grant changes.
+  useEffect(() => {
+    clearSelection();
+  }, [browseMode, clearSelection, grant, scope]);
+
+  // Keep selection strictly scoped to live items in memory.
+  useEffect(() => {
+    pruneSelection(new Set(items.map((item) => item.id)));
+  }, [items, pruneSelection]);
+
+  // Load album list once unlocked (gracefully degrades on non-403 errors).
   useEffect(() => {
     if (!grant) return;
     let cancelled = false;
@@ -315,42 +377,51 @@ export function VaultScreen({
     };
   }, [grant, lockSession, privateClient]);
 
-  // Load active scope items (list mode uses pure-text /vault/names/; cards/trash use full items).
+  const inTrash = scope === "trash";
+  const useItemSource = inTrash || browseMode === "timeline";
+
+  // Load full items for grouped timeline & trash views.
   useEffect(() => {
-    if (!grant) return;
+    if (!grant || !useItemSource) return;
     const seq = ++requestSeqRef.current;
     const selectedAlbumId = typeof scope === "number" ? scope : null;
-    const inTrash = scope === "trash";
-    const useGridItems = inTrash || browseMode === "cards";
 
     setListLoading(true);
     setErrorMessage(null);
     setCanRetryLoad(false);
 
-    if (useGridItems) {
-      const request = inTrash
-        ? endpoints.fetchVaultTrashedItems(privateClient, grant)
-        : selectedAlbumId !== null
-          ? endpoints.fetchVaultAlbumItems(privateClient, selectedAlbumId, grant)
-          : endpoints.fetchVaultItems(privateClient, grant);
+    const request = inTrash
+      ? endpoints.fetchVaultTrashedItems(privateClient, grant)
+      : selectedAlbumId !== null
+        ? endpoints.fetchVaultAlbumItems(privateClient, selectedAlbumId, grant)
+        : endpoints.fetchVaultItems(privateClient, grant);
 
-      void request
-        .then((res) => {
-          if (!mountedRef.current || requestSeqRef.current !== seq || grantRef.current !== grant) return;
-          setItems(res);
-          renewSessionWindow(VAULT_GRANT_TTL_MS);
-        })
-        .catch((error: unknown) => {
-          if (!mountedRef.current || requestSeqRef.current !== seq || grantRef.current !== grant) return;
-          handleApiError(error, { allowRetry: true });
-        })
-        .finally(() => {
-          if (mountedRef.current && requestSeqRef.current === seq) {
-            setListLoading(false);
-          }
-        });
-      return;
-    }
+    void request
+      .then((res) => {
+        if (!mountedRef.current || requestSeqRef.current !== seq || grantRef.current !== grant) return;
+        setItems(res);
+        renewSessionWindow(VAULT_GRANT_TTL_MS);
+      })
+      .catch((error: unknown) => {
+        if (!mountedRef.current || requestSeqRef.current !== seq || grantRef.current !== grant) return;
+        handleApiError(error, { allowRetry: true });
+      })
+      .finally(() => {
+        if (mountedRef.current && requestSeqRef.current === seq) {
+          setListLoading(false);
+        }
+      });
+  }, [grant, handleApiError, inTrash, privateClient, refreshSeq, renewSessionWindow, scope, useItemSource]);
+
+  // Load pure-text names for optional fast name lookup mode.
+  useEffect(() => {
+    if (!grant || useItemSource) return;
+    const seq = ++requestSeqRef.current;
+    const selectedAlbumId = typeof scope === "number" ? scope : null;
+
+    setListLoading(true);
+    setErrorMessage(null);
+    setCanRetryLoad(false);
 
     void endpoints
       .fetchVaultNames(privateClient, grant, { query: debouncedQuery, albumId: selectedAlbumId })
@@ -368,7 +439,7 @@ export function VaultScreen({
           setListLoading(false);
         }
       });
-  }, [browseMode, debouncedQuery, grant, handleApiError, privateClient, refreshSeq, renewSessionWindow, scope]);
+  }, [debouncedQuery, grant, handleApiError, privateClient, refreshSeq, renewSessionWindow, scope, useItemSource]);
 
   const performUnlock = useCallback(
     async (credentials: { passphrase?: string; gesture?: number[] }) => {
@@ -422,7 +493,7 @@ export function VaultScreen({
         .pullVaultItem(privateClient, itemId, activeGrant)
         .then((item) => {
           if (!mountedRef.current || pullSeqRef.current !== seq || grantRef.current !== activeGrant) return;
-          setPulledItem(item);
+          setViewerState({ items: [item], initialIndex: 0 });
           renewSessionWindow(VAULT_PLAYBACK_IDLE_TIMEOUT_MS);
         })
         .catch((error: unknown) => {
@@ -438,10 +509,184 @@ export function VaultScreen({
     [handleApiError, privateClient, renewSessionWindow]
   );
 
-  const closePulledViewer = useCallback(() => {
+  const closeViewer = useCallback(() => {
     pullSeqRef.current += 1;
-    setPulledItem(null);
+    setViewerState(null);
     setPullingId(null);
+    clearMemoryImageCache();
+    if (grantRef.current) {
+      renewSessionWindow(VAULT_GRANT_TTL_MS);
+    }
+  }, [clearMemoryImageCache, renewSessionWindow]);
+
+  const removeIdsFromState = useCallback((ids: readonly number[]) => {
+    const idSet = new Set(ids);
+    setItems((prev) => prev.filter((item) => !idSet.has(item.id)));
+    setNames((prev) => prev.filter((entry) => !idSet.has(entry.id)));
+    setViewerState((prev) => {
+      if (!prev) return null;
+      const nextItems = prev.items.filter((item) => !idSet.has(item.id));
+      if (nextItems.length === 0) return null;
+      return {
+        items: nextItems,
+        initialIndex: Math.min(prev.initialIndex, nextItems.length - 1),
+      };
+    });
+    for (const id of ids) {
+      reelsItemsMapRef.current.delete(String(id));
+    }
+  }, []);
+
+  const runTrashItems = useCallback(
+    async (ids: number[], trashed: boolean): Promise<boolean> => {
+      const activeGrant = grantRef.current;
+      if (!activeGrant || ids.length === 0) return false;
+      setActionBusy(true);
+      setErrorMessage(null);
+      try {
+        await endpoints.trashVaultItems(privateClient, ids, trashed, activeGrant);
+        if (!mountedRef.current || grantRef.current !== activeGrant) return false;
+        removeIdsFromState(ids);
+        clearSelection();
+        setNoticeMessage(
+          t(trashed ? "vault.actionDoneTrash" : "vault.actionDoneRestore", { count: ids.length })
+        );
+        renewSessionWindow(VAULT_GRANT_TTL_MS);
+        return true;
+      } catch (error: unknown) {
+        if (!mountedRef.current || grantRef.current !== activeGrant) return false;
+        handleApiError(error);
+        return false;
+      } finally {
+        if (mountedRef.current) setActionBusy(false);
+      }
+    },
+    [clearSelection, handleApiError, privateClient, removeIdsFromState, renewSessionWindow, t]
+  );
+
+  const runMoveOut = useCallback(
+    async (ids: number[]): Promise<boolean> => {
+      const activeGrant = grantRef.current;
+      if (!activeGrant || ids.length === 0) return false;
+      setActionBusy(true);
+      setErrorMessage(null);
+      try {
+        await endpoints.moveOutVaultItems(privateClient, ids, activeGrant);
+        if (!mountedRef.current || grantRef.current !== activeGrant) return false;
+        removeIdsFromState(ids);
+        clearSelection();
+        setNoticeMessage(t("vault.actionDoneMoveOut", { count: ids.length }));
+        renewSessionWindow(VAULT_GRANT_TTL_MS);
+        return true;
+      } catch (error: unknown) {
+        if (!mountedRef.current || grantRef.current !== activeGrant) return false;
+        handleApiError(error);
+        return false;
+      } finally {
+        if (mountedRef.current) setActionBusy(false);
+      }
+    },
+    [clearSelection, handleApiError, privateClient, removeIdsFromState, renewSessionWindow, t]
+  );
+
+  const runPurge = useCallback(
+    async (ids: number[]): Promise<boolean> => {
+      const activeGrant = grantRef.current;
+      if (!activeGrant || ids.length === 0) return false;
+      setActionBusy(true);
+      setErrorMessage(null);
+      try {
+        await endpoints.purgeVaultItems(privateClient, ids, activeGrant);
+        if (!mountedRef.current || grantRef.current !== activeGrant) return false;
+        removeIdsFromState(ids);
+        clearSelection();
+        setNoticeMessage(t("vault.actionDonePurge", { count: ids.length }));
+        renewSessionWindow(VAULT_GRANT_TTL_MS);
+        return true;
+      } catch (error: unknown) {
+        if (!mountedRef.current || grantRef.current !== activeGrant) return false;
+        handleApiError(error);
+        return false;
+      } finally {
+        if (mountedRef.current) setActionBusy(false);
+      }
+    },
+    [clearSelection, handleApiError, privateClient, removeIdsFromState, renewSessionWindow, t]
+  );
+
+  const confirmMoveOut = useCallback(
+    (ids: number[]) => {
+      if (ids.length === 0) return;
+      Alert.alert(
+        t("vault.confirmMoveOutTitle"),
+        t("vault.confirmMoveOutMessage", { count: ids.length }),
+        [
+          { text: t("common.cancel"), style: "cancel" },
+          { text: t("vault.actionMoveOut"), onPress: () => void runMoveOut(ids) },
+        ]
+      );
+    },
+    [runMoveOut, t]
+  );
+
+  const confirmPurge = useCallback(
+    (ids: number[]) => {
+      if (ids.length === 0) return;
+      Alert.alert(
+        t("vault.confirmPurgeTitle"),
+        t("vault.confirmPurgeMessage", { count: ids.length }),
+        [
+          { text: t("common.cancel"), style: "cancel" },
+          { text: t("vault.actionPurge"), style: "destructive", onPress: () => void runPurge(ids) },
+        ]
+      );
+    },
+    [runPurge, t]
+  );
+
+  const fetchVaultReelsBatch = useCallback(
+    async (req: ReelsBatchRequest): Promise<PigPhoto[]> => {
+      const activeGrant = grantRef.current;
+      if (!activeGrant) return [];
+      const albumId = typeof scope === "number" ? scope : null;
+      const exclude = req.exclude.map(Number).filter((n) => Number.isFinite(n));
+      const drawn = await endpoints.fetchVaultRoam(privateClient, activeGrant, {
+        albumId,
+        count: req.count,
+        videosOnly: true,
+        exclude,
+      });
+      if (!mountedRef.current || grantRef.current !== activeGrant) return [];
+      renewSessionWindow(VAULT_PLAYBACK_IDLE_TIMEOUT_MS);
+      for (const v of drawn) {
+        reelsItemsMapRef.current.set(String(v.id), v);
+      }
+      return drawn.map(toReelsPhoto);
+    },
+    [privateClient, renewSessionWindow, scope]
+  );
+
+  const resolveReelsVideoUri = useCallback(
+    (photo: PigPhoto) => {
+      const item = reelsItemsMapRef.current.get(photo.id);
+      return item ? (mediaSource.resolveMediaUri(item.file_url, "video") ?? "") : "";
+    },
+    [mediaSource]
+  );
+
+  const resolveReelsPosterUri = useCallback(
+    (photo: PigPhoto) => {
+      const item = reelsItemsMapRef.current.get(photo.id);
+      return item && item.has_thumb && item.thumb_url
+        ? (mediaSource.resolveThumbUri(item.thumb_url) ?? "")
+        : "";
+    },
+    [mediaSource]
+  );
+
+  const handleCloseReels = useCallback(() => {
+    setReelsOpen(false);
+    reelsItemsMapRef.current.clear();
     clearMemoryImageCache();
     if (grantRef.current) {
       renewSessionWindow(VAULT_GRANT_TTL_MS);
@@ -459,28 +704,80 @@ export function VaultScreen({
     return names.filter((entry) => entry.media_type === mediaFilter);
   }, [mediaFilter, names]);
 
-  const filteredItems = useMemo(() => {
+  const sortedFilteredItems = useMemo(() => {
     const q = debouncedQuery.toLowerCase();
-    return items.filter((item) => {
+    const filtered = items.filter((item) => {
       if (mediaFilter !== "all" && item.media_type !== mediaFilter) return false;
       if (q && !item.name.toLowerCase().includes(q)) return false;
       return true;
     });
+    return filtered.sort((a, b) => (b.created_at || "").localeCompare(a.created_at || ""));
   }, [debouncedQuery, items, mediaFilter]);
 
-  const inTrash = scope === "trash";
-  const isCardGrid = browseMode === "cards" && !inTrash;
-  const useItemSource = inTrash || browseMode === "cards";
-  const displayCount = useItemSource ? filteredItems.length : filteredNames.length;
+  const timelineItems = useMemo<TimelineItem[]>(
+    () =>
+      sortedFilteredItems.map((item) => ({
+        key: String(item.id),
+        // Keep photoId non-null so PhotoTile does not draw the local-only upload badge.
+        photoId: String(item.id),
+        // Keep imageHash null so missing vault thumbs never fall back to port 8000 URLs.
+        imageHash: null,
+        type: item.media_type === "video" ? "video" : "image",
+        aspectRatio: 1,
+        dominantColor: null,
+        thumbhash: null,
+        localUri: null,
+        directThumbUri:
+          item.has_thumb && item.thumb_url ? mediaSource.resolveThumbUri(item.thumb_url) : null,
+        day: item.created_at && item.created_at.length >= 10 ? item.created_at.slice(0, 10) : UNDATED_DAY,
+      })),
+    [mediaSource, sortedFilteredItems]
+  );
 
-  const activeViewerIndex = useMemo(() => {
-    if (!pulledItem || !useItemSource) return -1;
-    return filteredItems.findIndex((item) => item.id === pulledItem.id);
-  }, [filteredItems, pulledItem, useItemSource]);
+  const selectionActions = useMemo<SelectionBarAction[]>(() => {
+    if (inTrash) {
+      return [
+        {
+          key: "restore",
+          testID: "vault-action-restore",
+          label: t("vault.actionRestore"),
+          icon: "restore",
+          disabled: actionBusy,
+          onPress: () => void runTrashItems(selection.selectedIds, false),
+        },
+        {
+          key: "purge",
+          testID: "vault-action-purge",
+          label: t("vault.actionPurge"),
+          icon: "deleteForever",
+          destructive: true,
+          disabled: actionBusy,
+          onPress: () => confirmPurge(selection.selectedIds),
+        },
+      ];
+    }
+    return [
+      {
+        key: "move-out",
+        testID: "vault-action-move-out",
+        label: t("vault.actionMoveOut"),
+        icon: "leave",
+        disabled: actionBusy,
+        onPress: () => confirmMoveOut(selection.selectedIds),
+      },
+      {
+        key: "trash",
+        testID: "vault-action-trash",
+        label: t("vault.actionTrash"),
+        icon: "trash",
+        destructive: true,
+        disabled: actionBusy,
+        onPress: () => void runTrashItems(selection.selectedIds, true),
+      },
+    ];
+  }, [actionBusy, confirmMoveOut, confirmPurge, inTrash, runTrashItems, selection.selectedIds, t]);
 
-  const hasPrev = activeViewerIndex > 0;
-  const hasNext = activeViewerIndex >= 0 && activeViewerIndex < filteredItems.length - 1;
-
+  const displayCount = useItemSource ? sortedFilteredItems.length : filteredNames.length;
   const isUnlocked = grant !== null;
   const showGestureOption = status === null || status.gesture_enabled;
   const hasPassphrase = status?.has_passphrase !== false;
@@ -758,467 +1055,479 @@ export function VaultScreen({
           )}
         </ScrollView>
       ) : (
-        <View style={{ flex: 1 }}>
-          <View style={{ paddingHorizontal: 16, paddingTop: 6, paddingBottom: 10, gap: 10 }}>
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={{ gap: 8, paddingVertical: 2 }}
-            >
-              <Pressable
-                testID="vault-scope-all"
-                onPress={() => setScope("all")}
-                style={{
-                  paddingHorizontal: 12,
-                  paddingVertical: 6,
-                  borderRadius: 999,
-                  backgroundColor: scope === "all" ? theme.brand : theme.card,
-                }}
+        <MediaSourceProvider value={mediaSource}>
+          <View style={{ flex: 1 }}>
+            <View style={{ paddingHorizontal: 16, paddingTop: 6, paddingBottom: 10, gap: 10 }}>
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={{ gap: 8, paddingVertical: 2 }}
               >
-                <Text
+                <Pressable
+                  testID="vault-scope-all"
+                  onPress={() => setScope("all")}
                   style={{
-                    color: scope === "all" ? "#ffffff" : theme.text,
-                    fontSize: 13,
-                    fontWeight: "600",
+                    paddingHorizontal: 12,
+                    paddingVertical: 6,
+                    borderRadius: 999,
+                    backgroundColor: scope === "all" ? theme.brand : theme.card,
                   }}
                 >
-                  {t("vault.scopeAll")}
-                </Text>
-              </Pressable>
-              {albums.map((album) => {
-                const active = scope === album.id;
-                return (
-                  <Pressable
-                    key={album.id}
-                    testID={`vault-scope-album-${album.id}`}
-                    onPress={() => setScope(album.id)}
+                  <Text
                     style={{
-                      paddingHorizontal: 12,
-                      paddingVertical: 6,
-                      borderRadius: 999,
-                      backgroundColor: active ? theme.brand : theme.card,
+                      color: scope === "all" ? "#ffffff" : theme.text,
+                      fontSize: 13,
+                      fontWeight: "600",
                     }}
                   >
-                    <Text
-                      style={{
-                        color: active ? "#ffffff" : theme.text,
-                        fontSize: 13,
-                        fontWeight: "600",
-                      }}
-                    >
-                      {`${album.title} (${album.item_count})`}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-              <Pressable
-                testID="vault-scope-trash"
-                onPress={() => setScope("trash")}
-                style={{
-                  paddingHorizontal: 12,
-                  paddingVertical: 6,
-                  borderRadius: 999,
-                  backgroundColor: scope === "trash" ? theme.danger : theme.card,
-                }}
-              >
-                <Text
-                  style={{
-                    color: scope === "trash" ? "#ffffff" : theme.text,
-                    fontSize: 13,
-                    fontWeight: "600",
-                  }}
-                >
-                  {t("vault.scopeTrash")}
-                </Text>
-              </Pressable>
-            </ScrollView>
-
-            <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
-              <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-                {(
-                  [
-                    { key: "all", testID: "vault-filter-all", label: t("vault.filterAll") },
-                    { key: "photo", testID: "vault-filter-photo", label: t("vault.filterPhotos") },
-                    { key: "video", testID: "vault-filter-video", label: t("vault.filterVideos") },
-                  ] as const
-                ).map((opt) => {
-                  const active = mediaFilter === opt.key;
+                    {t("vault.scopeAll")}
+                  </Text>
+                </Pressable>
+                {albums.map((album) => {
+                  const active = scope === album.id;
                   return (
                     <Pressable
-                      key={opt.key}
-                      testID={opt.testID}
-                      onPress={() => setMediaFilter(opt.key)}
+                      key={album.id}
+                      testID={`vault-scope-album-${album.id}`}
+                      onPress={() => setScope(album.id)}
                       style={{
-                        paddingHorizontal: 10,
+                        paddingHorizontal: 12,
                         paddingVertical: 6,
-                        borderRadius: 10,
+                        borderRadius: 999,
                         backgroundColor: active ? theme.brand : theme.card,
                       }}
                     >
                       <Text
                         style={{
-                          color: active ? "#ffffff" : theme.muted,
-                          fontSize: 12,
+                          color: active ? "#ffffff" : theme.text,
+                          fontSize: 13,
                           fontWeight: "600",
                         }}
                       >
-                        {opt.label}
+                        {`${album.title} (${album.item_count})`}
                       </Text>
                     </Pressable>
                   );
                 })}
-              </View>
-
-              {!inTrash ? (
-                <View
+                <Pressable
+                  testID="vault-scope-trash"
+                  onPress={() => setScope("trash")}
                   style={{
-                    flexDirection: "row",
-                    backgroundColor: theme.card,
-                    borderRadius: 10,
-                    padding: 3,
-                    gap: 3,
+                    paddingHorizontal: 12,
+                    paddingVertical: 6,
+                    borderRadius: 999,
+                    backgroundColor: scope === "trash" ? theme.danger : theme.card,
                   }}
                 >
-                  <Pressable
-                    testID="vault-mode-list"
-                    onPress={() => setBrowseMode("list")}
+                  <Text
                     style={{
-                      paddingHorizontal: 10,
-                      paddingVertical: 5,
-                      borderRadius: 8,
-                      backgroundColor: browseMode === "list" ? theme.brand : "transparent",
+                      color: scope === "trash" ? "#ffffff" : theme.text,
+                      fontSize: 13,
+                      fontWeight: "600",
                     }}
                   >
-                    <Text
-                      style={{
-                        color: browseMode === "list" ? "#ffffff" : theme.muted,
-                        fontSize: 12,
-                        fontWeight: "600",
-                      }}
-                    >
-                      {t("vault.modeList")}
-                    </Text>
-                  </Pressable>
-                  <Pressable
-                    testID="vault-mode-cards"
-                    onPress={() => setBrowseMode("cards")}
-                    style={{
-                      paddingHorizontal: 10,
-                      paddingVertical: 5,
-                      borderRadius: 8,
-                      backgroundColor: browseMode === "cards" ? theme.brand : "transparent",
-                    }}
-                  >
-                    <Text
-                      style={{
-                        color: browseMode === "cards" ? "#ffffff" : theme.muted,
-                        fontSize: 12,
-                        fontWeight: "600",
-                      }}
-                    >
-                      {t("vault.modeCards")}
-                    </Text>
-                  </Pressable>
-                </View>
-              ) : null}
-            </View>
+                    {t("vault.scopeTrash")}
+                  </Text>
+                </Pressable>
+              </ScrollView>
 
-            <View
-              style={{
-                backgroundColor: theme.card,
-                borderRadius: 12,
-                paddingHorizontal: 12,
-                paddingVertical: 10,
-              }}
-            >
-              <Text style={{ color: theme.muted, fontSize: 12, lineHeight: 17 }}>
-                {isCardGrid ? t("vault.cardsHint") : t("vault.pulloutHint")}
-              </Text>
-            </View>
-
-            {errorMessage ? (
               <View
-                testID="vault-error-banner"
                 style={{
                   flexDirection: "row",
                   alignItems: "center",
                   justifyContent: "space-between",
-                  gap: 10,
-                  padding: 10,
-                  borderRadius: 10,
-                  backgroundColor: theme.card,
-                  borderWidth: 1,
-                  borderColor: theme.danger,
+                  gap: 8,
+                  flexWrap: "wrap",
                 }}
               >
-                <Text style={{ flex: 1, color: theme.danger, fontSize: 13 }}>{errorMessage}</Text>
-                {canRetryLoad ? (
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                  {(
+                    [
+                      { key: "all", testID: "vault-filter-all", label: t("vault.filterAll") },
+                      { key: "photo", testID: "vault-filter-photo", label: t("vault.filterPhotos") },
+                      { key: "video", testID: "vault-filter-video", label: t("vault.filterVideos") },
+                    ] as const
+                  ).map((opt) => {
+                    const active = mediaFilter === opt.key;
+                    return (
+                      <Pressable
+                        key={opt.key}
+                        testID={opt.testID}
+                        onPress={() => setMediaFilter(opt.key)}
+                        style={{
+                          paddingHorizontal: 10,
+                          paddingVertical: 6,
+                          borderRadius: 10,
+                          backgroundColor: active ? theme.brand : theme.card,
+                        }}
+                      >
+                        <Text
+                          style={{
+                            color: active ? "#ffffff" : theme.muted,
+                            fontSize: 12,
+                            fontWeight: "600",
+                          }}
+                        >
+                          {opt.label}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+
+                {!inTrash ? (
+                  <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                    <Pressable
+                      testID="vault-reels-button"
+                      accessibilityRole="button"
+                      onPress={() => {
+                        renewSessionWindow(VAULT_PLAYBACK_IDLE_TIMEOUT_MS);
+                        setReelsOpen(true);
+                      }}
+                      style={{
+                        flexDirection: "row",
+                        alignItems: "center",
+                        gap: 4,
+                        paddingHorizontal: 10,
+                        paddingVertical: 6,
+                        borderRadius: 10,
+                        backgroundColor: theme.brand,
+                      }}
+                    >
+                      <Icon name="play" size={14} color="#ffffff" />
+                      <Text style={{ color: "#ffffff", fontSize: 12, fontWeight: "600" }}>
+                        {t("vault.reelsButton")}
+                      </Text>
+                    </Pressable>
+                    <View
+                      style={{
+                        flexDirection: "row",
+                        backgroundColor: theme.card,
+                        borderRadius: 10,
+                        padding: 3,
+                        gap: 3,
+                      }}
+                    >
+                      <Pressable
+                        testID="vault-mode-timeline"
+                        onPress={() => setBrowseMode("timeline")}
+                        style={{
+                          paddingHorizontal: 10,
+                          paddingVertical: 5,
+                          borderRadius: 8,
+                          backgroundColor: browseMode === "timeline" ? theme.brand : "transparent",
+                        }}
+                      >
+                        <Text
+                          style={{
+                            color: browseMode === "timeline" ? "#ffffff" : theme.muted,
+                            fontSize: 12,
+                            fontWeight: "600",
+                          }}
+                        >
+                          {t("vault.modeTimeline")}
+                        </Text>
+                      </Pressable>
+                      <Pressable
+                        testID="vault-mode-names"
+                        onPress={() => setBrowseMode("names")}
+                        style={{
+                          paddingHorizontal: 10,
+                          paddingVertical: 5,
+                          borderRadius: 8,
+                          backgroundColor: browseMode === "names" ? theme.brand : "transparent",
+                        }}
+                      >
+                        <Text
+                          style={{
+                            color: browseMode === "names" ? "#ffffff" : theme.muted,
+                            fontSize: 12,
+                            fontWeight: "600",
+                          }}
+                        >
+                          {t("vault.modeNames")}
+                        </Text>
+                      </Pressable>
+                    </View>
+                  </View>
+                ) : null}
+              </View>
+
+              <View
+                style={{
+                  backgroundColor: theme.card,
+                  borderRadius: 12,
+                  paddingHorizontal: 12,
+                  paddingVertical: 10,
+                }}
+              >
+                <Text style={{ color: theme.muted, fontSize: 12, lineHeight: 17 }}>
+                  {useItemSource ? t("vault.timelineHint") : t("vault.pulloutHint")}
+                </Text>
+              </View>
+
+              {noticeMessage ? (
+                <View
+                  testID="vault-notice-banner"
+                  style={{
+                    padding: 10,
+                    borderRadius: 10,
+                    backgroundColor: theme.card,
+                    borderWidth: 1,
+                    borderColor: theme.border,
+                  }}
+                >
+                  <Text style={{ color: theme.brand, fontSize: 13 }}>{noticeMessage}</Text>
+                </View>
+              ) : null}
+
+              {errorMessage ? (
+                <View
+                  testID="vault-error-banner"
+                  style={{
+                    flexDirection: "row",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    gap: 10,
+                    padding: 10,
+                    borderRadius: 10,
+                    backgroundColor: theme.card,
+                    borderWidth: 1,
+                    borderColor: theme.danger,
+                  }}
+                >
+                  <Text style={{ flex: 1, color: theme.danger, fontSize: 13 }}>{errorMessage}</Text>
+                  {canRetryLoad ? (
+                    <Pressable
+                      testID="vault-retry-load"
+                      onPress={() => setRefreshSeq((n) => n + 1)}
+                      style={{
+                        paddingHorizontal: 10,
+                        paddingVertical: 5,
+                        borderRadius: 8,
+                        backgroundColor: theme.background,
+                      }}
+                    >
+                      <Text style={{ color: theme.text, fontSize: 12, fontWeight: "600" }}>
+                        {t("vault.retry")}
+                      </Text>
+                    </Pressable>
+                  ) : null}
+                </View>
+              ) : null}
+
+              <View
+                style={{
+                  flexDirection: "row",
+                  alignItems: "center",
+                  gap: 8,
+                  backgroundColor: theme.card,
+                  borderRadius: 12,
+                  paddingHorizontal: 12,
+                  borderWidth: 1,
+                  borderColor: theme.border,
+                }}
+              >
+                <Icon name="search" size={18} color={theme.muted} />
+                <TextInput
+                  testID="vault-name-search"
+                  value={searchInput}
+                  onChangeText={setSearchInput}
+                  placeholder={t("vault.searchPlaceholder")}
+                  placeholderTextColor={theme.muted}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  style={{
+                    flex: 1,
+                    color: theme.text,
+                    paddingVertical: 10,
+                    fontSize: 15,
+                  }}
+                />
+                {searchInput.length > 0 ? (
                   <Pressable
-                    testID="vault-retry-load"
-                    onPress={() => setRefreshSeq((n) => n + 1)}
-                    style={{
-                      paddingHorizontal: 10,
-                      paddingVertical: 5,
-                      borderRadius: 8,
-                      backgroundColor: theme.background,
-                    }}
+                    testID="vault-name-search-clear"
+                    onPress={() => setSearchInput("")}
+                    hitSlop={8}
                   >
-                    <Text style={{ color: theme.text, fontSize: 12, fontWeight: "600" }}>
-                      {t("vault.retry")}
-                    </Text>
+                    <Icon name="clear" size={18} color={theme.muted} />
                   </Pressable>
                 ) : null}
               </View>
-            ) : null}
 
-            <View
-              style={{
-                flexDirection: "row",
-                alignItems: "center",
-                gap: 8,
-                backgroundColor: theme.card,
-                borderRadius: 12,
-                paddingHorizontal: 12,
-                borderWidth: 1,
-                borderColor: theme.border,
-              }}
-            >
-              <Icon name="search" size={18} color={theme.muted} />
-              <TextInput
-                testID="vault-name-search"
-                value={searchInput}
-                onChangeText={setSearchInput}
-                placeholder={t("vault.searchPlaceholder")}
-                placeholderTextColor={theme.muted}
-                autoCapitalize="none"
-                autoCorrect={false}
-                style={{
-                  flex: 1,
-                  color: theme.text,
-                  paddingVertical: 10,
-                  fontSize: 15,
-                }}
-              />
-              {searchInput.length > 0 ? (
-                <Pressable
-                  testID="vault-name-search-clear"
-                  onPress={() => setSearchInput("")}
-                  hitSlop={8}
-                >
-                  <Icon name="clear" size={18} color={theme.muted} />
-                </Pressable>
-              ) : null}
-            </View>
-
-            <Text testID="vault-name-count" style={{ color: theme.muted, fontSize: 12 }}>
-              {t("vault.itemCount", { count: displayCount })}
-            </Text>
-          </View>
-
-          {listLoading && displayCount === 0 ? (
-            <View style={{ paddingTop: 36, alignItems: "center", gap: 10 }}>
-              <ActivityIndicator color={theme.brand} />
-              <Text style={{ color: theme.muted, fontSize: 13 }}>
-                {useItemSource ? t("vault.loadingItems") : t("vault.loadingNames")}
+              <Text testID="vault-name-count" style={{ color: theme.muted, fontSize: 12 }}>
+                {t("vault.itemCount", { count: displayCount })}
               </Text>
             </View>
-          ) : isCardGrid ? (
-            <FlatList
-              key="cards"
-              testID="vault-card-grid"
-              data={filteredItems}
-              numColumns={2}
-              keyExtractor={(item) => String(item.id)}
-              columnWrapperStyle={{ gap: 10 }}
-              contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 32, gap: 10 }}
-              ListEmptyComponent={
-                <View testID="vault-name-empty" style={{ paddingVertical: 36, alignItems: "center" }}>
-                  <Text style={{ color: theme.muted, fontSize: 14 }}>
-                    {debouncedQuery ? t("vault.noMatch") : t("vault.emptyNames")}
-                  </Text>
-                </View>
-              }
-              renderItem={({ item }) => {
-                const thumbUri =
-                  item.has_thumb && item.thumb_url ? vaultMediaUrl(serverUrl, item.thumb_url) : null;
-                const headers = grant ? vaultMediaHeaders(grant) : undefined;
-                return (
-                  <Pressable
-                    testID={`vault-card-${item.id}`}
-                    onPress={() => {
+
+            {listLoading && displayCount === 0 ? (
+              <View style={{ paddingTop: 36, alignItems: "center", gap: 10 }}>
+                <ActivityIndicator color={theme.brand} />
+                <Text style={{ color: theme.muted, fontSize: 13 }}>
+                  {useItemSource ? t("vault.loadingItems") : t("vault.loadingNames")}
+                </Text>
+              </View>
+            ) : useItemSource ? (
+              <View style={{ flex: 1 }}>
+                <TimelineList
+                  testID="vault-timeline-list"
+                  items={timelineItems}
+                  serverAddress={doorOrigin ?? serverUrl}
+                  accessToken={null}
+                  headers={mediaSource.headers}
+                  cachePolicy={mediaSource.cachePolicy}
+                  disableLocalDb={true}
+                  selectionActive={selection.active}
+                  isSelected={selection.isSelected}
+                  onPressItem={(gridItem) => {
+                    const id = Number(gridItem.key);
+                    if (selection.active) {
+                      selection.toggle(id);
+                      return;
+                    }
+                    const index = sortedFilteredItems.findIndex((entry) => entry.id === id);
+                    if (index >= 0) {
                       renewSessionWindow(VAULT_PLAYBACK_IDLE_TIMEOUT_MS);
-                      setPulledItem(item);
-                    }}
-                    style={{
-                      flex: 1,
-                      backgroundColor: theme.card,
-                      borderRadius: 14,
-                      overflow: "hidden",
-                    }}
-                  >
-                    <View
+                      setViewerState({ items: sortedFilteredItems, initialIndex: index });
+                    }
+                  }}
+                  onLongPressItem={(gridItem) => {
+                    selection.enter(Number(gridItem.key));
+                  }}
+                  onToggleDay={(dayItems) => {
+                    selection.toggleMany(dayItems.map((entry) => Number(entry.key)));
+                  }}
+                  onScrollActivity={() => renewSessionWindow(VAULT_GRANT_TTL_MS)}
+                  ListEmptyComponent={
+                    <View testID="vault-name-empty" style={{ paddingVertical: 36, alignItems: "center" }}>
+                      <Text style={{ color: theme.muted, fontSize: 14 }}>
+                        {debouncedQuery
+                          ? t("vault.noMatch")
+                          : inTrash
+                            ? t("vault.emptyTrash")
+                            : t("vault.emptyNames")}
+                      </Text>
+                    </View>
+                  }
+                />
+              </View>
+            ) : (
+              <FlatList
+                key="names"
+                testID="vault-name-list"
+                data={filteredNames}
+                keyExtractor={(item) => String(item.id)}
+                contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 32, gap: 8 }}
+                ListEmptyComponent={
+                  <View testID="vault-name-empty" style={{ paddingVertical: 36, alignItems: "center" }}>
+                    <Text style={{ color: theme.muted, fontSize: 14 }}>
+                      {debouncedQuery ? t("vault.noMatch") : t("vault.emptyNames")}
+                    </Text>
+                  </View>
+                }
+                renderItem={({ item }) => {
+                  const isPulling = pullingId === item.id;
+                  const meta = [
+                    item.media_type === "video" ? t("vault.video") : t("vault.photo"),
+                    formatBytes(item.size),
+                    formatShortDate(item.created_at, { locale: i18n.language }),
+                  ]
+                    .filter(Boolean)
+                    .join(" · ");
+
+                  return (
+                    <Pressable
+                      testID={`vault-name-row-${item.id}`}
+                      disabled={pullingId !== null}
+                      onPress={() => handlePullItem(item.id)}
                       style={{
-                        aspectRatio: 1,
-                        backgroundColor: theme.background,
+                        flexDirection: "row",
                         alignItems: "center",
-                        justifyContent: "center",
+                        gap: 12,
+                        paddingHorizontal: 14,
+                        paddingVertical: 12,
+                        borderRadius: 14,
+                        backgroundColor: theme.card,
                       }}
                     >
-                      {thumbUri && headers ? (
-                        <Image
-                          testID={`vault-card-thumb-${item.id}`}
-                          source={{ uri: thumbUri, headers }}
-                          cachePolicy="none"
-                          contentFit="cover"
-                          style={{ width: "100%", height: "100%" }}
-                        />
+                      <Icon
+                        name={item.media_type === "video" ? "video" : "photo"}
+                        size={20}
+                        color={theme.brand}
+                      />
+                      <View style={{ flex: 1 }}>
+                        <Text numberOfLines={1} style={{ color: theme.text, fontSize: 15, fontWeight: "600" }}>
+                          {item.name}
+                        </Text>
+                        <Text numberOfLines={1} style={{ color: theme.muted, fontSize: 12, marginTop: 2 }}>
+                          {meta}
+                        </Text>
+                      </View>
+                      {isPulling ? (
+                        <ActivityIndicator size="small" color={theme.brand} />
                       ) : (
-                        <Icon
-                          name={item.media_type === "video" ? "video" : "photo"}
-                          size={28}
-                          color={theme.muted}
-                        />
+                        <Text style={{ color: theme.brand, fontSize: 13, fontWeight: "600" }}>
+                          {t("vault.pullView")}
+                        </Text>
                       )}
-                      {item.media_type === "video" ? (
-                        <View
-                          style={{
-                            position: "absolute",
-                            right: 8,
-                            bottom: 8,
-                            paddingHorizontal: 6,
-                            paddingVertical: 3,
-                            borderRadius: 6,
-                            backgroundColor: "rgba(0,0,0,0.65)",
-                            flexDirection: "row",
-                            alignItems: "center",
-                            gap: 4,
-                          }}
-                        >
-                          <Icon name="video" size={12} color="#ffffff" />
-                          <Text style={{ color: "#ffffff", fontSize: 10, fontWeight: "600" }}>
-                            {t("vault.video")}
-                          </Text>
-                        </View>
-                      ) : null}
-                    </View>
-                    <View style={{ padding: 10, gap: 2 }}>
-                      <Text numberOfLines={1} style={{ color: theme.text, fontSize: 13, fontWeight: "600" }}>
-                        {item.name}
-                      </Text>
-                      <Text numberOfLines={1} style={{ color: theme.muted, fontSize: 11 }}>
-                        {formatBytes(item.size)}
-                      </Text>
-                    </View>
-                  </Pressable>
-                );
-              }}
-            />
-          ) : (
-            <FlatList
-              key="list"
-              testID="vault-name-list"
-              data={useItemSource ? filteredItems : filteredNames}
-              keyExtractor={(item) => String(item.id)}
-              contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 32, gap: 8 }}
-              ListEmptyComponent={
-                <View testID="vault-name-empty" style={{ paddingVertical: 36, alignItems: "center" }}>
-                  <Text style={{ color: theme.muted, fontSize: 14 }}>
-                    {debouncedQuery
-                      ? t("vault.noMatch")
-                      : inTrash
-                        ? t("vault.emptyTrash")
-                        : t("vault.emptyNames")}
-                  </Text>
-                </View>
-              }
-              renderItem={({ item }) => {
-                const isPulling = pullingId === item.id;
-                const meta = [
-                  item.media_type === "video" ? t("vault.video") : t("vault.photo"),
-                  formatBytes(item.size),
-                  formatShortDate(item.created_at, { locale: i18n.language }),
-                ]
-                  .filter(Boolean)
-                  .join(" · ");
+                    </Pressable>
+                  );
+                }}
+              />
+            )}
 
-                return (
-                  <Pressable
-                    testID={`vault-name-row-${item.id}`}
-                    disabled={pullingId !== null}
-                    onPress={() => {
-                      if (useItemSource && isVaultItem(item)) {
-                        renewSessionWindow(VAULT_PLAYBACK_IDLE_TIMEOUT_MS);
-                        setPulledItem(item);
-                      } else {
-                        handlePullItem(item.id);
-                      }
-                    }}
-                    style={{
-                      flexDirection: "row",
-                      alignItems: "center",
-                      gap: 12,
-                      paddingHorizontal: 14,
-                      paddingVertical: 12,
-                      borderRadius: 14,
-                      backgroundColor: theme.card,
-                    }}
-                  >
-                    <Icon
-                      name={item.media_type === "video" ? "video" : "photo"}
-                      size={20}
-                      color={theme.brand}
-                    />
-                    <View style={{ flex: 1 }}>
-                      <Text numberOfLines={1} style={{ color: theme.text, fontSize: 15, fontWeight: "600" }}>
-                        {item.name}
-                      </Text>
-                      <Text numberOfLines={1} style={{ color: theme.muted, fontSize: 12, marginTop: 2 }}>
-                        {meta}
-                      </Text>
-                    </View>
-                    {isPulling ? (
-                      <ActivityIndicator size="small" color={theme.brand} />
-                    ) : (
-                      <Text style={{ color: theme.brand, fontSize: 13, fontWeight: "600" }}>
-                        {t("vault.pullView")}
-                      </Text>
-                    )}
-                  </Pressable>
-                );
-              }}
-            />
-          )}
-        </View>
+            {selection.active && !viewerOpen && !reelsOpen ? (
+              <SelectionActionBar
+                count={selection.count}
+                isOnline={true}
+                onCancel={selection.clear}
+                onSelectAll={() => selection.selectAll(sortedFilteredItems.map((i) => i.id))}
+                actions={selectionActions}
+              />
+            ) : null}
+          </View>
+        </MediaSourceProvider>
       )}
 
-      {pulledItem && grant ? (
-        <VaultPulledViewer
-          key={pulledItem.id}
-          item={pulledItem}
-          grant={grant}
-          serverUrl={serverUrl}
-          onClose={closePulledViewer}
+      {reelsOpen && grant ? (
+        <View
+          testID="vault-reels-overlay"
+          style={[StyleSheet.absoluteFill, { backgroundColor: "#000000", zIndex: 45 }]}
+        >
+          <ReelsScreen
+            disableLocalDb={true}
+            allowAddToAlbum={false}
+            allowFavorite={false}
+            allowOrientationFilter={false}
+            cachePolicy={mediaSource.cachePolicy}
+            headers={mediaSource.headers}
+            customFetcher={fetchVaultReelsBatch}
+            resolveVideoUri={resolveReelsVideoUri}
+            resolvePosterUri={resolveReelsPosterUri}
+            onTrashItem={async (entry) => {
+              const ok = await runTrashItems([Number(entry.photo.id)], true);
+              if (!ok) throw new Error("vault_trash_failed");
+            }}
+            onActivity={() => renewSessionWindow(VAULT_PLAYBACK_IDLE_TIMEOUT_MS)}
+            onClose={handleCloseReels}
+          />
+        </View>
+      ) : null}
+
+      {viewerState && grant ? (
+        <VaultMediaViewer
+          items={viewerState.items}
+          initialIndex={viewerState.initialIndex}
+          inTrash={inTrash}
+          mediaSource={mediaSource}
+          busy={actionBusy}
+          onClose={closeViewer}
           onLock={() => lockSession("manual")}
           onActivity={() => renewSessionWindow(VAULT_PLAYBACK_IDLE_TIMEOUT_MS)}
-          onRetry={inTrash ? undefined : () => handlePullItem(pulledItem.id)}
-          hasPrev={hasPrev}
-          hasNext={hasNext}
-          onPrev={
-            hasPrev
-              ? () => {
-                  const prev = filteredItems[activeViewerIndex - 1];
-                  if (prev) setPulledItem(prev);
-                }
-              : undefined
-          }
-          onNext={
-            hasNext
-              ? () => {
-                  const next = filteredItems[activeViewerIndex + 1];
-                  if (next) setPulledItem(next);
-                }
-              : undefined
-          }
+          onTrash={(item) => void runTrashItems([item.id], true)}
+          onRestore={(item) => void runTrashItems([item.id], false)}
+          onMoveOut={(item) => confirmMoveOut([item.id])}
+          onPurge={(item) => confirmPurge([item.id])}
         />
       ) : null}
     </SafeAreaView>

@@ -48,13 +48,13 @@ export const ReelsVideoItem = memo(function ReelsVideoItem({
   initialPosition: number;
   isFavorite: boolean;
   onSavePosition: (hash: string, seconds: number) => void;
-  onToggleFavorite: () => void;
+  onToggleFavorite?: () => void;
   onToggleMute: () => void;
   onToggleAutoAdvance: () => void;
   onCycleRate: () => void;
   onAddToAlbum?: () => void;
   onOpenInfo: () => void;
-  onTrash: () => void;
+  onTrash?: () => void;
   onEnded?: () => void;
   onCancelCountdown?: () => void;
 }) {
@@ -336,13 +336,13 @@ function ReelsActionRail({
   playbackRate: ReelsPlaybackRate;
   muted: boolean;
   autoAdvance: boolean;
-  onToggleFavorite: () => void;
+  onToggleFavorite?: () => void;
   onToggleMute: () => void;
   onToggleAutoAdvance: () => void;
   onCycleRate: () => void;
   onAddToAlbum?: () => void;
   onOpenInfo: () => void;
-  onTrash: () => void;
+  onTrash?: () => void;
 }) {
   const { t } = useTranslation();
 
@@ -356,13 +356,15 @@ function ReelsActionRail({
         alignItems: "center",
       }}
     >
-      <RailButton
-        testID={`reels-fav-${hash}`}
-        icon={isFavorite ? "heartFilled" : "heart"}
-        color={isFavorite ? "#ef4444" : "#ffffff"}
-        label={isFavorite ? t("selection.unfavorite") : t("selection.favorite")}
-        onPress={onToggleFavorite}
-      />
+      {onToggleFavorite ? (
+        <RailButton
+          testID={`reels-fav-${hash}`}
+          icon={isFavorite ? "heartFilled" : "heart"}
+          color={isFavorite ? "#ef4444" : "#ffffff"}
+          label={isFavorite ? t("selection.unfavorite") : t("selection.favorite")}
+          onPress={onToggleFavorite}
+        />
+      ) : null}
       <RailButton
         testID={`reels-mute-${hash}`}
         icon={muted ? "volumeOff" : "volumeOn"}
@@ -417,13 +419,15 @@ function ReelsActionRail({
         label={t("reels.info")}
         onPress={onOpenInfo}
       />
-      <RailButton
-        testID={`reels-trash-${hash}`}
-        icon="trash"
-        color="#ffffff"
-        label={t("selection.trash")}
-        onPress={onTrash}
-      />
+      {onTrash ? (
+        <RailButton
+          testID={`reels-trash-${hash}`}
+          icon="trash"
+          color="#ffffff"
+          label={t("selection.trash")}
+          onPress={onTrash}
+        />
+      ) : null}
     </View>
   );
 }
