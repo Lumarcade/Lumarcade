@@ -1,5 +1,5 @@
 import { useCallback, useMemo } from "react";
-import { ActivityIndicator, Pressable, Text, View } from "react-native";
+import { ActivityIndicator, Pressable, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useTranslation } from "react-i18next";
 import { useRouter } from "expo-router";
@@ -28,6 +28,46 @@ export function folderName(path: string): string {
   return path.split(/[\\/]/).filter(Boolean).pop() ?? path;
 }
 
+export type FolderBreadcrumb = { label: string; path: string };
+
+/**
+ * Split a POSIX or Windows directory path into clickable ancestor segments
+ * preserving drive roots (e.g. `C:\`) or leading `/`.
+ */
+export function buildFolderBreadcrumbs(currentPath: string | null): FolderBreadcrumb[] {
+  if (!currentPath) return [];
+  const trimmed = currentPath.trim();
+  if (!trimmed) return [];
+
+  const isWindows = /^[A-Za-z]:[\\/]/.test(trimmed) || (trimmed.includes("\\") && !trimmed.startsWith("/"));
+  const sep = isWindows ? "\\" : "/";
+
+  if (isWindows) {
+    const driveMatch = /^([A-Za-z]:)[\\/]?(.*)$/.exec(trimmed);
+    const drive = driveMatch ? driveMatch[1] : "";
+    const rest = (driveMatch ? driveMatch[2] : trimmed).split(/[\\/]+/).filter(Boolean);
+    const crumbs: FolderBreadcrumb[] = [];
+    if (drive) {
+      crumbs.push({ label: `${drive}\\`, path: `${drive}\\` });
+    }
+    let acc = drive ? `${drive}` : "";
+    for (const part of rest) {
+      acc = acc ? `${acc}${sep}${part}` : part;
+      crumbs.push({ label: part, path: acc });
+    }
+    return crumbs;
+  }
+
+  const parts = trimmed.split("/").filter(Boolean);
+  const crumbs: FolderBreadcrumb[] = [];
+  let acc = trimmed.startsWith("/") ? "" : "";
+  for (const part of parts) {
+    acc = trimmed.startsWith("/") ? `${acc}/${part}` : acc ? `${acc}/${part}` : part;
+    crumbs.push({ label: part, path: acc });
+  }
+  return crumbs;
+}
+
 /**
  * The server's folder tree (web `/album/folder` and `/album/folder/$id`): the
  * folder's name in the header and its full path under it, its subfolders as
@@ -46,7 +86,11 @@ export function FolderScreen({ id }: { id: string }) {
   const path = id === ROOT_FOLDER_ID ? undefined : id;
 
   const listing = useFolderSubfoldersQuery(path);
-  const photos = useDateAlbumPhotoChunksQuery(Photoset.NONE, { folder: path }, { enabled: path !== undefined });
+  const photos = useDateAlbumPhotoChunksQuery(
+    Photoset.NONE,
+    { folder: path, directOnly: true },
+    { enabled: path !== undefined }
+  );
   const selection = useGridSelection();
 
   const subfolders = useMemo(() => listing.data?.results ?? [], [listing.data]);
@@ -61,6 +105,7 @@ export function FolderScreen({ id }: { id: string }) {
 
   const title = path ? folderName(path) : t("explore.folders");
   const currentPath = listing.data?.current_path ?? path ?? null;
+  const breadcrumbs = useMemo(() => buildFolderBreadcrumbs(currentPath), [currentPath]);
 
   const openFolder = useCallback(
     (folder: FolderSubfolder) => router.push({ pathname: "/albums/folders/[id]", params: { id: folder.path } }),
@@ -157,14 +202,83 @@ export function FolderScreen({ id }: { id: string }) {
     <SafeAreaView style={{ flex: 1, backgroundColor: theme.background }} edges={["top"]}>
       <ScreenHeader title={title} fallback="/albums" testID="folder-title" />
       {currentPath ? (
-        <Text
-          testID="folder-path"
-          numberOfLines={1}
-          ellipsizeMode="head"
-          style={{ color: theme.muted, fontSize: 12, paddingHorizontal: 16, marginTop: -6, paddingBottom: 8 }}
-        >
-          {currentPath}
-        </Text>
+        <View style={{ marginTop: -6, paddingBottom: 8, gap: 4 }}>
+          {breadcrumbs.length > 0 ? (
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              testID="folder-breadcrumbs"
+              accessibilityLabel={t("folder.breadcrumbs")}
+              contentContainerStyle={{
+                paddingHorizontal: 16,
+                flexDirection: "row",
+                alignItems: "center",
+                gap: 4,
+              }}
+            >
+              <Pressable
+                testID="folder-breadcrumb-root"
+                accessibilityRole="button"
+                onPress={() =>
+                  router.push({ pathname: "/albums/folders/[id]", params: { id: ROOT_FOLDER_ID } })
+                }
+                hitSlop={6}
+                style={{
+                  paddingHorizontal: 8,
+                  paddingVertical: 4,
+                  borderRadius: 6,
+                  backgroundColor: theme.card,
+                }}
+              >
+                <Text style={{ color: theme.brand, fontSize: 12, fontWeight: "600" }}>
+                  {t("explore.folders")}
+                </Text>
+              </Pressable>
+              {breadcrumbs.map((crumb, index) => {
+                const isCurrent = index === breadcrumbs.length - 1;
+                return (
+                  <View key={crumb.path} style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+                    <Text style={{ color: theme.muted, fontSize: 12 }}>›</Text>
+                    <Pressable
+                      testID={`folder-breadcrumb-${index}`}
+                      accessibilityRole={isCurrent ? "text" : "button"}
+                      disabled={isCurrent}
+                      onPress={() =>
+                        router.push({ pathname: "/albums/folders/[id]", params: { id: crumb.path } })
+                      }
+                      hitSlop={6}
+                      style={{
+                        paddingHorizontal: 8,
+                        paddingVertical: 4,
+                        borderRadius: 6,
+                        backgroundColor: isCurrent ? "transparent" : theme.card,
+                      }}
+                    >
+                      <Text
+                        numberOfLines={1}
+                        style={{
+                          color: isCurrent ? theme.text : theme.brand,
+                          fontSize: 12,
+                          fontWeight: isCurrent ? "700" : "500",
+                        }}
+                      >
+                        {crumb.label}
+                      </Text>
+                    </Pressable>
+                  </View>
+                );
+              })}
+            </ScrollView>
+          ) : null}
+          <Text
+            testID="folder-path"
+            numberOfLines={1}
+            ellipsizeMode="head"
+            style={{ color: theme.muted, fontSize: 11, paddingHorizontal: 16 }}
+          >
+            {currentPath}
+          </Text>
+        </View>
       ) : null}
       <View style={{ flex: 1 }}>{body}</View>
       {selection.overlay}

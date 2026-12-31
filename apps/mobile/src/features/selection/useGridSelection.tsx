@@ -9,6 +9,7 @@ import { useToastStore } from "@/stores/toasts";
 import { useOnlineSelectionActions } from "./useOnlineSelectionActions";
 import { ownsAny, useBulkEdits } from "./useBulkEdits";
 import { useStackSelectionActions } from "@/features/organize/useStackSelectionActions";
+import { useMoveToVault } from "@/features/vault/useMoveToVault";
 import { useAuthStore } from "@/stores/auth";
 import {
   emptySelection,
@@ -68,6 +69,7 @@ export function useGridSelection(
   const userId = useAuthStore((s) => s.userId);
   const bulk = useBulkEdits();
   const stackActions = useStackSelectionActions();
+  const moveToVault = useMoveToVault();
   const isOnline = useOnlineStatus();
   const [state, dispatch] = useReducer(selectionReducer, emptySelection);
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -193,6 +195,13 @@ export function useGridSelection(
   const runDeletePermanent = useCallback(() => {
     online.confirmDeletePermanently(selectedImageHashes(state), clear);
   }, [online, state, clear]);
+  const runMoveToVault = useCallback(() => {
+    const hashes = selectedImageHashes(state);
+    if (hashes.length === 0) return;
+    void moveToVault(hashes).then((res) => {
+      if (res.ok) clear();
+    });
+  }, [clear, moveToVault, state]);
 
   const offerBulk = !inTrash && ownsAny(selectedItems(state), userId);
   const extras = useMemo<SelectionExtraAction[]>(
@@ -219,6 +228,7 @@ export function useGridSelection(
         onRemoveFromAlbum={album ? runRemoveFromAlbum : undefined}
         onShareLink={runShare}
         onDownload={downloadable.length > 0 ? runDownload : undefined}
+        onMoveToVault={!inTrash ? runMoveToVault : undefined}
         onDeletePermanent={inTrash ? runDeletePermanent : undefined}
         onArchive={runArchive}
         onRate={runRate}

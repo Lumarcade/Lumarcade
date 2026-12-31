@@ -7,15 +7,35 @@ export type VaultSessionSnapshot = {
 
 let session: VaultSessionSnapshot | null = null;
 let cachedDoorOrigin: string | null = null;
+const listeners = new Set<() => void>();
+
+function notify(): void {
+  for (const listener of listeners) {
+    listener();
+  }
+}
+
+export function subscribeVaultSession(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
+export function hasActiveVaultSession(expectedDoorOrigin?: string | null): boolean {
+  return getVaultSession(expectedDoorOrigin) !== null;
+}
 
 export function getVaultSession(expectedDoorOrigin?: string | null): VaultSessionSnapshot | null {
   if (!session) return null;
   if (Date.now() >= session.expiresAtMs) {
     session = null;
+    notify();
     return null;
   }
   if (expectedDoorOrigin && session.doorOrigin !== expectedDoorOrigin) {
     session = null;
+    notify();
     return null;
   }
   return session;
@@ -34,6 +54,7 @@ export function setVaultSession(input: {
     lastActivityAtMs: now,
   };
   cachedDoorOrigin = input.doorOrigin;
+  notify();
   return session;
 }
 
@@ -49,7 +70,9 @@ export function touchVaultSession(ttlMs: number): VaultSessionSnapshot | null {
 }
 
 export function clearVaultSession(): void {
+  if (session === null) return;
   session = null;
+  notify();
 }
 
 export function getCachedDoorOrigin(): string | null {

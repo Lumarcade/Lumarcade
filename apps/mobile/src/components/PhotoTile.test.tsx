@@ -1,5 +1,5 @@
 import { PhotoTile, showsFavorite, tileBadge, type GridItem } from "./PhotoTile";
-import { fireEvent } from "@testing-library/react-native";
+import { fireEvent, render as rnRender } from "@testing-library/react-native";
 import { renderWithDb } from "@/test/test-utils";
 import { createTestDb, type TestDb } from "@librephotos/local-db/testing";
 
@@ -123,5 +123,25 @@ describe("PhotoTile badges", () => {
     const { getByTestId, queryByTestId } = await render({});
     expect(getByTestId("local-badge-k1")).toBeTruthy();
     expect(queryByTestId("processing-badge-k1")).toBeNull();
+  });
+
+  it("supports directThumbUri and disableLocalDb without DbProvider and forces cachePolicy='none'", () => {
+    const { getByTestId } = rnRender(
+      <PhotoTile
+        item={item({ photoId: "p1", localUri: null })}
+        directThumbUri="http://192.168.1.10:8001/api/vault/media/1/thumb"
+        width={150}
+        height={100}
+        serverAddress="http://192.168.1.10:8000"
+        headers={{ "X-Vault-Token": "g1" }}
+        disableLocalDb
+        cachePolicy="disk"
+      />
+    );
+    expect(getByTestId("thumb-k1").props.source).toEqual({
+      uri: "http://192.168.1.10:8001/api/vault/media/1/thumb",
+      headers: { "X-Vault-Token": "g1" },
+    });
+    expect(getByTestId("thumb-k1").props.cachePolicy).toBe("none");
   });
 });

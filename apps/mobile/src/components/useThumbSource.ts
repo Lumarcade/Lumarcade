@@ -2,7 +2,7 @@ import { sql } from "drizzle-orm";
 import { useQuery } from "@tanstack/react-query";
 import { squareThumbnailUrl } from "@librephotos/api-client";
 import { touchThumbs, type AppDatabase } from "@librephotos/local-db";
-import { liveQueryKey, useDb, useLiveQueryClient } from "@/db/provider";
+import { liveQueryKey, useNoopQueryClient, useOptionalDbContext } from "@/db/provider";
 
 const MAX_BATCH = 200;
 
@@ -48,22 +48,38 @@ export function cachedThumbPath(db: AppDatabase, photoId: string): Promise<strin
   });
 }
 
-export type ThumbItem = { photoId: string | null; imageHash: string | null; localUri?: string | null };
+export type ThumbItem = {
+  photoId: string | null;
+  imageHash: string | null;
+  localUri?: string | null;
+  directThumbUri?: string | null;
+};
 
-export function useThumbSource(item: ThumbItem, serverAddress: string): string | null | undefined {
-  const db = useDb();
-  const queries = useLiveQueryClient();
-  const photoId = item.localUri ? null : item.photoId;
+export function useThumbSource(
+  item: ThumbItem,
+  serverAddress: string,
+  options?: { disableLocalDb?: boolean }
+): string | null | undefined {
+  const disableLocalDb = options?.disableLocalDb ?? false;
+  const dbCtx = useOptionalDbContext();
+  const noopQueries = useNoopQueryClient();
+  const queries = dbCtx?.queries ?? noopQueries;
+  const directUri = item.directThumbUri ?? null;
+  const photoId = disableLocalDb || directUri || item.localUri ? null : item.photoId;
   const cached = useQuery(
     {
       queryKey: liveQueryKey(["thumb-path", photoId ?? ""]),
-      queryFn: () => (photoId ? cachedThumbPath(db, photoId) : Promise.resolve(null)),
+      queryFn: () => (photoId && dbCtx ? cachedThumbPath(dbCtx.db, photoId) : Promise.resolve(null)),
       meta: { tables: ["thumb_cache"] },
-      enabled: photoId != null,
+      enabled: !disableLocalDb && photoId != null && dbCtx !== null,
     },
     queries
   );
+  if (directUri) return directUri;
   if (item.localUri) return item.localUri;
+  if (disableLocalDb) {
+    return item.imageHash ? squareThumbnailUrl(serverAddress, item.imageHash) : null;
+  }
   if (photoId != null) {
     if (cached.isPending) return undefined;
     if (cached.data) return cached.data;

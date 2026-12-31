@@ -4,8 +4,17 @@ export const REELS_RATES = [0.75, 1, 1.25, 1.5, 2] as const;
 export type ReelsPlaybackRate = (typeof REELS_RATES)[number];
 
 export const REELS_RATE_STORAGE_KEY = "lumarcade.reels.playbackRate";
+export const REELS_AUTO_ADVANCE_STORAGE_KEY = "lumarcade.reels.autoAdvance";
 export const REELS_MAX_WINDOW = 30;
 export const REELS_KEEP_BEHIND = 8;
+
+export function loadAutoAdvance(): boolean {
+  return preferencesStorage.getSync(REELS_AUTO_ADVANCE_STORAGE_KEY) === "1";
+}
+
+export function saveAutoAdvance(enabled: boolean): void {
+  void preferencesStorage.set(REELS_AUTO_ADVANCE_STORAGE_KEY, enabled ? "1" : "0");
+}
 
 export function isReelsRate(value: unknown): value is ReelsPlaybackRate {
   return typeof value === "number" && (REELS_RATES as readonly number[]).includes(value);

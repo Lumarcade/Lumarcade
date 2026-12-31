@@ -183,4 +183,20 @@ describe("date-album photo chunks query", () => {
   it("keeps the raw person under the person the web shows", () => {
     expect(albumKeys.personRaw(5).slice(0, 4)).toEqual(albumKeys.person(5));
   });
+
+  it("sends direct_only=true when directOnly is set for folder chunks", async () => {
+    const { client, requests } = fakeServerByUrl(dayServer({ 6: 2 }));
+    const options = dateAlbumPhotoChunksQueryOptions(client, Photoset.NONE, {
+      folder: "/photos/trips",
+      directOnly: true,
+    });
+    const queryClient = new QueryClient();
+    await queryClient.infiniteQuery(options);
+    expect(defined(requests[0]).url).toBe(
+      `${API}/days/?folder=${encodeURIComponent("/photos/trips")}&direct_only=true`
+    );
+    expect(defined(requests[1]).url).toBe(
+      `${API}/days/6/photos/?folder=${encodeURIComponent("/photos/trips")}&direct_only=true&limit=100`
+    );
+  });
 });

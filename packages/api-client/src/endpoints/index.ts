@@ -253,6 +253,7 @@ export type DateAlbumFilter = {
   username?: string;
   folder?: string;
   direct_only?: boolean;
+  directOnly?: boolean;
   /** A user who shares their library with me: their days instead of mine (#2731). */
   library?: number;
   /** Also the libraries I show in my timeline (#2731). */
@@ -304,7 +305,7 @@ function dateAlbumParams(filter: DateAlbumFilter) {
     person: filter.person,
     username: filter.username,
     folder: filter.folder,
-    direct_only: filter.direct_only ? "true" : undefined,
+    direct_only: filter.direct_only || filter.directOnly ? "true" : undefined,
     library: filter.library,
     libraries: filter.libraries ? "true" : undefined,
     // Only when it differs from what every server does, so an older server reads the same request.

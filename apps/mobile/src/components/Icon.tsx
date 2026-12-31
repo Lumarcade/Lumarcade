@@ -111,7 +111,11 @@ export type IconName =
   | "circle"
   | "plus"
   | "scanFaces"
-  | "moreVertical";
+  | "moreVertical"
+  | "shield"
+  | "volumeOn"
+  | "volumeOff"
+  | "autoPlay";
 
 type IoniconName = React.ComponentProps<typeof Ionicons>["name"];
 
@@ -209,6 +213,10 @@ const GLYPHS: Record<IconName, IoniconName> = {
   plus: "add",
   scanFaces: "scan-outline",
   moreVertical: "ellipsis-vertical",
+  shield: "shield-checkmark-outline",
+  volumeOn: "volume-high-outline",
+  volumeOff: "volume-mute-outline",
+  autoPlay: "play-skip-forward-outline",
 };
 
 export function Icon({

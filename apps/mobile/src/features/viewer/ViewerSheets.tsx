@@ -230,6 +230,7 @@ export type ViewerMoreSheetProps = {
   onToggleHide: () => void;
   onTogglePublic: () => void;
   onPhotoLink?: () => void;
+  onMoveToVault?: () => void;
   onDeletePermanently: () => void;
   onFindSimilar?: () => void;
   onSlideshow?: () => void;
@@ -294,6 +295,15 @@ export function ViewerMoreSheet(props: ViewerMoreSheetProps) {
       label: t("search.findSimilar"),
       requiresOnline: true,
       onPress: props.onFindSimilar,
+    });
+  }
+  if (props.onMoveToVault && !props.inTrashcan) {
+    items.push({
+      key: "move-to-vault",
+      icon: "lock",
+      label: t("selection.moveToVault"),
+      requiresOnline: true,
+      onPress: props.onMoveToVault,
     });
   }
   if (props.onPhotoLink) {

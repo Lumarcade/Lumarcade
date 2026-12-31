@@ -20,6 +20,9 @@ export function TimelineList({
   items,
   serverAddress,
   accessToken,
+  headers: customHeaders,
+  cachePolicy = "disk",
+  disableLocalDb = false,
   onPressItem,
   onLongPressItem,
   onToggleDay,
@@ -41,6 +44,9 @@ export function TimelineList({
   items: TimelineItem[];
   serverAddress: string;
   accessToken: string | null;
+  headers?: Record<string, string>;
+  cachePolicy?: "disk" | "none";
+  disableLocalDb?: boolean;
   onPressItem?: (item: GridItem) => void;
   onLongPressItem?: (item: GridItem) => void;
   /** Select/deselect a whole day section (from its header). */
@@ -66,7 +72,9 @@ export function TimelineList({
   const theme = useTheme();
   const { t, i18n } = useTranslation();
   const { width } = useWindowDimensions();
-  const headers = useMemo(() => mediaHeaders(accessToken), [accessToken]);
+  const derivedHeaders = useMemo(() => mediaHeaders(accessToken), [accessToken]);
+  const headers = customHeaders ?? derivedHeaders;
+  const effectiveCachePolicy = disableLocalDb ? "none" : cachePolicy;
   const rows = useMemo(() => toRows(items, { width, scale, groupBy }), [items, width, scale, groupBy]);
   const listRef = useRef<FlashListRef<ListRow>>(null);
 
@@ -83,6 +91,8 @@ export function TimelineList({
   const tileProps: TileProps = {
     serverAddress,
     headers,
+    cachePolicy: effectiveCachePolicy,
+    disableLocalDb,
     onPress: onPressItem,
     onLongPress: onLongPressItem,
     selectionActive,

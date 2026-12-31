@@ -15,6 +15,9 @@ type Props = {
   items: GridItem[];
   serverAddress: string;
   accessToken: string | null;
+  headers?: Record<string, string>;
+  cachePolicy?: "disk" | "none";
+  disableLocalDb?: boolean;
   onPressItem?: (item: GridItem) => void;
   onLongPressItem?: (item: GridItem) => void;
   onEndReached?: () => void;
@@ -30,6 +33,9 @@ export function MirrorGrid({
   items,
   serverAddress,
   accessToken,
+  headers: customHeaders,
+  cachePolicy = "disk",
+  disableLocalDb = false,
   onPressItem,
   onLongPressItem,
   onEndReached,
@@ -41,17 +47,21 @@ export function MirrorGrid({
 }: Props) {
   const { width } = useWindowDimensions();
   const rows = useMemo(() => justifyRows(items, width), [items, width]);
-  const headers = useMemo(() => mediaHeaders(accessToken), [accessToken]);
+  const derivedHeaders = useMemo(() => mediaHeaders(accessToken), [accessToken]);
+  const headers = customHeaders ?? derivedHeaders;
+  const effectiveCachePolicy = disableLocalDb ? "none" : cachePolicy;
   const { data: favoriteMinRating } = useReactiveQuery(
     ["favorite-min-rating"],
     (db) => getMetaNumber(db, META_FAVORITE_MIN_RATING),
     null,
-    { tables: ["app_meta"] },
+    { tables: ["app_meta"], enabled: !disableLocalDb },
   );
 
   const tileProps: TileProps = {
     serverAddress,
     headers,
+    cachePolicy: effectiveCachePolicy,
+    disableLocalDb,
     onPress: onPressItem,
     onLongPress: onLongPressItem,
     selectionActive,

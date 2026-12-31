@@ -12,34 +12,53 @@ export const ReelsVideoItem = memo(function ReelsVideoItem({
   videoUri,
   posterUri,
   headers,
+  cachePolicy = "disk",
   width,
   height,
   active,
   playbackRate,
+  muted,
+  autoAdvance,
+  countdownSeconds = null,
   initialPosition,
   isFavorite,
   onSavePosition,
   onToggleFavorite,
+  onToggleMute,
+  onToggleAutoAdvance,
   onCycleRate,
+  onAddToAlbum,
   onOpenInfo,
   onTrash,
+  onEnded,
+  onCancelCountdown,
 }: {
   photo: PigPhoto;
   videoUri: string;
   posterUri: string;
   headers: Record<string, string>;
+  cachePolicy?: "disk" | "none";
   width: number;
   height: number;
   active: boolean;
   playbackRate: ReelsPlaybackRate;
+  muted: boolean;
+  autoAdvance: boolean;
+  countdownSeconds?: number | null;
   initialPosition: number;
   isFavorite: boolean;
   onSavePosition: (hash: string, seconds: number) => void;
   onToggleFavorite: () => void;
+  onToggleMute: () => void;
+  onToggleAutoAdvance: () => void;
   onCycleRate: () => void;
+  onAddToAlbum?: () => void;
   onOpenInfo: () => void;
   onTrash: () => void;
+  onEnded?: () => void;
+  onCancelCountdown?: () => void;
 }) {
+  const { t } = useTranslation();
   const hash = photo.image_hash || photo.id;
 
   return (
@@ -50,11 +69,15 @@ export const ReelsVideoItem = memo(function ReelsVideoItem({
           videoUri={videoUri}
           posterUri={posterUri}
           headers={headers}
+          cachePolicy={cachePolicy}
           width={width}
           height={height}
           playbackRate={playbackRate}
+          muted={muted}
+          autoAdvance={autoAdvance}
           initialPosition={initialPosition}
           onSavePosition={onSavePosition}
+          onEnded={onEnded}
         />
       ) : (
         <Image
@@ -62,10 +85,47 @@ export const ReelsVideoItem = memo(function ReelsVideoItem({
           source={{ uri: posterUri, headers }}
           style={{ width, height }}
           contentFit="contain"
-          cachePolicy="disk"
+          cachePolicy={cachePolicy}
           transition={120}
         />
       )}
+
+      {countdownSeconds != null && countdownSeconds > 0 ? (
+        <View
+          testID="reels-auto-advance-countdown"
+          style={{
+            position: "absolute",
+            left: 16,
+            right: 84,
+            bottom: 84,
+            flexDirection: "row",
+            alignItems: "center",
+            justifyContent: "space-between",
+            paddingHorizontal: 14,
+            paddingVertical: 10,
+            borderRadius: 12,
+            backgroundColor: "rgba(0,0,0,0.72)",
+            borderWidth: 1,
+            borderColor: "rgba(255,255,255,0.22)",
+          }}
+        >
+          <Text style={{ color: "#ffffff", fontSize: 13, fontWeight: "600" }}>
+            {t("reels.autoNextCountdown", { seconds: countdownSeconds })}
+          </Text>
+          {onCancelCountdown ? (
+            <Pressable
+              testID="reels-auto-advance-cancel"
+              accessibilityRole="button"
+              onPress={onCancelCountdown}
+              hitSlop={8}
+            >
+              <Text style={{ color: "#60a5fa", fontSize: 13, fontWeight: "700" }}>
+                {t("reels.cancelAutoNext")}
+              </Text>
+            </Pressable>
+          ) : null}
+        </View>
+      ) : null}
 
       {/* Bottom-left metadata overlay */}
       <View
@@ -98,8 +158,13 @@ export const ReelsVideoItem = memo(function ReelsVideoItem({
         hash={hash}
         isFavorite={isFavorite}
         playbackRate={playbackRate}
+        muted={muted}
+        autoAdvance={autoAdvance}
         onToggleFavorite={onToggleFavorite}
+        onToggleMute={onToggleMute}
+        onToggleAutoAdvance={onToggleAutoAdvance}
         onCycleRate={onCycleRate}
+        onAddToAlbum={onAddToAlbum}
         onOpenInfo={onOpenInfo}
         onTrash={onTrash}
       />
@@ -112,31 +177,44 @@ function ActiveReelsPlayer({
   videoUri,
   posterUri,
   headers,
+  cachePolicy = "disk",
   width,
   height,
   playbackRate,
+  muted,
+  autoAdvance,
   initialPosition,
   onSavePosition,
+  onEnded,
 }: {
   hash: string;
   videoUri: string;
   posterUri: string;
   headers: Record<string, string>;
+  cachePolicy?: "disk" | "none";
   width: number;
   height: number;
   playbackRate: ReelsPlaybackRate;
+  muted: boolean;
+  autoAdvance: boolean;
   initialPosition: number;
   onSavePosition: (hash: string, seconds: number) => void;
+  onEnded?: () => void;
 }) {
   const { t } = useTranslation();
   const [paused, setPaused] = useState(false);
   const [ready, setReady] = useState(false);
   const saveRef = useRef(onSavePosition);
   saveRef.current = onSavePosition;
+  const autoAdvanceRef = useRef(autoAdvance);
+  autoAdvanceRef.current = autoAdvance;
+  const onEndedRef = useRef(onEnded);
+  onEndedRef.current = onEnded;
 
   const source = useMemo(() => ({ uri: videoUri, headers }), [videoUri, headers]);
   const player = useVideoPlayer(source, (instance) => {
-    instance.loop = true;
+    instance.loop = !autoAdvance;
+    instance.muted = muted;
     instance.playbackRate = playbackRate;
     if (initialPosition > 0.5) {
       instance.currentTime = initialPosition;
@@ -152,8 +230,25 @@ function ActiveReelsPlayer({
   }, [player]);
 
   useEffect(() => {
+    const sub = player.addListener("playToEnd", () => {
+      if (autoAdvanceRef.current) {
+        onEndedRef.current?.();
+      }
+    });
+    return () => sub.remove();
+  }, [player]);
+
+  useEffect(() => {
     player.playbackRate = playbackRate;
   }, [player, playbackRate]);
+
+  useEffect(() => {
+    player.muted = muted;
+  }, [player, muted]);
+
+  useEffect(() => {
+    player.loop = !autoAdvance;
+  }, [player, autoAdvance]);
 
   useEffect(() => {
     return () => {
@@ -190,7 +285,7 @@ function ActiveReelsPlayer({
           source={{ uri: posterUri, headers }}
           style={{ position: "absolute", width, height }}
           contentFit="contain"
-          cachePolicy="disk"
+          cachePolicy={cachePolicy}
         />
       ) : null}
       <VideoView
@@ -226,16 +321,26 @@ function ReelsActionRail({
   hash,
   isFavorite,
   playbackRate,
+  muted,
+  autoAdvance,
   onToggleFavorite,
+  onToggleMute,
+  onToggleAutoAdvance,
   onCycleRate,
+  onAddToAlbum,
   onOpenInfo,
   onTrash,
 }: {
   hash: string;
   isFavorite: boolean;
   playbackRate: ReelsPlaybackRate;
+  muted: boolean;
+  autoAdvance: boolean;
   onToggleFavorite: () => void;
+  onToggleMute: () => void;
+  onToggleAutoAdvance: () => void;
   onCycleRate: () => void;
+  onAddToAlbum?: () => void;
   onOpenInfo: () => void;
   onTrash: () => void;
 }) {
@@ -247,7 +352,7 @@ function ReelsActionRail({
         position: "absolute",
         right: 12,
         bottom: 32,
-        gap: 18,
+        gap: 14,
         alignItems: "center",
       }}
     >
@@ -258,6 +363,29 @@ function ReelsActionRail({
         label={isFavorite ? t("selection.unfavorite") : t("selection.favorite")}
         onPress={onToggleFavorite}
       />
+      <RailButton
+        testID={`reels-mute-${hash}`}
+        icon={muted ? "volumeOff" : "volumeOn"}
+        color={muted ? "#fbbf24" : "#ffffff"}
+        label={muted ? t("reels.unmute") : t("reels.mute")}
+        onPress={onToggleMute}
+      />
+      <RailButton
+        testID={`reels-auto-next-${hash}`}
+        icon="autoPlay"
+        color={autoAdvance ? "#60a5fa" : "#ffffff"}
+        label={t("reels.autoNext")}
+        onPress={onToggleAutoAdvance}
+      />
+      {onAddToAlbum ? (
+        <RailButton
+          testID={`reels-album-${hash}`}
+          icon="album"
+          color="#ffffff"
+          label={t("reels.addToAlbum")}
+          onPress={onAddToAlbum}
+        />
+      ) : null}
       <Pressable
         testID={`reels-speed-${hash}`}
         accessibilityRole="button"
@@ -308,7 +436,7 @@ function RailButton({
   onPress,
 }: {
   testID: string;
-  icon: "heart" | "heartFilled" | "info" | "trash";
+  icon: "heart" | "heartFilled" | "info" | "trash" | "volumeOn" | "volumeOff" | "autoPlay" | "album";
   color: string;
   label: string;
   onPress: () => void;

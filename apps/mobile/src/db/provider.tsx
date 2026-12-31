@@ -97,6 +97,16 @@ export function useDb(): AppDatabase {
   return ctx.db;
 }
 
+export function useOptionalDbContext(): DbContextValue | null {
+  return useContext(DbContext);
+}
+
+const NOOP_QUERY_CLIENT = createLiveQueryClient();
+
+export function useNoopQueryClient(): QueryClient {
+  return NOOP_QUERY_CLIENT;
+}
+
 export function useLiveQueryClient(): QueryClient {
   const ctx = useContext(DbContext);
   if (!ctx) throw new Error("useLiveQueryClient must be used within a DbProvider");
@@ -120,6 +130,7 @@ async function newestRead<T>(latest: { current: Read<T> | null }, promise: Promi
 export type ReactiveQueryOptions = {
   tables?: readonly string[];
   keepPrevious?: boolean;
+  enabled?: boolean;
 };
 
 export type ReactiveQueryResult<T> = {
@@ -134,20 +145,26 @@ export function useReactiveQuery<T>(
   placeholder: T,
   options: ReactiveQueryOptions = {}
 ): ReactiveQueryResult<T> {
+  const enabled = options.enabled ?? true;
   const ctx = useContext(DbContext);
-  if (!ctx) throw new Error("useReactiveQuery must be used within a DbProvider");
-  const { db, queries } = ctx;
+  if (enabled && !ctx) throw new Error("useReactiveQuery must be used within a DbProvider");
+  const db = ctx?.db ?? null;
+  const queries = ctx?.queries ?? NOOP_QUERY_CLIENT;
   const [firstPlaceholder] = useState(placeholder);
   const latest = useRef<Read<T> | null>(null);
   const query = useQuery(
     {
       queryKey: liveQueryKey(key),
-      queryFn: () => newestRead(latest, run(db)),
+      queryFn: () => (db ? newestRead(latest, run(db)) : Promise.resolve(firstPlaceholder)),
       meta: options.tables ? { tables: options.tables } : undefined,
       placeholderData: options.keepPrevious ? keepPreviousData : undefined,
+      enabled: enabled && db !== null,
     },
     queries
   );
+  if (!enabled) {
+    return { data: firstPlaceholder, loading: false, error: null };
+  }
   return {
     data: query.data ?? firstPlaceholder,
     loading: query.isPending || query.isPlaceholderData,

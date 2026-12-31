@@ -2,8 +2,7 @@ import { StatusBar } from "expo-status-bar";
 import { ThemeOverride, viewerSheetTheme } from "@/theme";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Alert, View, useWindowDimensions } from "react-native";
-import { FlashList, type FlashListRef } from "@shopify/flash-list";
-import { Image } from "expo-image";
+import { type FlashListRef } from "@shopify/flash-list";
 import { useTranslation } from "react-i18next";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -36,6 +35,7 @@ import { formatShortDate, formatTime } from "@/lib/format";
 import { useAuthStore } from "@/stores/auth";
 import { useToastStore } from "@/stores/toasts";
 import { useStackActions } from "@/features/organize/useStackActions";
+import { useMoveToVault } from "@/features/vault/useMoveToVault";
 import { AssignNameSheet } from "@/features/faces/AssignNameSheet";
 import { useFaceEdits } from "@/features/faces/useFaceEdits";
 import { useViewerData } from "./useViewerData";
@@ -46,6 +46,7 @@ import { PhotoInfoSheet } from "./PhotoInfoSheet";
 import { ViewerChromeLayer } from "./ViewerChromeLayer";
 import { ZoomableImage } from "./ZoomableImage";
 import { VideoSlide } from "./VideoSlide";
+import { MediaPagerViewer } from "./MediaPagerViewer";
 import { FaceOverlay } from "./FaceOverlay";
 import { isMotionType, slideSource, type SlideSource } from "./originalSource";
 import { useOriginalOnZoom } from "./useOriginalOnZoom";
@@ -69,7 +70,6 @@ import { saveOptions, variantUrl } from "./saveFileToDevice";
 import { useSaveVariant } from "./useSaveVariant";
 import { useCopyText } from "./useCopyText";
 
-const PAGER_VIEWABILITY = { itemVisiblePercentThreshold: 60 };
 const SLIDESHOW_MS = 4000;
 const TOP_BAR_HEIGHT = 50;
 
@@ -152,13 +152,10 @@ export function PhotoViewerScreen() {
     [slides, currentKey, currentIndex]
   );
 
-  const onViewableItemsChanged = useRef(
-    ({ viewableItems }: { viewableItems: { key?: string | number | null; index?: number | null }[] }) => {
-      const first = viewableItems[0];
-      if (typeof first?.key === "string") setCurrentKey(first.key);
-      if (typeof first?.index === "number") setCurrentIndex(first.index);
-    }
-  ).current;
+  const handlePagerIndexChange = useCallback((index: number, item: ViewerSlide | undefined) => {
+    if (item?.key) setCurrentKey(item.key);
+    setCurrentIndex(index);
+  }, []);
 
   /**
    * The window grows at both ends, and growth at the *start* shifts every index
@@ -197,6 +194,7 @@ export function PhotoViewerScreen() {
   const edits = useViewerEdits();
   const versions = edits.thumbnailVersions;
   const stackActions = useStackActions();
+  const moveToVault = useMoveToVault();
   // Tags are not mirrored: read them only while the sheet that shows them is open.
   const tagsQuery = usePhotoTags(summary?.id ?? null, ready && isOnline && detent !== "hidden");
   const userId = useAuthStore((s) => s.userId);
@@ -222,25 +220,11 @@ export function PhotoViewerScreen() {
 
   /* ---- neighbour preloading -------------------------------------------- */
 
-  // The web lightbox preloads prev/main/next; mobile widens that to ±2 because
-  // a swipe is faster and cheaper to start than a click. expo-image's disk cache
-  // makes the work durable, so this doubles as offline warming. Deferred: it is
-  // work for the *next* photo, and it competes with decoding this one.
-  useEffect(() => {
-    if (!ready) return;
-    const index = slides.findIndex((s) => s.key === current?.key);
-    if (index < 0) return;
-    const urls = [index - 2, index - 1, index + 1, index + 2].flatMap((i) => {
-      const s: ViewerSlide | undefined = slides[i];
-      return s && !s.local_uri && s.image_hash
-        ? [withVersion(bigThumbnailUrl(base, s.image_hash), versions[s.image_hash])]
-        : [];
-    });
-    if (urls.length === 0) return;
-    // Guarded: the jest expo-image stub has no prefetch, and neither does an
-    // older runtime — preloading is an optimization, never a requirement.
-    void Image.prefetch?.(urls, { cachePolicy: "disk", headers });
-  }, [ready, slides, current?.key, base, headers, versions]);
+  const getPrefetchUri = useCallback(
+    (s: ViewerSlide) =>
+      !s.local_uri && s.image_hash ? withVersion(bigThumbnailUrl(base, s.image_hash), versions[s.image_hash]) : null,
+    [base, versions]
+  );
 
   /* ---- mutations ------------------------------------------------------- */
 
@@ -327,6 +311,15 @@ export function PhotoViewerScreen() {
     // Gone for good: there is nothing left here to look at.
     if (hash) edits.confirmDeletePermanently([hash], () => goBackOr(router, "/(tabs)/photos"));
   }, [hash, edits, router]);
+
+  const handleMoveToVault = useCallback(() => {
+    if (!hash) return;
+    void moveToVault([hash]).then((res) => {
+      if (res.ok && res.imported > 0) {
+        goBackOr(router, "/(tabs)/photos");
+      }
+    });
+  }, [hash, moveToVault, router]);
 
   const tags: TagsState = !isOnline
     ? { kind: "offline" }
@@ -461,6 +454,7 @@ export function PhotoViewerScreen() {
           width={width}
           height={height}
           onTap={toggleChrome}
+          onDismiss={() => goBackOr(router, "/(tabs)/photos")}
           source={sourceFor(item, base, headers, source, attempt, versions)}
           placeholder={placeholderFor(item, base, headers, source, versions)}
           onZoomChange={active ? (zoomed) => onZoomChange(item.key, zoomed) : undefined}
@@ -534,6 +528,7 @@ export function PhotoViewerScreen() {
       hasOcr,
       ocrBlocks,
       copyText,
+      router,
     ]
   );
 
@@ -565,21 +560,18 @@ export function PhotoViewerScreen() {
     <View style={{ flex: 1, backgroundColor: "#000" }}>
       <StatusBar style="light" />
       <Animated.View testID="viewer-pager-lift" style={[{ flex: 1 }, pagerStyle]}>
-      <FlashList
-        ref={listRef}
-        key={slides.length > 1 ? "window" : "seed"}
+      <MediaPagerViewer
+        listRef={listRef}
+        listKey={slides.length > 1 ? "window" : "seed"}
         testID="viewer-pager"
-        data={slides}
-        horizontal
-        pagingEnabled
-        showsHorizontalScrollIndicator={false}
-        // Read once, at FlashList's first layout. If the window has landed by
-        // then (the common case) the pager opens on the tapped photo with no
-        // scroll at all; if not, the layout effect above re-anchors it.
-        initialScrollIndex={restoreIndex ?? currentIndex}
-        keyExtractor={(s) => s.key}
-        onViewableItemsChanged={onViewableItemsChanged}
-        viewabilityConfig={PAGER_VIEWABILITY}
+        items={slides}
+        initialIndex={restoreIndex ?? currentIndex}
+        activeIndex={slides.findIndex((s) => s.key === current?.key)}
+        headers={headers}
+        cachePolicy="disk"
+        prefetchEnabled={ready}
+        getPrefetchUri={getPrefetchUri}
+        onIndexChange={handlePagerIndexChange}
         onContentSizeChange={(contentWidth) => {
           const anchor = pendingAnchor.current;
           if (anchor == null || contentWidth < (anchor + 1) * width) return;
@@ -777,6 +769,7 @@ export function PhotoViewerScreen() {
                   }
                 : undefined
             }
+            onMoveToVault={hash && !flags.in_trashcan ? handleMoveToVault : undefined}
             onDeletePermanently={deletePermanently}
             onFindSimilar={
               remoteId ? () => router.push(`/(tabs)/search?similar_to=${encodeURIComponent(remoteId)}`) : undefined

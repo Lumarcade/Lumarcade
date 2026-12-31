@@ -2,7 +2,7 @@ import { fireEvent, waitFor } from "@testing-library/react-native";
 import { createTestDb, type TestDb } from "@librephotos/local-db/testing";
 import { useSettingsStore } from "@/stores/settings";
 import { jsonResponse, makeMockClient, mockRouter, renderWithDb, settleDb } from "@/test/test-utils";
-import { FolderScreen, folderName } from "./FolderScreen";
+import { FolderScreen, buildFolderBreadcrumbs, folderName } from "./FolderScreen";
 
 jest.mock("@/sync/run", () => ({ runSync: () => Promise.resolve(null) }));
 // The share sheet asks the server who the user is as it mounts; not under test here.
@@ -55,6 +55,21 @@ describe("folderName", () => {
   });
 });
 
+describe("buildFolderBreadcrumbs", () => {
+  it("splits POSIX and Windows paths into navigable ancestor crumbs", () => {
+    expect(buildFolderBreadcrumbs("/data/photos/trips")).toEqual([
+      { label: "data", path: "/data" },
+      { label: "photos", path: "/data/photos" },
+      { label: "trips", path: "/data/photos/trips" },
+    ]);
+    expect(buildFolderBreadcrumbs("G:\\Photos\\2025")).toEqual([
+      { label: "G:\\", path: "G:\\" },
+      { label: "Photos", path: "G:\\Photos" },
+      { label: "2025", path: "G:\\Photos\\2025" },
+    ]);
+  });
+});
+
 describe("FolderScreen", () => {
   let t: TestDb;
   beforeEach(() => {
@@ -89,8 +104,18 @@ describe("FolderScreen", () => {
     expect(getByTestId("folder-row-rome")).toBeTruthy();
     expect(getByTestId("folder-title").props.children).toBe("trips");
     expect(seen).toContain(`https://test.local/api/folders/subfolders/?path=${encodeURIComponent(TRIPS)}`);
-    expect(seen).toContain(`https://test.local/api/days/?folder=${encodeURIComponent(TRIPS)}`);
-    expect(seen).toContain(`https://test.local/api/days/20240501/photos/?folder=${encodeURIComponent(TRIPS)}&limit=100`);
+    expect(seen).toContain(`https://test.local/api/days/?folder=${encodeURIComponent(TRIPS)}&direct_only=true`);
+    expect(seen).toContain(
+      `https://test.local/api/days/20240501/photos/?folder=${encodeURIComponent(TRIPS)}&direct_only=true&limit=100`
+    );
+
+    // Breadcrumb jumps straight back to ancestor directory.
+    expect(getByTestId("folder-breadcrumbs")).toBeTruthy();
+    fireEvent.press(getByTestId("folder-breadcrumb-1"));
+    expect(mockRouter().push).toHaveBeenCalledWith({
+      pathname: "/albums/folders/[id]",
+      params: { id: ROOT },
+    });
 
     // A long press starts multi-select.
     fireEvent(getByTestId(`tile-${PHOTO}`), "longPress");

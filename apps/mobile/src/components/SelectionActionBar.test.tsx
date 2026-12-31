@@ -145,4 +145,46 @@ describe("SelectionActionBar", () => {
     fireEvent.press(withRemove.getByTestId("action-remove-album"));
     expect(onRemoveFromAlbum).toHaveBeenCalled();
   });
+
+  it("offers Move to Private Space behind More and respects online state and capabilities", () => {
+    const onMoveToVault = jest.fn<void, []>();
+    const online = setup({ onMoveToVault });
+    online.openMore();
+    fireEvent.press(online.getByTestId("action-move-to-vault"));
+    expect(onMoveToVault).toHaveBeenCalledTimes(1);
+
+    const offline = setup({ isOnline: false, onMoveToVault });
+    offline.openMore();
+    expect(offline.getByTestId("action-move-to-vault").props.accessibilityState).toHaveProperty("disabled", true);
+    fireEvent.press(offline.getByTestId("action-move-to-vault"));
+    expect(onMoveToVault).toHaveBeenCalledTimes(1);
+
+    const hidden = setup({ onMoveToVault, capabilities: { moveToVault: false } });
+    hidden.openMore();
+    expect(hidden.queryByTestId("action-move-to-vault")).toBeNull();
+  });
+
+  it("renders config-driven actions without requiring main-library handlers", () => {
+    const onRestore = jest.fn<void, []>();
+    const onPurge = jest.fn<void, []>();
+    const client = makeMockClient(async () => jsonResponse({}, 404));
+    const utils = renderWithProviders(
+      <SelectionActionBar
+        count={3}
+        isOnline={true}
+        onCancel={jest.fn()}
+        actions={[
+          { key: "restore-vault", icon: "restore", label: "Restore", onPress: onRestore },
+          { key: "purge-vault", icon: "deleteForever", label: "Purge", placement: "more", destructive: true, onPress: onPurge },
+        ]}
+      />,
+      client
+    );
+    expect(utils.queryByTestId("action-favorite")).toBeNull();
+    fireEvent.press(utils.getByTestId("action-restore-vault"));
+    expect(onRestore).toHaveBeenCalledTimes(1);
+    fireEvent.press(utils.getByTestId("action-more"));
+    fireEvent.press(utils.getByTestId("action-purge-vault"));
+    expect(onPurge).toHaveBeenCalledTimes(1);
+  });
 });

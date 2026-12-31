@@ -19,6 +19,8 @@ export type GridItem = {
   dominantColor: string | null;
   thumbhash: string | null;
   localUri: string | null;
+  /** Optional pre-resolved thumbnail URI (e.g. port 8001 signed URL). */
+  directThumbUri?: string | null;
   /**
    * Uploaded, but the server is still making its thumbnail (#2740). Only the
    * merged timeline knows; every other grid leaves it unset.
@@ -59,6 +61,9 @@ export function PhotoTile({
   height,
   serverAddress,
   headers,
+  directThumbUri,
+  cachePolicy = "disk",
+  disableLocalDb = false,
   onPress,
   onLongPress,
   selectionActive = false,
@@ -70,6 +75,9 @@ export function PhotoTile({
   height: number;
   serverAddress: string;
   headers: Record<string, string>;
+  directThumbUri?: string | null;
+  cachePolicy?: "disk" | "none";
+  disableLocalDb?: boolean;
   onPress?: (item: GridItem) => void;
   onLongPress?: (item: GridItem) => void;
   selectionActive?: boolean;
@@ -78,7 +86,9 @@ export function PhotoTile({
 }) {
   const { t } = useTranslation();
   const theme = useTheme();
-  const uri = useThumbSource(item, serverAddress);
+  const resolvedItem = directThumbUri !== undefined ? { ...item, directThumbUri } : item;
+  const uri = useThumbSource(resolvedItem, serverAddress, { disableLocalDb });
+  const effectiveCachePolicy = disableLocalDb ? "none" : cachePolicy;
   const [failedUri, setFailedUri] = useState<string | null>(null);
   const failed = uri === null || (uri !== undefined && failedUri === uri);
   const noPreview = failed && !item.thumbhash;
@@ -115,7 +125,7 @@ export function PhotoTile({
             recyclingKey={item.key}
             contentFit="cover"
             contentPosition={TILE_FOCUS}
-            cachePolicy="disk"
+            cachePolicy={effectiveCachePolicy}
             transition={120}
             onError={() => {
               if (uri) setFailedUri(uri);

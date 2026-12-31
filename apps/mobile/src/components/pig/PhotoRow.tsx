@@ -6,6 +6,8 @@ import { GRID_GAP, type JustifiedRow } from "./justify";
 export type TileProps = {
   serverAddress: string;
   headers: Record<string, string>;
+  cachePolicy?: "disk" | "none";
+  disableLocalDb?: boolean;
   onPress?: (item: GridItem) => void;
   onLongPress?: (item: GridItem) => void;
   selectionActive: boolean;

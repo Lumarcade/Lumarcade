@@ -21,7 +21,9 @@ import {
   mediaHeaders,
   useUserSelfDetailsQuery,
   videoUrl,
+  type PigPhoto,
 } from "@librephotos/api-client";
+import { AlbumPickerSheet } from "@/components/AlbumPickerSheet";
 import { useAccessToken } from "@/hooks/use-access-token";
 import { useOnlineStatus } from "@/hooks/use-online-status";
 import { serverAddress } from "@/lib/apiClient";
@@ -32,8 +34,10 @@ import { useTheme } from "@/theme";
 import {
   computeTrimCount,
   createPositionStore,
+  loadAutoAdvance,
   loadPlaybackRate,
   nextPlaybackRate,
+  saveAutoAdvance,
   savePlaybackRate,
   type ReelsPlaybackRate,
 } from "./reelsPlayback";
@@ -42,8 +46,25 @@ import { ReelsVideoItem } from "./ReelsVideoItem";
 
 const ORIENTATIONS: readonly RoamOrientation[] = ["all", "portrait", "landscape"];
 const VIEWABILITY_CONFIG = { itemVisiblePercentThreshold: 65 };
+const AUTO_ADVANCE_SECONDS = 3;
 
-export function ReelsScreen({ customFetcher }: { customFetcher?: ReelsBatchFetcher } = {}) {
+export type ReelsScreenProps = {
+  customFetcher?: ReelsBatchFetcher;
+  headers?: Record<string, string>;
+  cachePolicy?: "disk" | "none";
+  resolveVideoUri?: (photo: PigPhoto) => string;
+  resolvePosterUri?: (photo: PigPhoto) => string;
+  allowAddToAlbum?: boolean;
+};
+
+export function ReelsScreen({
+  customFetcher,
+  headers: customHeaders,
+  cachePolicy = "disk",
+  resolveVideoUri,
+  resolvePosterUri,
+  allowAddToAlbum = true,
+}: ReelsScreenProps = {}) {
   const { t } = useTranslation();
   const theme = useTheme();
   const insets = useSafeAreaInsets();
@@ -60,6 +81,10 @@ export function ReelsScreen({ customFetcher }: { customFetcher?: ReelsBatchFetch
   const [orientation, setOrientation] = useState<RoamOrientation>("all");
   const [activeIndex, setActiveIndex] = useState(0);
   const [playbackRate, setPlaybackRate] = useState<ReelsPlaybackRate>(() => loadPlaybackRate());
+  const [muted, setMuted] = useState(false);
+  const [autoAdvance, setAutoAdvance] = useState<boolean>(() => loadAutoAdvance());
+  const [countdownSeconds, setCountdownSeconds] = useState<number | null>(null);
+  const [albumEntry, setAlbumEntry] = useState<ReelsEntry | null>(null);
   const [appActive, setAppActive] = useState(
     AppState.currentState !== "background" && AppState.currentState !== "inactive"
   );
@@ -79,7 +104,8 @@ export function ReelsScreen({ customFetcher }: { customFetcher?: ReelsBatchFetch
   }, []);
 
   const queue = useReelsQueue(orientation, activeIndex, isOnline, customFetcher);
-  const headers = useMemo(() => mediaHeaders(token), [token]);
+  const derivedHeaders = useMemo(() => mediaHeaders(token), [token]);
+  const headers = customHeaders ?? derivedHeaders;
 
   // Keep memory bounded during long sessions by trimming the oldest head items.
   useEffect(() => {
@@ -97,6 +123,50 @@ export function ReelsScreen({ customFetcher }: { customFetcher?: ReelsBatchFetch
       return next;
     });
   }, []);
+
+  const handleToggleMute = useCallback(() => {
+    setMuted((prev) => !prev);
+  }, []);
+
+  const handleToggleAutoAdvance = useCallback(() => {
+    setAutoAdvance((prev) => {
+      const next = !prev;
+      saveAutoAdvance(next);
+      if (!next) setCountdownSeconds(null);
+      return next;
+    });
+  }, []);
+
+  const handleCancelCountdown = useCallback(() => {
+    setCountdownSeconds(null);
+  }, []);
+
+  const handleVideoEnded = useCallback(() => {
+    if (!autoAdvance) return;
+    if (activeIndex + 1 >= queue.items.length) return;
+    setCountdownSeconds(AUTO_ADVANCE_SECONDS);
+  }, [activeIndex, autoAdvance, queue.items.length]);
+
+  useEffect(() => {
+    if (countdownSeconds === null) return;
+    if (countdownSeconds <= 0) {
+      setCountdownSeconds(null);
+      const next = activeIndex + 1;
+      if (next < queue.items.length) {
+        setActiveIndex(next);
+        listRef.current?.scrollToIndex({ index: next, animated: true });
+      }
+      return;
+    }
+    const timer = setTimeout(() => {
+      setCountdownSeconds((prev) => (prev === null ? null : prev - 1));
+    }, 1000);
+    return () => clearTimeout(timer);
+  }, [activeIndex, countdownSeconds, queue.items.length]);
+
+  useEffect(() => {
+    setCountdownSeconds(null);
+  }, [activeIndex]);
 
   const handleSavePosition = useCallback((hash: string, seconds: number) => {
     positionStoreRef.current.set(hash, seconds);
@@ -255,23 +325,35 @@ export function ReelsScreen({ customFetcher }: { customFetcher?: ReelsBatchFetch
           getItemLayout={(_, index) => ({ length: itemHeight, offset: itemHeight * index, index })}
           renderItem={({ item, index }) => {
             const hash = item.photo.image_hash || item.photo.id;
+            const isCurrent = index === activeIndex;
+            const resolvedVideo = resolveVideoUri ? resolveVideoUri(item.photo) : videoUrl(base, hash);
+            const resolvedPoster = resolvePosterUri ? resolvePosterUri(item.photo) : bigThumbnailUrl(base, hash);
             return (
               <ReelsVideoItem
                 photo={item.photo}
-                videoUri={videoUrl(base, hash)}
-                posterUri={bigThumbnailUrl(base, hash)}
+                videoUri={resolvedVideo}
+                posterUri={resolvedPoster}
                 headers={headers}
+                cachePolicy={cachePolicy}
                 width={width}
                 height={itemHeight}
-                active={canPlay && index === activeIndex}
+                active={canPlay && isCurrent}
                 playbackRate={playbackRate}
+                muted={muted}
+                autoAdvance={autoAdvance}
+                countdownSeconds={isCurrent ? countdownSeconds : null}
                 initialPosition={positionStoreRef.current.get(hash)}
                 isFavorite={(item.photo.rating ?? 0) >= favoriteThreshold}
                 onSavePosition={handleSavePosition}
                 onToggleFavorite={() => void handleToggleFavorite(item)}
+                onToggleMute={handleToggleMute}
+                onToggleAutoAdvance={handleToggleAutoAdvance}
                 onCycleRate={handleCycleRate}
+                onAddToAlbum={allowAddToAlbum ? () => setAlbumEntry(item) : undefined}
                 onOpenInfo={() => setInfoEntry(item)}
                 onTrash={() => handleTrash(item)}
+                onEnded={handleVideoEnded}
+                onCancelCountdown={handleCancelCountdown}
               />
             );
           }}
@@ -303,6 +385,28 @@ export function ReelsScreen({ customFetcher }: { customFetcher?: ReelsBatchFetch
           </View>
         </Pressable>
       </Modal>
+
+      {allowAddToAlbum ? (
+        <AlbumPickerSheet
+          visible={albumEntry !== null}
+          onPick={(album) => {
+            const entry = albumEntry;
+            setAlbumEntry(null);
+            if (!entry) return;
+            const hash = entry.photo.image_hash || entry.photo.id;
+            void mutations.addToAlbum(album.id, album.title, [entry.photo.id], [hash]);
+            pushToast({ level: "info", message: t("reels.addedToAlbum", { title: album.title }) });
+          }}
+          onCreate={(title) => {
+            const entry = albumEntry;
+            setAlbumEntry(null);
+            if (!entry) return;
+            void mutations.createAlbum(title, [entry.photo.id]);
+            pushToast({ level: "info", message: t("reels.addedToAlbum", { title }) });
+          }}
+          onCancel={() => setAlbumEntry(null)}
+        />
+      ) : null}
     </View>
   );
 }

@@ -17,6 +17,8 @@ import Animated, {
 
 const MAX_SCALE = 6;
 const DOUBLE_TAP_SCALE = 2.5;
+const DISMISS_DISTANCE = 120;
+const DISMISS_VELOCITY = 800;
 
 /**
  * A pinch-and-double-tap zoomable photo for the viewer pager (doc 05: "Swipe
@@ -37,7 +39,9 @@ export function ZoomableImage({
   placeholder,
   width,
   height,
+  cachePolicy = "disk",
   onTap,
+  onDismiss,
   onLongPress,
   onPressOut,
   overlay,
@@ -58,7 +62,10 @@ export function ZoomableImage({
   placeholder?: ImageSource;
   width: number;
   height: number;
+  cachePolicy?: "disk" | "none";
   onTap?: () => void;
+  /** Called when the user pulls down to dismiss while unzoomed. */
+  onDismiss?: () => void;
   onLongPress?: () => void;
   onPressOut?: () => void;
   /**
@@ -82,6 +89,7 @@ export function ZoomableImage({
   const translateY = useSharedValue(0);
   const savedX = useSharedValue(0);
   const savedY = useSharedValue(0);
+  const dismissY = useSharedValue(0);
   const [zoomed, setZoomed] = useState(false);
   const updateZoomed = (next: boolean) => {
     setZoomed(next);
@@ -118,6 +126,21 @@ export function ZoomableImage({
       savedY.value = translateY.value;
     });
 
+  const dismissPan = Gesture.Pan()
+    .enabled(!zoomed && !!onDismiss)
+    .activeOffsetY(15)
+    .failOffsetX([-20, 20])
+    .onUpdate((e) => {
+      dismissY.value = Math.max(0, e.translationY);
+    })
+    .onEnd((e) => {
+      if (e.translationY > DISMISS_DISTANCE || e.velocityY > DISMISS_VELOCITY) {
+        if (onDismiss) runOnJS(onDismiss)();
+        return;
+      }
+      dismissY.value = withTiming(0);
+    });
+
   const doubleTap = Gesture.Tap()
     .numberOfTaps(2)
     .onEnd(() => {
@@ -136,15 +159,19 @@ export function ZoomableImage({
       runOnJS(updateZoomed)(true);
     });
 
-  const gesture = Gesture.Simultaneous(pinch, pan, doubleTap);
+  const gesture = Gesture.Simultaneous(pinch, pan, dismissPan, doubleTap);
 
-  const animatedStyle = useAnimatedStyle(() => ({
-    transform: [
-      { translateX: translateX.value },
-      { translateY: translateY.value },
-      { scale: scale.value },
-    ],
-  }));
+  const animatedStyle = useAnimatedStyle(() => {
+    const progress = Math.min(1, dismissY.value / 400);
+    const dismissScale = 1 - progress * 0.12;
+    return {
+      transform: [
+        { translateX: translateX.value },
+        { translateY: translateY.value + dismissY.value },
+        { scale: scale.value * dismissScale },
+      ],
+    };
+  });
 
   return (
     <GestureDetector gesture={gesture}>
@@ -159,7 +186,7 @@ export function ZoomableImage({
             placeholder={placeholder}
             placeholderContentFit="contain"
             contentFit="contain"
-            cachePolicy="disk"
+            cachePolicy={cachePolicy}
             transition={150}
             onProgress={onProgress}
             onLoad={onLoad}
