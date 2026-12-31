@@ -34,6 +34,7 @@ class WindowsContracts(SimpleTestCase):
                 url = url.replace("<str:job_id>", "sample").replace("<str:component_id>", "cloudflared")
                 url = url.replace("<str:image_hash>", "sample")
                 url = url.replace("<int:item_id>", "1").replace("<int:album_id>", "1")
+                url = url.replace("<int:movie_id>", "1").replace("<int:sub_index>", "0")
                 self.assertIs(resolve("/" + url).func, route.callback)
 
     def test_public_report_rejects_identifying_details(self):

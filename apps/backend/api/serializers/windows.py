@@ -401,3 +401,60 @@ class ReviewSettingsSerializer(s.Serializer):
 class ReviewSettingsPatchSerializer(s.Serializer):
     nsfw_auto_vault_enabled = s.BooleanField(required=False)
     auto_detect_enabled = s.BooleanField(required=False)
+
+
+class MovieSubtitleSerializer(s.Serializer):
+    index = s.IntegerField()
+    label = s.CharField()
+    ext = s.CharField(allow_blank=True)
+
+
+class MovieItemSerializer(s.Serializer):
+    id = s.IntegerField()
+    title = s.CharField()
+    rel_dir = s.CharField(allow_blank=True)
+    file_name = s.CharField()
+    duration_sec = s.FloatField()
+    width = s.IntegerField(allow_null=True)
+    height = s.IntegerField(allow_null=True)
+    file_size = s.IntegerField()
+    has_poster = s.BooleanField()
+    subtitles = MovieSubtitleSerializer(many=True)
+    tmdb_id = s.IntegerField(allow_null=True)
+    overview = s.CharField(allow_blank=True)
+    rating = s.FloatField(allow_null=True)
+    release_year = s.IntegerField(allow_null=True)
+    genres = s.ListField(child=s.CharField())
+    position_sec = s.FloatField()
+    last_watched_at = s.CharField(allow_null=True)
+
+
+class MovieListResponseSerializer(s.Serializer):
+    items = MovieItemSerializer(many=True)
+    continue_watching = MovieItemSerializer(many=True)
+    folders = s.ListField(child=s.CharField())
+    years = s.ListField(child=s.IntegerField())
+    genres = s.ListField(child=s.CharField())
+    total = s.IntegerField()
+
+
+class MovieConfigSerializer(s.Serializer):
+    root_path = s.CharField(allow_blank=True)
+    has_tmdb_key = s.BooleanField()
+    tmdb_enabled = s.BooleanField()
+    last_scanned_at = s.CharField(allow_null=True)
+
+
+class MovieConfigPatchSerializer(s.Serializer):
+    root_path = s.CharField(max_length=1024, allow_blank=True, required=False)
+    tmdb_api_key = s.CharField(max_length=256, allow_blank=True, required=False)
+    tmdb_enabled = s.BooleanField(required=False)
+
+
+class MovieProgressPatchSerializer(s.Serializer):
+    position_sec = s.FloatField(min_value=0.0)
+    duration_sec = s.FloatField(min_value=0.0, required=False, allow_null=True)
+
+
+class MovieScrapeRequestSerializer(s.Serializer):
+    movie_id = s.IntegerField(min_value=1, required=False)
