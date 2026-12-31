@@ -236,7 +236,13 @@ def _indexed_photos(user: User) -> QuerySet[Photo]:
     # count them. A JSON null left in is skipped below, as an empty one is.
     return (
         Photo.objects.owned_by(user)
-        .filter(hidden=False, clip_embeddings__isnull=False)
+        .filter(
+            hidden=False,
+            out_of_library=False,
+            in_trashcan=False,
+            removed=False,
+            clip_embeddings__isnull=False,
+        )
         .filter(produced_by_openclip())
     )
 

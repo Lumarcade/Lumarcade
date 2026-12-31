@@ -337,6 +337,9 @@ def _record_photo_error(photo: Photo, err: Exception) -> str:
     return f"Photo {photo.image_hash}: {str(err)}\n{traceback.format_exc()}"
 
 
+# A photo inside the main library: never private/vaulted (8001), trashed or removed.
+_IN_LIBRARY = Q(out_of_library=False, in_trashcan=False, removed=False)
+
 # A photo without a big thumbnail (no Thumbnail row, or its file never made).
 MISSING_BIG_THUMBNAIL = Q(thumbnail__isnull=True) | Q(thumbnail__thumbnail_big="")
 # A photo whose thumbnails are not ready: no big one, or no aspect ratio,
@@ -360,7 +363,7 @@ def needs_things() -> Q:
     Over one-to-one relations only, so the library processing status can
     count it in one aggregate with the other stages (#2741).
     """
-    return (
+    return _IN_LIBRARY & (
         Q(caption_instance__isnull=True)
         | Q(caption_instance__captions_json__isnull=True)
         | Q(**{f"caption_instance__captions_json__{OPENCLIP}__isnull": True})
@@ -380,7 +383,11 @@ def photos_to_tag(user: User, full_scan: bool) -> QuerySet[Photo]:
     """
     if not full_scan:
         return _untagged_photos(user)
-    return Photo.objects.owned_by(user).exclude(MISSING_BIG_THUMBNAIL)
+    return (
+        Photo.objects.owned_by(user)
+        .filter(_IN_LIBRARY)
+        .exclude(MISSING_BIG_THUMBNAIL)
+    )
 
 
 def generate_tags(user: User, job_id: UUID, full_scan: bool = False) -> None:
@@ -441,6 +448,20 @@ def generate_tag_job(photo_id: UUID | Photo, job_id: str, force: bool = False) -
     error = None
     try:
         caption_instance, created = PhotoCaption.objects.get_or_create(photo=photo)
+        if photo.video and photo.main_file and photo.main_file.path:
+            from api.search import video_frame_tags
+            from api.video.frame_pipeline import parse_video_duration
+
+            duration = parse_video_duration(photo.video_length)
+            voted_tags, mean_emb, mag = video_frame_tags.tags_and_embedding_from_frames(
+                photo.main_file.path, duration, photo.video_color_transfer
+            )
+            if voted_tags is not None:
+                if semantic.semantic_shares_tagger() and mean_emb is not None:
+                    caption_instance.store_search_embedding(mean_emb)
+                caption_instance.store_tags(voted_tags)
+                _count_photo(job_id, photo.pk, False, None)
+                return
         semantic.generate_photo_tags(caption_instance, force=force)
     except Exception as err:
         logger.exception("An error occurred: %s", photo.image_hash)
@@ -462,8 +483,8 @@ def photos_to_caption(user: User, full_scan: bool) -> QuerySet[Photo]:
     )
 
 
-# Photos the captioner can read: a big thumbnail, no video, not in the trash.
-_CAPTIONABLE = Q(video=False, in_trashcan=False, removed=False) & ~MISSING_BIG_THUMBNAIL
+# Photos the captioner can read: a big thumbnail, no video, in the library (not vaulted/trashed/removed).
+_CAPTIONABLE = Q(video=False, out_of_library=False, in_trashcan=False, removed=False) & ~MISSING_BIG_THUMBNAIL
 
 
 def needs_caption() -> Q:
@@ -604,7 +625,7 @@ def photos_needing_ocr(
 
 
 def _ocr_unread(ocr_model: str) -> Q:
-    return Q(video=False) & ~MISSING_BIG_THUMBNAIL & ~Q(ocr__engine=ocr_model)
+    return Q(video=False) & _IN_LIBRARY & ~MISSING_BIG_THUMBNAIL & ~Q(ocr__engine=ocr_model)
 
 
 def needs_ocr(ocr_model: str) -> Q:
@@ -1007,6 +1028,8 @@ UNPROBED_VIDEO = Q(
     video_color_transfer__isnull=True,
     main_file__isnull=False,
     main_file__missing=False,
+    out_of_library=False,
+    in_trashcan=False,
     removed=False,
 )
 
@@ -1023,6 +1046,104 @@ def unprobed_videos() -> QuerySet[Photo]:
 def videos_to_probe(user: User) -> QuerySet[Photo]:
     """The user's ``unprobed_videos``."""
     return Photo.objects.owned_by(user).filter(UNPROBED_VIDEO)
+
+
+def run_video_multiframe_enrichment(
+    photo: Photo,
+    *,
+    ocr_model: str | None = None,
+    caption_enabled: bool = False,
+) -> dict[str, bool]:
+    """Single-pass video enrichment: extract keyframes once and reuse for tags/CLIP, OCR, and caption."""
+    if not photo.video or photo.out_of_library or photo.in_trashcan or photo.removed:
+        return {"tagged": False, "ocr": False, "captioned": False}
+    main_file = getattr(photo, "main_file", None)
+    if main_file is None or not main_file.path:
+        return {"tagged": False, "ocr": False, "captioned": False}
+
+    from api.search import video_frame_tags
+    from api.video.frame_pipeline import extracted_video_frames, parse_video_duration
+
+    duration = parse_video_duration(photo.video_length)
+    result = {"tagged": False, "ocr": False, "captioned": False}
+
+    with extracted_video_frames(
+        main_file.path, duration, photo.video_color_transfer
+    ) as frame_paths:
+        if not frame_paths:
+            return result
+
+        # 1. Tags + L2-normalized mean-pooled CLIP embedding.
+        try:
+            voted_tags, mean_emb, mag = video_frame_tags.tags_and_embedding_from_paths(
+                frame_paths
+            )
+            if voted_tags is not None or mean_emb is not None:
+                caption, _ = PhotoCaption.objects.get_or_create(photo=photo)
+                if mean_emb is not None:
+                    caption.store_search_embedding(mean_emb)
+                if voted_tags is not None:
+                    caption.store_tags(voted_tags)
+                result["tagged"] = True
+        except Exception:
+            logger.warning("video enrichment: tags/embedding failed for %s", photo.image_hash, exc_info=True)
+
+        # 2. Multi-frame OCR (deduplicated text lines + blocks).
+        if ocr_model:
+            try:
+                seen_lines: set[str] = set()
+                lines: list[str] = []
+                blocks: list[Any] = []
+                confs: list[float] = []
+                src_w = src_h = None
+                for fp in frame_paths:
+                    ans = sidecars.post(
+                        "ocr",
+                        "/ocr",
+                        json={"image_path": fp, "min_confidence": OCR_MIN_CONFIDENCE, "model": ocr_model},
+                        timeout=60,
+                    ).json()
+                    txt = str(ans.get("text") or "").strip()
+                    for line in txt.splitlines():
+                        norm = line.strip()
+                        if norm and norm not in seen_lines:
+                            seen_lines.add(norm)
+                            lines.append(norm)
+                    if isinstance(ans.get("blocks"), list):
+                        blocks.extend(ans["blocks"])
+                    if ans.get("mean_confidence") is not None:
+                        confs.append(float(ans["mean_confidence"]))
+                    if src_w is None:
+                        src_w = ans.get("image_width")
+                        src_h = ans.get("image_height")
+                PhotoOcr.objects.update_or_create(
+                    photo=photo,
+                    defaults={
+                        "text": "\n".join(lines),
+                        "blocks": blocks[: PhotoOcr.MAX_BLOCKS],
+                        "source_width": src_w,
+                        "source_height": src_h,
+                        "engine": ocr_model,
+                        "mean_confidence": (sum(confs) / len(confs)) if confs else None,
+                    },
+                )
+                result["ocr"] = True
+            except Exception:
+                logger.warning("video enrichment: OCR failed for %s", photo.image_hash, exc_info=True)
+
+        # 3. Representative middle-frame caption.
+        if caption_enabled and captioning.captioning_available():
+            try:
+                mid_path = frame_paths[len(frame_paths) // 2]
+                text = captioning.generate_caption(mid_path)
+                if text:
+                    caption, _ = PhotoCaption.objects.get_or_create(photo=photo)
+                    caption.store_generated_caption(text)
+                    result["captioned"] = True
+            except Exception:
+                logger.warning("video enrichment: caption failed for %s", photo.image_hash, exc_info=True)
+
+    return result
 
 
 def _repair_probed_video(photo: Photo, fields: list[str]) -> None:
@@ -1232,8 +1353,8 @@ def _faces_to_scan(
     return photos.filter(_FACES_NOT_SCANNED)
 
 
-# Photos Scan Faces can read (a big thumbnail), and those it has not read yet.
-_FACE_SCANNABLE = ~MISSING_BIG_THUMBNAIL
+# Photos Scan Faces can read (a big thumbnail, in library), and those it has not read yet.
+_FACE_SCANNABLE = _IN_LIBRARY & ~MISSING_BIG_THUMBNAIL
 _FACES_NOT_SCANNED = Q(faces_scanned_at__isnull=True)
 
 

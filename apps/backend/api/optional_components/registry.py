@@ -46,4 +46,22 @@ COMPONENTS: dict[str, ComponentSpec] = {
         binary_relpath="comfyui_ready.json",
         kind="service",
     ),
+    "aigc_detector": ComponentSpec(
+        id="aigc_detector",
+        name="AIGC visual detector (ONNX)",
+        description="Optional lightweight ONNX model to detect AI-generated photos and video frames locally.",
+        source_url="https://huggingface.co/Organika/sdxl-detector/resolve/main/onnx/model.onnx",
+        estimated_size_mb=95,
+        binary_relpath="aigc_detector.onnx",
+        kind="binary",
+    ),
+    "nsfw_detector": ComponentSpec(
+        id="nsfw_detector",
+        name="NSFW local safety detector (ONNX)",
+        description="Optional lightweight ONNX model to flag sensitive photos and video frames locally.",
+        source_url="https://huggingface.co/Falconsai/nsfw_image_detection/resolve/main/onnx/model.onnx",
+        estimated_size_mb=85,
+        binary_relpath="nsfw_detector.onnx",
+        kind="binary",
+    ),
 }

@@ -53,6 +53,8 @@ def _default_state() -> dict[str, Any]:
             "scan_photos": True,
             "scan_faces": True,
             "cluster_faces": True,
+            "ai_enrichment": True,
+            "aigc_nsfw_scan": True,
         },
         "hourly_hits": [0.0] * 24,
         "last_decay_date": datetime.date.today().isoformat(),
@@ -201,7 +203,13 @@ def update_settings(patch: dict[str, Any]) -> dict[str, Any]:
         if "idle_minutes" in patch:
             state["idle_minutes"] = max(5, min(240, int(patch["idle_minutes"])))
         if isinstance(patch.get("tasks"), dict):
-            for key in ("scan_photos", "scan_faces", "cluster_faces"):
+            for key in (
+                "scan_photos",
+                "scan_faces",
+                "cluster_faces",
+                "ai_enrichment",
+                "aigc_nsfw_scan",
+            ):
                 if key in patch["tasks"]:
                     state["tasks"][key] = bool(patch["tasks"][key])
         if patch.get("reset_learning"):
@@ -270,6 +278,20 @@ def _enqueue_idle_tasks(state: dict[str, Any], now: float) -> bool:
         if tasks.get("cluster_faces"):
             enqueue_task(cluster_all_faces, user, uuid.uuid4())
             launched.append("cluster_faces")
+        if tasks.get("ai_enrichment"):
+            from api.directory_watcher.ingest_mode import pending_ai_counts
+            from api.search.embedding_jobs import batch_calculate_clip_embedding
+
+            counts = pending_ai_counts(user)
+            if counts.get("clip", 0) > 0:
+                enqueue_task(batch_calculate_clip_embedding, user)
+                launched.append("ai_enrichment")
+        if tasks.get("aigc_nsfw_scan"):
+            from api.review.scanner import pending_review_photos, run_idle_review_batch
+
+            if pending_review_photos(user).exists():
+                enqueue_task(run_idle_review_batch, user, 30)
+                launched.append("aigc_nsfw_scan")
 
     if not launched:
         return False

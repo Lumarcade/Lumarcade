@@ -54,7 +54,9 @@ def photos_missing_clip_embeddings(user: User) -> QuerySet[Photo]:
 
 def needs_search_embedding() -> Q:
     """``photos_missing_clip_embeddings`` as a ``Q`` (no relations, #2741)."""
-    return Q(clip_embeddings__isnull=True) | ~produced_by_openclip()
+    return Q(out_of_library=False, in_trashcan=False, removed=False) & (
+        Q(clip_embeddings__isnull=True) | ~produced_by_openclip()
+    )
 
 
 def photos_with_existing_thumbnail(objs: Iterable[Photo]) -> list[Photo]:
@@ -84,12 +86,31 @@ def _store_tags_if_missing(photo: Photo, tags: Iterable[str]) -> None:
 
 def store_clip_embeddings(objs: list[Photo], with_tags: bool = False) -> list[Photo]:
     """Embed ``objs`` and store what comes back. Returns the unreadable ones."""
-    imgs = [obj.thumbnail.thumbnail_big.path for obj in objs]
-    imgs_emb, magnitudes, tags = create_clip_embeddings(imgs, with_tags=with_tags)
-    tags = tags or [None] * len(objs)
-    unreadable: list[Photo] = []
+    from api.search import video_frame_tags
+    from api.video.frame_pipeline import parse_video_duration
 
-    for obj, img_emb, magnitude, photo_tags in zip(objs, imgs_emb, magnitudes, tags):
+    unreadable: list[Photo] = []
+    still_objs: list[Photo] = []
+    for obj in objs:
+        if obj.video and obj.main_file and obj.main_file.path:
+            duration = parse_video_duration(obj.video_length)
+            if duration > 0:
+                voted_tags, mean_emb, mag = video_frame_tags.tags_and_embedding_from_frames(
+                    obj.main_file.path, duration, obj.video_color_transfer
+                )
+                if mean_emb is not None:
+                    _store_results(obj, mean_emb, mag, voted_tags if with_tags else None)
+                    continue
+        still_objs.append(obj)
+
+    if not still_objs:
+        return unreadable
+
+    imgs = [obj.thumbnail.thumbnail_big.path for obj in still_objs]
+    imgs_emb, magnitudes, tags = create_clip_embeddings(imgs, with_tags=with_tags)
+    tags = tags or [None] * len(still_objs)
+
+    for obj, img_emb, magnitude, photo_tags in zip(still_objs, imgs_emb, magnitudes, tags):
         if img_emb is None:
             # The sidecar could not read this thumbnail; leave the photo for
             # a later run rather than storing somebody else's embedding.
@@ -334,8 +355,14 @@ def photos_with_earlier_embeddings() -> QuerySet[Photo]:
 
     The semantic search conversion re-embeds them (migration 0152).
     """
-    return Photo.objects.filter(clip_embeddings__isnull=False).exclude(
-        produced_by_openclip()
+    return (
+        Photo.objects.filter(
+            out_of_library=False,
+            in_trashcan=False,
+            removed=False,
+            clip_embeddings__isnull=False,
+        )
+        .exclude(produced_by_openclip())
     )
 
 

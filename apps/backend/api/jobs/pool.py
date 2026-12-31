@@ -22,7 +22,7 @@ from django import db
 from django.db.models import F
 from django.utils import timezone
 
-from api.jobs import legacy_import, scheduler, store
+from api.jobs import idle_scheduler, legacy_import, scheduler, store
 from api.jobs.worker import EXIT_IDLE, EXIT_MEMORY, EXIT_PARKED, EXIT_RECYCLE
 from api.jobs.worker_entry import worker_main
 from api.jobs.worker_settings import WorkerSettings
@@ -126,6 +126,7 @@ class Pool:
             Every(5, scheduler.run_due),
             Every(30, self.requeue_expired),
             Every(60, legacy_import.import_waiting_tasks),
+            Every(60, self._tick_idle_scheduler),
             Every(3600, store.delete_old_ended),
         ]
         if settings.sizer is not None:
@@ -196,6 +197,12 @@ class Pool:
         width, heavy = self.settings.sizer()
         self.limits[0] = max(1, min(self.settings.workers, width))
         self.limits[1] = max(1, min(self.limits[0], heavy))
+
+    def _tick_idle_scheduler(self) -> None:
+        try:
+            idle_scheduler.tick_idle_scheduler()
+        except Exception:
+            logger.exception("idle scheduler tick failed")
 
     def request_stop(
         self, signum: int | None = None, frame: FrameType | None = None

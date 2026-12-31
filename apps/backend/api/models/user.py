@@ -269,6 +269,7 @@ class User(AbstractUser):
     last_modified = models.DateTimeField(auto_now=True, db_index=True)
 
     email_trusted = models.BooleanField(default=False)
+    nsfw_auto_vault_enabled = models.BooleanField(default=False)
 
     def upload_root(self) -> str:
         """Folder that web uploads go to, one subfolder per uploading device."""

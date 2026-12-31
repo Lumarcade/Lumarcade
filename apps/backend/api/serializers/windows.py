@@ -358,3 +358,46 @@ class IngestBackfillResponseSerializer(s.Serializer):
     skipped = s.ListField(child=s.CharField())
     job_ids = s.ListField(child=s.CharField())
     total_queued = s.IntegerField()
+
+
+class ReviewItemSerializer(s.Serializer):
+    image_hash = s.CharField()
+    video = s.BooleanField()
+    taken_at = s.CharField(allow_null=True)
+    aigc_score = s.FloatField(allow_null=True)
+    aigc_source = s.CharField(allow_blank=True)
+    aigc_peak_frame_score = s.FloatField(allow_null=True)
+    aigc_status = s.CharField()
+    nsfw_score = s.FloatField(allow_null=True)
+    nsfw_status = s.CharField()
+
+
+class ReviewListResponseSerializer(s.Serializer):
+    items = ReviewItemSerializer(many=True)
+    total = s.IntegerField()
+    page = s.IntegerField()
+    page_size = s.IntegerField()
+    has_more = s.BooleanField()
+
+
+class AigcReviewActionSerializer(s.Serializer):
+    image_hashes = s.ListField(child=s.CharField(), allow_empty=False)
+    action = s.ChoiceField(choices=("ignore", "confirm", "reset", "move_to_vault", "trash"))
+
+
+class NsfwReviewActionSerializer(s.Serializer):
+    image_hashes = s.ListField(child=s.CharField(), allow_empty=False)
+    action = s.ChoiceField(choices=("ignore", "reset", "move_to_vault"))
+
+
+class ReviewSettingsSerializer(s.Serializer):
+    nsfw_auto_vault_enabled = s.BooleanField()
+    nsfw_auto_vault_threshold = s.FloatField()
+    auto_detect_enabled = s.BooleanField()
+    aigc_model_installed = s.BooleanField()
+    nsfw_model_installed = s.BooleanField()
+
+
+class ReviewSettingsPatchSerializer(s.Serializer):
+    nsfw_auto_vault_enabled = s.BooleanField(required=False)
+    auto_detect_enabled = s.BooleanField(required=False)

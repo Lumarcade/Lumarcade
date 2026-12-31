@@ -27,6 +27,7 @@ from api.models.library_look import LibraryLook
 from api.models.library_mount import LibraryMount
 from api.models.library_share import LibraryShare
 from api.models.long_running_job import LongRunningJob
+from api.models.media_review import MediaReviewSignal
 from api.models.nextcloud_folder import NextcloudFolder
 from api.models.pending_move import PendingMove, PendingMoveFile
 from api.models.person import Person
@@ -90,6 +91,7 @@ __all__ = [
     "LibraryMount",
     "LibraryShare",
     "LongRunningJob",
+    "MediaReviewSignal",
     "MetadataEdit",
     "PendingMove",
     "PendingMoveFile",

@@ -21,6 +21,7 @@ from api.views import (
     windows_folders,
     windows_ingest,
     windows_library,
+    windows_review,
     windows_story,
 )
 
@@ -47,6 +48,11 @@ LOCAL_TOOLS = [
     path("api/windows/folders/pending/stream/", windows_folders.PendingFolderStreamView.as_view()),
     path("api/windows/ingest-mode/", windows_ingest.IngestModeView.as_view()),
     path("api/windows/ingest-mode/backfill/", windows_ingest.IngestBackfillView.as_view()),
+    path("api/windows/review/aigc/", windows_review.AigcReviewListView.as_view()),
+    path("api/windows/review/aigc/action/", windows_review.AigcReviewActionView.as_view()),
+    path("api/windows/review/nsfw/", windows_review.NsfwReviewListView.as_view()),
+    path("api/windows/review/nsfw/action/", windows_review.NsfwReviewActionView.as_view()),
+    path("api/windows/review/settings/", windows_review.ReviewSettingsView.as_view()),
     path("api/photos/roam/", roam.PhotoRoamView.as_view(), name="photo_roam"),
     path("api/access/", access.AccessView.as_view(), name="access"),
     path("api/diagnostics/deep/", diagnostics.DiagnosticsDeepStartView.as_view()),

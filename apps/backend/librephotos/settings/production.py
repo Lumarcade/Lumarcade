@@ -885,6 +885,7 @@ MIDDLEWARE = [
     "django.middleware.csrf.CsrfViewMiddleware",
     "api.vault.middleware.PrivateDoorMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "api.jobs.idle_scheduler.IdleActivityMiddleware",
     "api.sharing.middleware.OneReadOfLibrarySharesMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
