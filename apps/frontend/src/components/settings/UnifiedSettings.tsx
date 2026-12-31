@@ -19,6 +19,7 @@ import { AdminPage } from "./AdminPage";
 import { ContentReviewSettingsCard } from "./ContentReviewSettingsCard";
 import { FaceQuickActionsCard } from "./FaceQuickActionsCard";
 import { Library } from "./Library";
+import { MovieLibrarySettingsCard } from "./MovieLibrarySettingsCard";
 import { OptionalComponentsCard } from "./OptionalComponentsCard";
 import { PrivacyVeilSettingsCard } from "./PrivacyVeilSettingsCard";
 import { PrivateSpaceSettingsCard } from "./PrivateSpaceSettingsCard";
@@ -105,6 +106,7 @@ export function UnifiedSettings({ section = "general", onSectionChange }: Props)
             <Stack gap="md">
               <FaceQuickActionsCard isAdmin={isAdmin} onOpenSection={onSectionChange} />
               <ContentReviewSettingsCard />
+              <MovieLibrarySettingsCard />
               <Library embedded />
             </Stack>
           </Tabs.Panel>

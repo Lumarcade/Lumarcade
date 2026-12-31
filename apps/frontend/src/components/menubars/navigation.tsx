@@ -3,6 +3,7 @@ import type { Icon } from "@tabler/icons-react";
 import {
   IconAlbum as Album,
   IconLock as Lock,
+  IconMovie as Movie,
   IconPhoto as Photo,
   IconPlayerPlay as PlayerPlay,
   IconSparkles as Sparkles,
@@ -10,6 +11,7 @@ import {
   IconUsers as Users,
 } from "@tabler/icons-react";
 import type { TFunction } from "i18next";
+import { isPrivateDoor } from "../../util/privateDoor";
 
 type SubmenuItem = {
   label: string;
@@ -80,8 +82,19 @@ export function getNavigationItems(
       color: "brand",
       activePrefixes: ["/reels"],
     },
-    // The face dashboard belongs to People, which is under Albums
-    { label: t("sidemenu.albums"), link: "/album", icon: Album, activePrefixes: ["/album", "/faces"] },
+    {
+      label: t("sidemenu.albums"),
+      link: "/album",
+      icon: Album,
+      activePrefixes: ["/album", "/faces"],
+    },
+    {
+      label: t("sidemenu.movies"),
+      link: "/movies",
+      icon: Movie,
+      display: isAuthenticated && !isPrivateDoor(),
+      activePrefixes: ["/movies"],
+    },
     {
       label: t("hub.recommend"),
       link: "/recommend",

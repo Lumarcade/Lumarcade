@@ -654,6 +654,15 @@ export const reviewKeys = {
   settings: () => [...reviewRoot, "settings"] as const,
 };
 
+const movieRoot = ["movieLibrary"] as const;
+
+export const movieKeys = {
+  all: movieRoot,
+  config: () => [...movieRoot, "config"] as const,
+  list: (params: Record<string, unknown>) => [...movieRoot, "list", params] as const,
+  detail: (movieId: number) => [...movieRoot, "detail", movieId] as const,
+};
+
 const stackRoot = ["stacks"] as const;
 
 export const stackKeys = {
