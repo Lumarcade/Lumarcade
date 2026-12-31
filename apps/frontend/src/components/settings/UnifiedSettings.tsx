@@ -16,6 +16,7 @@ import { SettingsPageFrame } from "../SettingsPageFrame";
 import { AccessCard } from "./AccessCard";
 import { AccessLimitSetting } from "./AccessLimitSetting";
 import { AdminPage } from "./AdminPage";
+import { ContentReviewSettingsCard } from "./ContentReviewSettingsCard";
 import { FaceQuickActionsCard } from "./FaceQuickActionsCard";
 import { Library } from "./Library";
 import { OptionalComponentsCard } from "./OptionalComponentsCard";
@@ -103,6 +104,7 @@ export function UnifiedSettings({ section = "general", onSectionChange }: Props)
           <Tabs.Panel value="library">
             <Stack gap="md">
               <FaceQuickActionsCard isAdmin={isAdmin} onOpenSection={onSectionChange} />
+              <ContentReviewSettingsCard />
               <Library embedded />
             </Stack>
           </Tabs.Panel>

@@ -641,6 +641,19 @@ export const settingsKeys = {
   ingestMode: () => [...settingsRoot, "ingestMode"] as const,
 };
 
+const reviewRoot = ["contentReview"] as const;
+
+export const reviewKeys = {
+  all: reviewRoot,
+  aigc: () => [...reviewRoot, "aigc"] as const,
+  aigcList: (minScore: number, status: string, page: number) =>
+    [...reviewRoot, "aigc", minScore, status, page] as const,
+  nsfw: () => [...reviewRoot, "nsfw"] as const,
+  nsfwList: (minScore: number, status: string, page: number) =>
+    [...reviewRoot, "nsfw", minScore, status, page] as const,
+  settings: () => [...reviewRoot, "settings"] as const,
+};
+
 const stackRoot = ["stacks"] as const;
 
 export const stackKeys = {

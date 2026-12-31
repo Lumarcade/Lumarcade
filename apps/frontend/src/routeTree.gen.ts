@@ -50,6 +50,8 @@ import { Route as ProtectedJobsIndexRouteImport } from './routes/_protected/jobs
 import { Route as ProtectedJobsIdRouteImport } from './routes/_protected/jobs/$id'
 import { Route as ProtectedOrganizingTabRouteImport } from './routes/_protected/organizing.$tab'
 import { Route as ProtectedPhotoIdRouteImport } from './routes/_protected/photo.$id'
+import { Route as ProtectedReviewAigcRouteImport } from './routes/_protected/review/aigc'
+import { Route as ProtectedReviewNsfwRouteImport } from './routes/_protected/review/nsfw'
 import { Route as ProtectedSearchIndexRouteImport } from './routes/_protected/search.index'
 import { Route as ProtectedSearchQueryRouteImport } from './routes/_protected/search.$query'
 import { Route as ProtectedSharingIndexRouteImport } from './routes/_protected/sharing/index'
@@ -305,6 +307,16 @@ const ProtectedPhotoIdRoute = ProtectedPhotoIdRouteImport.update({
   path: '/photo/$id',
   getParentRoute: () => ProtectedRouteRoute,
 } as any)
+const ProtectedReviewAigcRoute = ProtectedReviewAigcRouteImport.update({
+  id: '/review/aigc',
+  path: '/review/aigc',
+  getParentRoute: () => ProtectedRouteRoute,
+} as any)
+const ProtectedReviewNsfwRoute = ProtectedReviewNsfwRouteImport.update({
+  id: '/review/nsfw',
+  path: '/review/nsfw',
+  getParentRoute: () => ProtectedRouteRoute,
+} as any)
 const ProtectedSearchIndexRoute = ProtectedSearchIndexRouteImport.update({
   id: '/search/',
   path: '/search/',
@@ -555,6 +567,8 @@ export interface FileRoutesByFullPath {
   '/jobs/$id': typeof ProtectedJobsIdRoute
   '/organizing/$tab': typeof ProtectedOrganizingTabRoute
   '/photo/$id': typeof ProtectedPhotoIdRoute
+  '/review/aigc': typeof ProtectedReviewAigcRoute
+  '/review/nsfw': typeof ProtectedReviewNsfwRoute
   '/search/$query': typeof ProtectedSearchQueryRoute
   '/sharing/links': typeof ProtectedSharingLinksRoute
   '/sharing/public': typeof ProtectedSharingPublicRoute
@@ -635,6 +649,8 @@ export interface FileRoutesByTo {
   '/jobs/$id': typeof ProtectedJobsIdRoute
   '/organizing/$tab': typeof ProtectedOrganizingTabRoute
   '/photo/$id': typeof ProtectedPhotoIdRoute
+  '/review/aigc': typeof ProtectedReviewAigcRoute
+  '/review/nsfw': typeof ProtectedReviewNsfwRoute
   '/search/$query': typeof ProtectedSearchQueryRoute
   '/sharing/links': typeof ProtectedSharingLinksRoute
   '/sharing/public': typeof ProtectedSharingPublicRoute
@@ -719,6 +735,8 @@ export interface FileRoutesById {
   '/_protected/jobs/$id': typeof ProtectedJobsIdRoute
   '/_protected/organizing/$tab': typeof ProtectedOrganizingTabRoute
   '/_protected/photo/$id': typeof ProtectedPhotoIdRoute
+  '/_protected/review/aigc': typeof ProtectedReviewAigcRoute
+  '/_protected/review/nsfw': typeof ProtectedReviewNsfwRoute
   '/_protected/search/$query': typeof ProtectedSearchQueryRoute
   '/_protected/sharing/links': typeof ProtectedSharingLinksRoute
   '/_protected/sharing/public': typeof ProtectedSharingPublicRoute
@@ -803,6 +821,8 @@ export interface FileRouteTypes {
     | '/jobs/$id'
     | '/organizing/$tab'
     | '/photo/$id'
+    | '/review/aigc'
+    | '/review/nsfw'
     | '/search/$query'
     | '/sharing/links'
     | '/sharing/public'
@@ -883,6 +903,8 @@ export interface FileRouteTypes {
     | '/jobs/$id'
     | '/organizing/$tab'
     | '/photo/$id'
+    | '/review/aigc'
+    | '/review/nsfw'
     | '/search/$query'
     | '/sharing/links'
     | '/sharing/public'
@@ -966,6 +988,8 @@ export interface FileRouteTypes {
     | '/_protected/jobs/$id'
     | '/_protected/organizing/$tab'
     | '/_protected/photo/$id'
+    | '/_protected/review/aigc'
+    | '/_protected/review/nsfw'
     | '/_protected/search/$query'
     | '/_protected/sharing/links'
     | '/_protected/sharing/public'
@@ -1322,6 +1346,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ProtectedPhotoIdRouteImport
       parentRoute: typeof ProtectedRouteRoute
     }
+    '/_protected/review/aigc': {
+      id: '/_protected/review/aigc'
+      path: '/review/aigc'
+      fullPath: '/review/aigc'
+      preLoaderRoute: typeof ProtectedReviewAigcRouteImport
+      parentRoute: typeof ProtectedRouteRoute
+    }
+    '/_protected/review/nsfw': {
+      id: '/_protected/review/nsfw'
+      path: '/review/nsfw'
+      fullPath: '/review/nsfw'
+      preLoaderRoute: typeof ProtectedReviewNsfwRouteImport
+      parentRoute: typeof ProtectedRouteRoute
+    }
     '/_protected/search/': {
       id: '/_protected/search/'
       path: '/search'
@@ -1639,6 +1677,8 @@ interface ProtectedRouteRouteChildren {
   ProtectedJobsIdRoute: typeof ProtectedJobsIdRoute
   ProtectedOrganizingTabRoute: typeof ProtectedOrganizingTabRoute
   ProtectedPhotoIdRoute: typeof ProtectedPhotoIdRoute
+  ProtectedReviewAigcRoute: typeof ProtectedReviewAigcRoute
+  ProtectedReviewNsfwRoute: typeof ProtectedReviewNsfwRoute
   ProtectedSearchQueryRoute: typeof ProtectedSearchQueryRoute
   ProtectedSharingLinksRoute: typeof ProtectedSharingLinksRoute
   ProtectedSharingPublicRoute: typeof ProtectedSharingPublicRoute
@@ -1709,6 +1749,8 @@ const ProtectedRouteRouteChildren: ProtectedRouteRouteChildren = {
   ProtectedJobsIdRoute: ProtectedJobsIdRoute,
   ProtectedOrganizingTabRoute: ProtectedOrganizingTabRoute,
   ProtectedPhotoIdRoute: ProtectedPhotoIdRoute,
+  ProtectedReviewAigcRoute: ProtectedReviewAigcRoute,
+  ProtectedReviewNsfwRoute: ProtectedReviewNsfwRoute,
   ProtectedSearchQueryRoute: ProtectedSearchQueryRoute,
   ProtectedSharingLinksRoute: ProtectedSharingLinksRoute,
   ProtectedSharingPublicRoute: ProtectedSharingPublicRoute,

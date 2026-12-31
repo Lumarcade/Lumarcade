@@ -6,8 +6,9 @@
  * - Stacks: Organizing related photos together (bursts, brackets, manual stacks)
  */
 import { countListedStacks } from "@librephotos/api-client";
-import { Tabs } from "@mantine/core";
-import { createFileRoute, Navigate, useNavigate } from "@tanstack/react-router";
+import { Button, Group, Tabs } from "@mantine/core";
+import { IconRobot, IconShieldCheck } from "@tabler/icons-react";
+import { createFileRoute, Link, Navigate, useNavigate } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 import { useDuplicateStatsQuery } from "../../api_client/duplicates";
 import { useStackStatsQuery } from "../../api_client/stacks";
@@ -66,6 +67,21 @@ function StacksDuplicatesPage() {
       />
       <PageBody gap="lg">
         <SwipeCleanupEntry />
+        <Group gap="xs" wrap="wrap">
+          <Button component={Link} to="/review/aigc" size="xs" variant="light" leftSection={<IconRobot size={15} />}>
+            {t("contentReview.aigc.entry")}
+          </Button>
+          <Button
+            component={Link}
+            to="/review/nsfw"
+            size="xs"
+            variant="light"
+            color="gray"
+            leftSection={<IconShieldCheck size={15} />}
+          >
+            {t("contentReview.nsfw.entry")}
+          </Button>
+        </Group>
         <IngestModeCard compact />
         <PageTabs
           value={tab}

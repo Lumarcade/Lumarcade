@@ -6721,6 +6721,14 @@
       "comfyui": {
         "name": "ComfyUI + LTX-Video AI 修复",
         "description": "用于 AI 局部时序视频修复的本机 ComfyUI 推理服务与 LTX-Video 2B 模型（约 11 GB）。"
+      },
+      "aigc_detector": {
+        "name": "AI 生成内容识别模型",
+        "description": "轻量本地模型，用于识别疑似 AI 生成的照片与视频帧；未安装时仅做元数据检测。"
+      },
+      "nsfw_detector": {
+        "name": "敏感内容本地检测模型",
+        "description": "轻量本地模型，用于筛查疑似敏感照片与视频帧并在本机打码审阅。"
       }
     },
     "errors": {
@@ -6902,5 +6910,62 @@
     "backfillNothing": "当前没有需要补齐的项目。",
     "backfillError": "启动 AI 补齐失败，请稍后重试。",
     "saveError": "保存极速入库设置失败。"
+  },
+  "contentReview": {
+    "thresholdLabel": "最低概率",
+    "selectedCount": "已选 {{count}} 项",
+    "selectItem": "选择此项",
+    "undoBtn": "撤销",
+    "moveToVaultBtn": "移入私密空间",
+    "vaultShort": "私密空间",
+    "trashBtn": "移入回收站",
+    "trashShort": "回收站",
+    "actionDone": "已处理 {{count}} 项。",
+    "actionError": "操作失败，请稍后重试。",
+    "aigc": {
+      "entry": "AI 生成内容审阅",
+      "title": "AI 生成内容审阅",
+      "subtitle": "筛查元数据或画面疑似 AI 生成的照片与视频，支持忽略误报并记录不再打扰。",
+      "tabPending": "待审阅",
+      "tabConfirmed": "已确认 AI",
+      "tabIgnored": "已忽略",
+      "ignoreBtn": "忽略 / 标为实拍",
+      "ignoreShort": "标为实拍",
+      "confirmBtn": "确认为 AI",
+      "confirmShort": "确认 AI",
+      "metadataFallback": "元数据",
+      "badgeMetadata": "{{score}}% · 元数据确认 ({{tool}})",
+      "badgeVisual": "{{score}}% · 视觉疑似",
+      "badgeVideo": "综合 {{score}}% · 最高帧 {{peak}}%",
+      "empty": "当前筛选条件下没有疑似 AI 生成的内容。"
+    },
+    "nsfw": {
+      "entry": "敏感内容审阅",
+      "title": "敏感内容审阅",
+      "subtitle": "默认打码防窥展示疑似敏感内容，可一键移入私密空间或忽略误报。",
+      "blurNotice": "为防止旁人误看，缩略图默认已模糊打码；点击单张画面可临时清晰查看。",
+      "tabPending": "待审阅",
+      "tabIgnored": "已忽略",
+      "ignoreBtn": "忽略误报",
+      "ignoreShort": "忽略",
+      "tapToReveal": "点击清晰查看",
+      "revealBtn": "查看",
+      "hideBtn": "打码",
+      "scoreBadge": "嫌疑 {{score}}%",
+      "empty": "当前筛选条件下没有疑似敏感内容。"
+    },
+    "settings": {
+      "title": "内容识别与安全审阅",
+      "desc": "在设备空闲时低优先级自动检测 AI 生成与敏感内容；未安装视觉模型时仅进行零模型元数据识别，不会报错。",
+      "aigcReady": "AI 视觉模型已就绪",
+      "aigcMetaOnly": "仅元数据检测",
+      "nsfwReady": "敏感检测模型已就绪",
+      "nsfwMissing": "敏感检测模型未安装",
+      "autoDetectLabel": "空闲时自动检测 AI 生成与敏感内容",
+      "autoDetectDesc": "系统空闲时自动分批推进，有操作时立即让路，不影响正常浏览。",
+      "autoVaultLabel": "极高嫌疑（达到或超过 90%）自动移入私密空间",
+      "autoVaultDesc": "默认关闭。开启后，检测概率达到或超过 90% 的敏感内容会自动移入私密空间。",
+      "autoVaultWarning": "已开启自动移入私密空间：今后新检测到极高嫌疑的敏感媒体会直接从主相册隐藏并移入私密空间，可在私密空间中随时查看或移回。"
+    }
   }
 }

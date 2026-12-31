@@ -25,12 +25,16 @@ const COMPONENT_NAME_KEY = {
   portrait_landmarks: "optionalComponents.items.portrait_landmarks.name",
   cloudflared: "optionalComponents.items.cloudflared.name",
   comfyui: "optionalComponents.items.comfyui.name",
+  aigc_detector: "optionalComponents.items.aigc_detector.name",
+  nsfw_detector: "optionalComponents.items.nsfw_detector.name",
 } as const;
 
 const COMPONENT_DESC_KEY = {
   portrait_landmarks: "optionalComponents.items.portrait_landmarks.description",
   cloudflared: "optionalComponents.items.cloudflared.description",
   comfyui: "optionalComponents.items.comfyui.description",
+  aigc_detector: "optionalComponents.items.aigc_detector.description",
+  nsfw_detector: "optionalComponents.items.nsfw_detector.description",
 } as const;
 
 function isKnownComponentId(id: string): id is keyof typeof COMPONENT_NAME_KEY {

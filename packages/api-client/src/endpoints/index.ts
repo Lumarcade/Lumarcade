@@ -2928,6 +2928,61 @@ export async function rebuildFaces(
   return parseResponse(S.FaceRebuildResponse, res, "rebuild face vectors");
 }
 
+/** List AIGC review items above ``min_score`` ordered by descending probability. */
+export async function fetchAigcReview(
+  client: ApiClient,
+  params: { min_score?: number; status?: S.AigcStatus; page?: number; page_size?: number } = {},
+): Promise<S.ReviewListResponse> {
+  const query = buildQuery(params);
+  const res = await client.get<unknown>(`/windows/review/aigc/${query}`);
+  return parseResponse(S.ReviewListResponse, res, "AIGC review list");
+}
+
+/** Apply batch actions (ignore, confirm, reset, move_to_vault, trash) on AIGC review items. */
+export async function postAigcReviewAction(
+  client: ApiClient,
+  payload: { image_hashes: string[]; action: S.AigcReviewAction },
+): Promise<S.ReviewActionResponse> {
+  const res = await client.post<unknown>("/windows/review/aigc/action/", payload);
+  return parseResponse(S.ReviewActionResponse, res, "AIGC review action");
+}
+
+/** List NSFW review items above ``min_score`` ordered by descending probability. */
+export async function fetchNsfwReview(
+  client: ApiClient,
+  params: { min_score?: number; status?: "pending" | "ignored"; page?: number; page_size?: number } = {},
+): Promise<S.ReviewListResponse> {
+  const query = buildQuery(params);
+  const res = await client.get<unknown>(`/windows/review/nsfw/${query}`);
+  return parseResponse(S.ReviewListResponse, res, "NSFW review list");
+}
+
+/** Apply batch actions (ignore, reset, move_to_vault) on NSFW review items. */
+export async function postNsfwReviewAction(
+  client: ApiClient,
+  payload: { image_hashes: string[]; action: S.NsfwReviewAction },
+): Promise<S.ReviewActionResponse> {
+  const res = await client.post<unknown>("/windows/review/nsfw/action/", payload);
+  return parseResponse(S.ReviewActionResponse, res, "NSFW review action");
+}
+
+/** Read AIGC/NSFW content review settings and detector installation status. */
+export async function fetchReviewSettings(
+  client: ApiClient,
+): Promise<S.ReviewSettings> {
+  const res = await client.get<unknown>("/windows/review/settings/");
+  return parseResponse(S.ReviewSettings, res, "content review settings");
+}
+
+/** Update AIGC/NSFW content review settings. */
+export async function updateReviewSettings(
+  client: ApiClient,
+  patch: S.ReviewSettingsPatch,
+): Promise<S.ReviewSettings> {
+  const res = await client.patch<unknown>("/windows/review/settings/", patch);
+  return parseResponse(S.ReviewSettings, res, "update content review settings");
+}
+
 /* ---- sharing ----------------------------------------------------------- */
 
 /**

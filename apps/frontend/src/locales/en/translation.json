@@ -6593,6 +6593,14 @@
       "comfyui": {
         "name": "ComfyUI + LTX-Video AI Restoration",
         "description": "Local ComfyUI inference server and LTX-Video 2B models for AI temporal restoration."
+      },
+      "aigc_detector": {
+        "name": "AIGC visual detector (ONNX)",
+        "description": "Lightweight local model for spotting AI-generated photos and video frames; metadata check runs without it."
+      },
+      "nsfw_detector": {
+        "name": "NSFW local safety detector (ONNX)",
+        "description": "Lightweight local model for flagging sensitive media with blurred review cards."
       }
     },
     "errors": {
@@ -6773,5 +6781,62 @@
     "backfillNothing": "All library items are already up to date.",
     "backfillError": "Failed to start AI backfill.",
     "saveError": "Failed to update fast ingest settings."
+  },
+  "contentReview": {
+    "thresholdLabel": "Min score",
+    "selectedCount": "{{count}} selected",
+    "selectItem": "Select item",
+    "undoBtn": "Undo",
+    "moveToVaultBtn": "Move to Private Space",
+    "vaultShort": "Vault",
+    "trashBtn": "Move to Trash",
+    "trashShort": "Trash",
+    "actionDone": "Updated {{count}} item(s).",
+    "actionError": "Action failed. Please try again.",
+    "aigc": {
+      "entry": "AI-Generated Review",
+      "title": "AI-Generated Content Review",
+      "subtitle": "Review items flagged by metadata or visual checks as AI-generated, and ignore false positives permanently.",
+      "tabPending": "Pending",
+      "tabConfirmed": "Confirmed AI",
+      "tabIgnored": "Ignored",
+      "ignoreBtn": "Ignore / Mark as real",
+      "ignoreShort": "Mark real",
+      "confirmBtn": "Confirm AI",
+      "confirmShort": "Confirm AI",
+      "metadataFallback": "Metadata",
+      "badgeMetadata": "{{score}}% · Metadata ({{tool}})",
+      "badgeVisual": "{{score}}% · Visual suspect",
+      "badgeVideo": "Overall {{score}}% · Peak {{peak}}%",
+      "empty": "No suspected AI-generated items match this filter."
+    },
+    "nsfw": {
+      "entry": "NSFW Safety Review",
+      "title": "Sensitive Content Review",
+      "subtitle": "Suspected sensitive items stay blurred by default. Move them to Private Space or ignore false positives.",
+      "blurNotice": "Thumbnails are blurred by default to prevent accidental viewing. Click a card to reveal it temporarily.",
+      "tabPending": "Pending",
+      "tabIgnored": "Ignored",
+      "ignoreBtn": "Ignore",
+      "ignoreShort": "Ignore",
+      "tapToReveal": "Tap to reveal",
+      "revealBtn": "Reveal",
+      "hideBtn": "Blur",
+      "scoreBadge": "Risk {{score}}%",
+      "empty": "No suspected sensitive items match this filter."
+    },
+    "settings": {
+      "title": "Content Detection & Review",
+      "desc": "Automatically scan for AI-generated and sensitive content when idle. Without visual models, metadata detection still works with zero errors.",
+      "aigcReady": "AIGC visual model ready",
+      "aigcMetaOnly": "Metadata only",
+      "nsfwReady": "NSFW model ready",
+      "nsfwMissing": "NSFW model not installed",
+      "autoDetectLabel": "Auto-detect AI-generated & sensitive media when idle",
+      "autoDetectDesc": "Runs in small batches during idle periods and yields immediately when you are active.",
+      "autoVaultLabel": "Auto-move very high risk (>= 90%) to Private Space",
+      "autoVaultDesc": "Off by default. When enabled, items scoring 90% or higher move automatically into Private Space.",
+      "autoVaultWarning": "Auto-move is ON: newly detected items scoring >= 90% will be hidden from the main library and moved to Private Space automatically."
+    }
   }
 }

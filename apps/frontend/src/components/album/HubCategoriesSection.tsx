@@ -2,8 +2,10 @@ import {
   IconArchive,
   IconEyeOff,
   IconFileText,
+  IconRobot,
   IconScreenshot,
   IconSettingsAutomation,
+  IconShieldCheck,
   IconTag,
   IconTags,
   IconVideo,
@@ -64,6 +66,8 @@ export function HubCategoriesSection() {
           <HubLink key={item.to} {...item} />
         ))}
         {!door && <OcrDrawerEntry />}
+        {!door && <HubLink to="/review/aigc" icon={IconRobot} label={t("contentReview.aigc.entry")} />}
+        {!door && <HubLink to="/review/nsfw" icon={IconShieldCheck} label={t("contentReview.nsfw.entry")} />}
         <AlbumSection
           title={t("hub.smart")}
           icon={<IconTags size={20} stroke={1.5} />}
