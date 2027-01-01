@@ -11,6 +11,29 @@ from api.tests.vault import test_private_door
 
 
 class WindowsContracts(SimpleTestCase):
+    def test_frontend_reads_utf8_with_non_utf8_default(self):
+        import builtins
+        from django.test import RequestFactory, override_settings
+        from librephotos.urls import FrontendView
+
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / "frontend_build").mkdir()
+            (root / "frontend_build" / "index.html").write_text(
+                "<html><head></head><body>中文 🏔</body></html>", encoding="utf-8"
+            )
+
+            def non_utf8_open(file, *args, **kwargs):
+                kwargs.setdefault("encoding", "gbk")
+                return builtins.open(file, *args, **kwargs)
+
+            with override_settings(BASE_DIR=root / "backend"), patch(
+                "librephotos.urls.open", side_effect=non_utf8_open, create=True
+            ), patch("librephotos.urls.gallery_indexable", return_value=True):
+                response = FrontendView.as_view()(RequestFactory().get("/"))
+            self.assertEqual(response.status_code, 200)
+            self.assertIn("中文 🏔", response.content.decode("utf-8"))
+
     def test_static_routes(self):
         seen = set()
         for item in get_resolver().url_patterns:

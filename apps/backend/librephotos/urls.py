@@ -263,7 +263,7 @@ class FrontendView(TemplateView):
             frontend_path = os.path.join(
                 os.path.dirname(settings.BASE_DIR), "frontend_build", "index.html"
             )
-            with open(frontend_path) as f:
+            with open(frontend_path, encoding="utf-8") as f:
                 response = HttpResponse(_door_meta(f.read(), request), content_type="text/html")
         except FileNotFoundError:
             return HttpResponse(
