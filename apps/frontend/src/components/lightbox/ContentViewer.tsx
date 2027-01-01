@@ -1,12 +1,13 @@
 import { Modal } from "@mantine/core";
-import { useFullscreenDocument, useHotkeys } from "@mantine/hooks";
-import React, { useCallback, useContext, useRef, useState } from "react";
+import { useDisclosure, useFullscreenDocument, useHotkeys } from "@mantine/hooks";
+import type React from "react";
+import { useCallback, useContext, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useFetchPhotoDetailsQuery } from "../../api_client/photos/hooks";
 import { useCopyPhotoToClipboard } from "../../hooks/useCopyPhotoToClipboard";
-import { ModalPersonEdit } from "../modals/ModalPersonEdit";
 import { isPhotoSphere } from "../panorama/photoSphere";
 import classes from "./ContentViewer.module.css";
+import { ViewerDialogs, ViewerOverlays, ViewerSidePanel } from "./ContentViewerParts";
 import { escapeTargetsDialog } from "./escapeTarget";
 import { ImagePreloader } from "./ImagePreloader";
 import {
@@ -29,47 +30,70 @@ import { MediaDisplay } from "./MediaDisplay";
 import { NeighbourMedia } from "./NeighbourMedia";
 import { usePhotoActionHotkeys } from "./photoActionHotkeys";
 import { useEditorJustClosed } from "./photoEditorLauncher";
-import { Sidebar } from "./Sidebar";
-import { SlideshowOverlays } from "./SlideshowOverlays";
-import { ThumbnailNavigation } from "./ThumbnailNavigation";
 import { useAfterTrashToggle } from "./useAfterTrashToggle";
 import { useViewerMode } from "./useViewerMode";
 import { useWallDisplay } from "./useWallDisplay";
 import { SEEK_LONG_STEP_SECONDS, SEEK_STEP_SECONDS } from "./videoFailure";
 import { VideoStartContext } from "./videoStart";
 import { ViewerDarkScope } from "./ViewerDarkScope";
-import { WallDisplayModal } from "./WallDisplayModal";
-import { WallDisplaySleep } from "./WallDisplaySleep";
 
 const handleDragStart = (event: React.DragEvent) => {
   event.preventDefault();
 };
 
-export function ContentViewer({
-  mainSrc,
-  mainSrcHash,
-  nextSrc,
-  nextSrcHash,
-  nextLoading,
-  prevSrc,
-  prevSrcHash,
-  type,
-  onCloseRequest,
-  onMovePrevRequest,
-  onMoveNextRequest,
-  enableZoom,
-  isPublic,
-  publicAlbumSlug,
-  onPhotoSelect,
-  startSlideshow,
-  gridItem,
-  onTrashToggled,
-  beforeTrash,
-  toolbarTitle,
-  region,
-  regionSeconds,
-  footer,
-}: ContentViewerProps) {
+function useViewerKeys(cfg: {
+  commands: ReturnType<typeof createLightboxCommands>;
+  panorama: { active: boolean; toggle: () => void };
+  prevSrc: string | null;
+  nextSrc: string | null;
+  onMovePrevRequest: () => void;
+  onMoveNextRequest: () => void;
+  handleEscape: (event: KeyboardEvent) => void;
+  type: "photo" | "video";
+  setPlaying: React.Dispatch<React.SetStateAction<boolean>>;
+  toggleZoom: () => void;
+  setLightBoxSidebarShow: React.Dispatch<React.SetStateAction<boolean>>;
+  canActOnPhoto: boolean;
+  toggleFullscreen: () => void | Promise<void>;
+  toggleSlideshow: () => void;
+  hasOcrText: boolean;
+  toggleOcrText: () => void;
+  canCopyPhoto: boolean;
+  handleCopyPhoto: () => void | Promise<void>;
+}) {
+  useHotkeys([
+    [PREVIOUS_KEY, () => !cfg.panorama.active && cfg.prevSrc && cfg.onMovePrevRequest()],
+    [NEXT_KEY, () => !cfg.panorama.active && cfg.nextSrc && cfg.onMoveNextRequest()],
+    [SEEK_BACK_KEY, () => cfg.commands.emit("seek", -SEEK_STEP_SECONDS)],
+    [SEEK_FORWARD_KEY, () => cfg.commands.emit("seek", SEEK_STEP_SECONDS)],
+    [SEEK_LONG_BACK_KEY, () => cfg.commands.emit("seek", -SEEK_LONG_STEP_SECONDS)],
+    [SEEK_LONG_FORWARD_KEY, () => cfg.commands.emit("seek", SEEK_LONG_STEP_SECONDS)],
+    ["Escape", cfg.handleEscape],
+    [PLAY_PAUSE_KEY, () => cfg.type === "video" && cfg.setPlaying(prev => !prev)],
+    ["z", () => cfg.type === "photo" && !cfg.panorama.active && cfg.toggleZoom()],
+    [PANORAMA_KEY, cfg.panorama.toggle],
+    ["i", () => cfg.setLightBoxSidebarShow(prev => !prev)],
+    ...usePhotoActionHotkeys(cfg.commands, cfg.canActOnPhoto),
+    ["g", () => void cfg.toggleFullscreen()],
+    ["s", cfg.toggleSlideshow],
+    ["t", () => cfg.hasOcrText && cfg.toggleOcrText()],
+    [
+      COPY_KEY,
+      (event: KeyboardEvent) => {
+        if (!cfg.canCopyPhoto || window.getSelection()?.toString()) return;
+        event.preventDefault();
+        void cfg.handleCopyPhoto();
+      },
+      { preventDefault: false },
+    ],
+  ]);
+}
+
+export function ContentViewer(props: ContentViewerProps) {
+  const { mainSrc, mainSrcHash, nextSrc, nextSrcHash, nextLoading, prevSrc, prevSrcHash, type } = props;
+  const { onCloseRequest, onMovePrevRequest, onMoveNextRequest, enableZoom, isPublic, publicAlbumSlug } = props;
+  const { onPhotoSelect, startSlideshow, gridItem, onTrashToggled, beforeTrash, toolbarTitle } = props;
+  const { region, regionSeconds, footer } = props;
   const [lightboxSidebarShow, setLightBoxSidebarShow] = useState(false);
   const [faceLocation, setFaceLocation] = useState<FaceLocationType>(null);
 
@@ -143,61 +167,33 @@ export function ContentViewer({
     onTrashToggled,
   });
 
-  const handleEscape = (event: KeyboardEvent) => {
-    if (!escapeTargetsDialog(event.target, contentRef.current?.closest('[role="dialog"]') ?? null)) return;
-    // Escape leaves the 360° view first, as it gave the arrow keys to looking around.
-    if (panorama.active) panorama.exit();
-    else handleClose();
-  };
-
-  // The shortcuts below that act on the toolbar or the player are commands to them.
   const [commands] = useState(createLightboxCommands);
-
-  // Add keyboard navigation using Mantine's useHotkeys
-  useHotkeys([
-    // In the 360° view the arrows look around (the viewer's own keys); the buttons still step.
-    [PREVIOUS_KEY, () => !panorama.active && prevSrc && onMovePrevRequest()],
-    [NEXT_KEY, () => !panorama.active && nextSrc && onMoveNextRequest()],
-    // Seeking is added alongside the arrows rather than taking them over. A
-    // focused <video> would seek with the bare arrow keys, but these hotkeys
-    // are bound on `document` and Mantine's ignore list covers only INPUT,
-    // TEXTAREA and SELECT -- so the arrows reach navigation from inside the
-    // player too, and whether a key seeks or navigates would otherwise depend
-    // on the invisible question of whether the user had clicked the video
-    // first. Google Photos and Apple Photos likewise keep the arrows on
-    // navigation. Mantine matches modifiers exactly, so these do not fire the
-    // two bindings above.
-    [SEEK_BACK_KEY, () => commands.emit("seek", -SEEK_STEP_SECONDS)],
-    [SEEK_FORWARD_KEY, () => commands.emit("seek", SEEK_STEP_SECONDS)],
-    [SEEK_LONG_BACK_KEY, () => commands.emit("seek", -SEEK_LONG_STEP_SECONDS)],
-    [SEEK_LONG_FORWARD_KEY, () => commands.emit("seek", SEEK_LONG_STEP_SECONDS)],
-    // Mantine's own closeOnEscape is off (see Modal.Root): it listens on the
-    // window ahead of everything, so Escape meant for the caption editor, a tag
-    // input, the face-drawing layer or a nested dialog closed the lightbox too.
-    // This hotkey skips inputs and contenteditable, and the face layer stops it.
-    ["Escape", handleEscape],
-    [PLAY_PAUSE_KEY, () => type === "video" && setPlaying(prev => !prev)],
-    ["z", () => type === "photo" && !panorama.active && toggleZoom()],
-    [PANORAMA_KEY, panorama.toggle],
-    ["i", () => setLightBoxSidebarShow(prev => !prev)], // Toggle info panel
-    // F, 0-5, H, P and D act on the photo through the toolbar.
-    ...usePhotoActionHotkeys(commands, !!photoDetails && !isPublic),
-    ["g", toggleFullscreen], // Toggle fullscreen mode
-    ["s", slideshow.toggleSlideshow], // Toggle slideshow mode
-    ["t", () => hasOcrText && toggleOcrText()], // Toggle live text selection
-    [
-      COPY_KEY,
-      (event: KeyboardEvent) => {
-        // Selected text (live text, the sidebar) keeps the browser's own copy,
-        // which is why preventDefault is deferred until the photo is taken.
-        if (!canCopyPhoto || window.getSelection()?.toString()) return;
-        event.preventDefault();
-        handleCopyPhoto();
-      },
-      { preventDefault: false },
-    ],
-  ]);
-
+  useViewerKeys({
+    commands,
+    panorama,
+    prevSrc,
+    nextSrc,
+    onMovePrevRequest,
+    onMoveNextRequest,
+    handleEscape: (event: KeyboardEvent) => {
+      if (!escapeTargetsDialog(event.target, contentRef.current?.closest('[role="dialog"]') ?? null)) return;
+      if (panorama.active) panorama.exit();
+      else handleClose();
+    },
+    type,
+    setPlaying,
+    toggleZoom,
+    setLightBoxSidebarShow,
+    canActOnPhoto: !!photoDetails && !isPublic,
+    toggleFullscreen,
+    toggleSlideshow: slideshow.toggleSlideshow,
+    hasOcrText,
+    toggleOcrText,
+    canCopyPhoto,
+    handleCopyPhoto,
+  });
+  const [watermarkOpen, watermarkHandlers] = useDisclosure(false);
+  const canWatermark = !isPublic && type !== "video" && Boolean(mainSrcHash);
   return (
     <LightboxCommandsContext.Provider value={commands}>
       <Modal.Root opened onClose={handleClose} fullScreen closeOnEscape={false}>
@@ -232,7 +228,7 @@ export function ContentViewer({
                     playing={playing}
                     setPlaying={setPlaying}
                     isFullscreen={isFullscreen}
-                    toggleFullscreen={toggleFullscreen}
+                    toggleFullscreen={() => void toggleFullscreen()}
                     isSlideshowActive={slideshow.isSlideshowActive}
                     toggleSlideshow={slideshow.toggleSlideshow}
                     slideshowInterval={slideshow.slideshowInterval}
@@ -244,6 +240,7 @@ export function ContentViewer({
                     toggleOcrText={toggleOcrText}
                     onCopyToClipboard={canCopyPhoto ? handleCopyPhoto : undefined}
                     onOpenWallDisplay={wallDisplay.openSettings}
+                    onOpenWatermarkRemover={canWatermark ? watermarkHandlers.open : undefined}
                     onAfterTrashToggle={handleAfterTrashToggle}
                     beforeTrash={beforeTrash}
                     title={toolbarTitle}
@@ -298,7 +295,7 @@ export function ContentViewer({
                     }
                   />
 
-                  <ThumbnailNavigation
+                  <ViewerOverlays
                     prevSrc={prevSrc}
                     prevSrcHash={prevSrcHash}
                     mainSrcHash={mainSrcHash}
@@ -307,43 +304,45 @@ export function ContentViewer({
                     onMovePrevRequest={onMovePrevRequest}
                     onMoveNextRequest={onMoveNextRequest}
                     isPublic={isPublic}
+                    wall={wallDisplay}
+                    photo={qrPhoto}
+                    details={photoDetails}
                   />
-                  <SlideshowOverlays wall={wallDisplay} photo={qrPhoto} details={photoDetails} />
                 </div>
                 {footer && <div className={classes.footer}>{footer}</div>}
               </div>
 
-              {lightboxSidebarShow && (
-                <Sidebar
-                  id={mainSrcHash}
-                  closeSidepanel={() => setLightBoxSidebarShow(!lightboxSidebarShow)}
-                  isPublic={isPublic}
-                  publicAlbumSlug={publicAlbumSlug}
-                  gridItem={gridItem}
-                  setFaceLocation={setFaceLocation}
-                  onPhotoSelect={onPhotoSelect}
-                  onAddFaceRequest={type === "photo" ? faceDrawing.start : undefined}
-                  onCancelAddFace={faceDrawing.cancel}
-                  isDrawingFace={faceDrawing.isDrawing}
-                  addFaceBlockedReason={addFaceBlockedReason}
-                />
-              )}
-              {wallDisplay.asleep && <WallDisplaySleep onWake={wallDisplay.wake} wakeAt={wallDisplay.wakeAt} />}
-            </ViewerDarkScope>
-            {/* Only an owner adds faces; mounted on a public page, its people query would 401. */}
-            {!isPublic && (
-              <ModalPersonEdit
-                isOpen={!!faceDrawing.drawnBox}
-                onRequestClose={faceDrawing.cancel}
-                selectedFaces={[]}
-                prompt={t("lightbox.addface.whoisit")}
-                onPersonChosen={faceDrawing.onPersonChosen}
+              <ViewerSidePanel
+                show={lightboxSidebarShow}
+                asleep={wallDisplay.asleep}
+                wake={wallDisplay.wake}
+                wakeAt={wallDisplay.wakeAt}
+                id={mainSrcHash}
+                closeSidepanel={() => setLightBoxSidebarShow(!lightboxSidebarShow)}
+                isPublic={isPublic}
+                publicAlbumSlug={publicAlbumSlug}
+                gridItem={gridItem}
+                setFaceLocation={setFaceLocation}
+                onPhotoSelect={onPhotoSelect}
+                onAddFaceRequest={type === "photo" ? faceDrawing.start : undefined}
+                onCancelAddFace={faceDrawing.cancel}
+                isDrawingFace={faceDrawing.isDrawing}
+                addFaceBlockedReason={addFaceBlockedReason}
               />
-            )}
+            </ViewerDarkScope>
           </Modal.Body>
         </Modal.Content>
       </Modal.Root>
-      <WallDisplayModal {...wallDisplay.dialog} />
+      <ViewerDialogs
+        isPublic={isPublic}
+        faceDrawing={faceDrawing}
+        wallDialog={wallDisplay.dialog}
+        canWatermark={canWatermark}
+        watermarkOpen={watermarkOpen}
+        closeWatermark={watermarkHandlers.close}
+        mainSrcHash={mainSrcHash}
+        onPhotoSelect={onPhotoSelect}
+      />
     </LightboxCommandsContext.Provider>
   );
 }

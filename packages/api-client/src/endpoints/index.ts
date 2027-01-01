@@ -3043,6 +3043,31 @@ export async function updateMovieProgress(
   return parseResponse(S.MovieProgressResponse, res, "update movie progress");
 }
 
+/** Auto-detect candidate corner/edge watermark regions on a photo. */
+export async function detectPhotoWatermark(
+  client: ApiClient,
+  imageHash: string,
+): Promise<S.WatermarkDetectResponse> {
+  const res = await client.post<unknown>(
+    `/windows/photos/${encodeURIComponent(imageHash)}/watermark/detect/`,
+    {},
+  );
+  return parseResponse(S.WatermarkDetectResponse, res, "detect photo watermark");
+}
+
+/** Run watermark removal preview or save a non-destructive cleaned copy. */
+export async function removePhotoWatermark(
+  client: ApiClient,
+  imageHash: string,
+  payload: S.WatermarkRemoveRequest,
+): Promise<S.WatermarkRemoveResponse> {
+  const res = await client.post<unknown>(
+    `/windows/photos/${encodeURIComponent(imageHash)}/watermark/remove/`,
+    payload,
+  );
+  return parseResponse(S.WatermarkRemoveResponse, res, "remove photo watermark");
+}
+
 /* ---- sharing ----------------------------------------------------------- */
 
 /**

@@ -64,4 +64,13 @@ COMPONENTS: dict[str, ComponentSpec] = {
         binary_relpath="nsfw_detector.onnx",
         kind="binary",
     ),
+    "watermark_remover": ComponentSpec(
+        id="watermark_remover",
+        name="LaMa image watermark remover (ONNX)",
+        description="Optional ONNX inpainting model for high-quality local watermark removal.",
+        source_url="https://huggingface.co/Carve/LaMa-ONNX/resolve/main/lama_fp32.onnx",
+        estimated_size_mb=198,
+        binary_relpath="lama_fp32.onnx",
+        kind="binary",
+    ),
 }

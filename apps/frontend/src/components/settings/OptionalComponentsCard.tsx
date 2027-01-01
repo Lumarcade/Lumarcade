@@ -27,6 +27,7 @@ const COMPONENT_NAME_KEY = {
   comfyui: "optionalComponents.items.comfyui.name",
   aigc_detector: "optionalComponents.items.aigc_detector.name",
   nsfw_detector: "optionalComponents.items.nsfw_detector.name",
+  watermark_remover: "optionalComponents.items.watermark_remover.name",
 } as const;
 
 const COMPONENT_DESC_KEY = {
@@ -35,6 +36,7 @@ const COMPONENT_DESC_KEY = {
   comfyui: "optionalComponents.items.comfyui.description",
   aigc_detector: "optionalComponents.items.aigc_detector.description",
   nsfw_detector: "optionalComponents.items.nsfw_detector.description",
+  watermark_remover: "optionalComponents.items.watermark_remover.description",
 } as const;
 
 function isKnownComponentId(id: string): id is keyof typeof COMPONENT_NAME_KEY {

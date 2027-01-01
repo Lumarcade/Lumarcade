@@ -21,6 +21,9 @@ const COMPONENT_NAME_KEY = {
   portrait_landmarks: "optionalComponents.items.portrait_landmarks.name",
   cloudflared: "optionalComponents.items.cloudflared.name",
   comfyui: "optionalComponents.items.comfyui.name",
+  aigc_detector: "optionalComponents.items.aigc_detector.name",
+  nsfw_detector: "optionalComponents.items.nsfw_detector.name",
+  watermark_remover: "optionalComponents.items.watermark_remover.name",
 } as const;
 
 function isKnownComponentId(id: string): id is keyof typeof COMPONENT_NAME_KEY {

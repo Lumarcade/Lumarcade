@@ -618,4 +618,15 @@ describe("LightboxControls 360° view (#483)", () => {
     expect(toggleZoom).not.toHaveBeenCalled();
     expect(button(container, "lightbox.panorama.toggle").getAttribute("aria-pressed")).toBe("true");
   });
+
+  it("shows the watermark remover button for owned photos and hides it for videos", async () => {
+    const onOpenWatermarkRemover = vi.fn<() => void>();
+    const photoContainer = await renderControls({ type: "photo", onOpenWatermarkRemover });
+    const btn = button(photoContainer, "watermark.toolbarButton");
+    await act(async () => btn.click());
+    expect(onOpenWatermarkRemover).toHaveBeenCalledOnce();
+
+    const videoContainer = await renderControls({ type: "video", onOpenWatermarkRemover });
+    expect(labels(videoContainer)).not.toContain("watermark.toolbarButton");
+  });
 });

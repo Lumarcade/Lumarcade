@@ -24,10 +24,13 @@ from api.views import (
     windows_movies,
     windows_review,
     windows_story,
+    windows_watermark,
 )
 
 LOCAL_TOOLS = [
     path('api/windows/photos/<str:image_hash>/similar/', windows_library.SimilarWindowsView.as_view()),
+    path('api/windows/photos/<str:image_hash>/watermark/detect/', windows_watermark.WatermarkDetectView.as_view()),
+    path('api/windows/photos/<str:image_hash>/watermark/remove/', windows_watermark.WatermarkRemoveView.as_view()),
     path('api/windows/story/', windows_story.WindowsStoryView.as_view()),
     path('api/windows/smart-pick/', windows_library.SmartPickView.as_view()),
     path('api/windows/cleanup/', windows_library.CleanupWindowsView.as_view()),

@@ -39,3 +39,4 @@ export * from "./libraryOrder";
 export * from "./integrity";
 export * from "./review";
 export * from "./movies";
+export * from "./watermark";

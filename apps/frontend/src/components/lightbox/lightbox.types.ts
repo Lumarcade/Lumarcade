@@ -133,6 +133,8 @@ export type LightboxControlsProps = {
   title?: React.ReactNode;
   /** Opens the AI temporal restoration modal when enabled in admin settings. */
   onOpenAIRestore?: () => void;
+  /** Opens the non-destructive image watermark removal tool (photos only). */
+  onOpenWatermarkRemover?: () => void;
 };
 
 export type FaceOverlayProps = {

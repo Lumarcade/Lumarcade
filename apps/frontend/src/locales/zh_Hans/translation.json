@@ -6696,6 +6696,29 @@
     "importing": "正在导入 {{done}}/{{total}}",
     "viewTasks": "查看全部任务"
   },
+  "watermark": {
+    "toolbarButton": "去水印",
+    "modalTitle": "图片去水印",
+    "fastModeHint": "当前尚未下载高质量去水印模型，你可以先用内置快速修补预览效果，或点击右侧按需下载模型。",
+    "downloadLama": "下载高质量模型",
+    "autoDetect": "自动检测角落水印",
+    "undo": "撤销",
+    "clear": "清空",
+    "brushSize": "画笔粗细",
+    "beforeOriginal": "原图",
+    "afterPreview": "去水印预览",
+    "engineLama": "高质量模型修复",
+    "engineFast": "快速修补模式",
+    "generatePreview": "生成预览",
+    "saveCopy": "保存为新副本（保留原图）",
+    "nonDestructiveHint": "只会另存为同目录新副本，绝不覆盖或删除原图。",
+    "savedCopyMessage": "已保存为新副本：{{filename}}（原图未改动）",
+    "openCopy": "打开新副本",
+    "emptyMaskHint": "请先在图片上涂抹水印区域，或点击「自动检测角落水印」。",
+    "noAutoDetected": "未自动检测到明显角落水印，请直接用画笔涂抹。",
+    "detectFailed": "自动检测水印失败，请稍后重试。",
+    "processFailed": "去水印处理失败，请稍后重试。"
+  },
   "optionalComponents": {
     "title": "可选扩展组件",
     "desc": "重型扩展默认不打入主安装包，仅在你启用对应功能时按需下载到本地数据目录。",
@@ -6730,6 +6753,10 @@
       "nsfw_detector": {
         "name": "敏感内容本地检测模型",
         "description": "轻量本地模型，用于筛查疑似敏感照片与视频帧并在本机打码审阅。"
+      },
+      "watermark_remover": {
+        "name": "图片去水印模型（LaMa）",
+        "description": "按需下载的本地去水印模型，效果更自然；未安装时可先用内置快速修补。"
       }
     },
     "errors": {

@@ -6568,6 +6568,29 @@
     "importing": "Importing {{done}}/{{total}}",
     "viewTasks": "View all tasks"
   },
+  "watermark": {
+    "toolbarButton": "Remove watermark",
+    "modalTitle": "Image watermark remover",
+    "fastModeHint": "The high-quality local model is not downloaded yet. You can preview with built-in fast repair now or download the model on demand.",
+    "downloadLama": "Download quality model",
+    "autoDetect": "Auto-detect corner watermarks",
+    "undo": "Undo",
+    "clear": "Clear",
+    "brushSize": "Brush size",
+    "beforeOriginal": "Original",
+    "afterPreview": "Cleaned preview",
+    "engineLama": "LaMa quality model",
+    "engineFast": "Fast repair mode",
+    "generatePreview": "Preview",
+    "saveCopy": "Save as new copy (keep original)",
+    "nonDestructiveHint": "Saves a new copy beside the original photo. The original file is never overwritten or deleted.",
+    "savedCopyMessage": "Saved new copy: {{filename}} (original unchanged)",
+    "openCopy": "Open copy",
+    "emptyMaskHint": "Paint over the watermark or click Auto-detect corner watermarks first.",
+    "noAutoDetected": "No obvious corner watermarks detected. Paint over the area with the brush.",
+    "detectFailed": "Failed to detect watermarks. Please try again.",
+    "processFailed": "Failed to remove watermark. Please try again."
+  },
   "optionalComponents": {
     "title": "Optional extensions",
     "desc": "Heavy components stay out of the main installer and are downloaded on demand only when enabled.",
@@ -6602,6 +6625,10 @@
       "nsfw_detector": {
         "name": "NSFW local safety detector (ONNX)",
         "description": "Lightweight local model for flagging sensitive media with blurred review cards."
+      },
+      "watermark_remover": {
+        "name": "Image watermark remover (LaMa)",
+        "description": "Optional on-demand local inpainting model for cleaner watermark removal; fast repair works without it."
       }
     },
     "errors": {

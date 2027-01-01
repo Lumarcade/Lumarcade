@@ -1,6 +1,7 @@
 import { Loader, RingProgress, Select } from "@mantine/core";
 import {
   IconArrowLeft as ArrowLeft,
+  IconEraser as Eraser,
   IconInfoCircle as InfoCircle,
   IconInfoCircleFilled as InfoCircleFilled,
   IconPlayerPause as Pause,
@@ -136,6 +137,7 @@ export function LightboxControls({
   panorama,
   title,
   onOpenAIRestore,
+  onOpenWatermarkRemover,
 }: LightboxControlsProps) {
   const { t } = useTranslation();
   const compact = useCompactViewer();
@@ -229,6 +231,11 @@ export function LightboxControls({
           {ownPhoto && onOpenAIRestore && (
             <LightboxToolbarButton label={t("airestore.toolbarButton")} onClick={onOpenAIRestore}>
               <Sparkles size={TOOLBAR_ICON_SIZE} />
+            </LightboxToolbarButton>
+          )}
+          {ownPhoto && type !== "video" && onOpenWatermarkRemover && (
+            <LightboxToolbarButton label={t("watermark.toolbarButton")} onClick={onOpenWatermarkRemover}>
+              <Eraser size={TOOLBAR_ICON_SIZE} />
             </LightboxToolbarButton>
           )}
           {ownPhoto && <LightboxRating actions={actions} />}

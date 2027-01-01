@@ -458,3 +458,36 @@ class MovieProgressPatchSerializer(s.Serializer):
 
 class MovieScrapeRequestSerializer(s.Serializer):
     movie_id = s.IntegerField(min_value=1, required=False)
+
+
+class WatermarkRegionSerializer(s.Serializer):
+    x = s.FloatField(min_value=0.0, max_value=1.0)
+    y = s.FloatField(min_value=0.0, max_value=1.0)
+    w = s.FloatField(min_value=0.0, max_value=1.0)
+    h = s.FloatField(min_value=0.0, max_value=1.0)
+    confidence = s.FloatField(min_value=0.0, max_value=1.0, required=False)
+    corner = s.CharField(allow_blank=True, required=False)
+
+
+class WatermarkDetectResponseSerializer(s.Serializer):
+    regions = WatermarkRegionSerializer(many=True)
+    image_width = s.IntegerField()
+    image_height = s.IntegerField()
+    lama_installed = s.BooleanField()
+
+
+class WatermarkRemoveRequestSerializer(s.Serializer):
+    mask_png_base64 = s.CharField(allow_blank=True, required=False, default="")
+    regions = WatermarkRegionSerializer(many=True, required=False, default=list)
+    mode = s.ChoiceField(choices=("auto", "lama", "fast"), default="auto")
+    save = s.BooleanField(default=False)
+
+
+class WatermarkRemoveResponseSerializer(s.Serializer):
+    preview_data_url = s.CharField()
+    engine_used = s.ChoiceField(choices=("lama_onnx", "opencv_fast"))
+    lama_installed = s.BooleanField()
+    fallback_reason = s.CharField(allow_null=True)
+    saved = s.BooleanField()
+    new_image_hash = s.CharField(allow_null=True)
+    output_filename = s.CharField(allow_null=True)
