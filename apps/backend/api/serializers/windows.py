@@ -63,6 +63,8 @@ class RestoreConnection(s.Serializer):
 
 
 class RestorePatch(RestoreConnection):
+    comfyui_launch_path = s.CharField(required=False, allow_blank=True)
+    comfyui_idle_shutdown_minutes = s.IntegerField(required=False, min_value=0)
     enabled = s.BooleanField(required=False)
     default_resolution = s.IntegerField(required=False)
     default_frames = s.IntegerField(required=False)
@@ -74,7 +76,16 @@ class RestorePatch(RestoreConnection):
 
 
 class RestoreConfig(RestorePatch):
+    can_auto_start = s.BooleanField(required=False)
+    managed_running = s.BooleanField(required=False)
     default_workflow_template = s.CharField(required=False)
+
+
+class ComfyUIStartResponse(s.Serializer):
+    ready = s.BooleanField()
+    can_auto_start = s.BooleanField()
+    managed_running = s.BooleanField()
+    error = s.CharField(required=False)
 
 
 class RestoreDevice(s.Serializer):

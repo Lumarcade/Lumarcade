@@ -126,7 +126,12 @@ def get_component_status(component_id: str) -> dict[str, Any]:
 
 
 def list_components() -> list[dict[str, Any]]:
-    return [get_component_status(cid) for cid in COMPONENTS]
+    from api.ai_restore.comfyui_launcher import launcher_status
+    components = [get_component_status(cid) for cid in COMPONENTS]
+    for component in components:
+        if component["id"] == "comfyui":
+            component.update(launcher_status())
+    return components
 
 
 def _resolve_download_url(spec: ComponentSpec, override: str | None) -> str:

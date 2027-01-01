@@ -9,7 +9,7 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
-from api.ai_restore import comfyui_client, config, processor
+from api.ai_restore import comfyui_client, comfyui_launcher, config, processor
 from api.directory_watcher.file_handlers import create_new_image, process_uploaded_photo
 from api.models import Photo
 from api.models.long_running_job import JobCancelledError, LongRunningJob
@@ -32,10 +32,14 @@ def run_ai_restore_job(
 
     tmp_dir = Path(tempfile.mkdtemp(prefix="lumarcade_ai_restore_"))
     try:
+        comfyui_launcher.touch_comfyui_activity()
         cfg = config.load_config()
         if not cfg.get("enabled"):
             raise RuntimeError("AI Restore is disabled in admin settings.")
         comfy_url = config.validate_comfyui_url(str(cfg["comfyui_url"]))
+        ready = comfyui_launcher.ensure_comfyui_running()
+        if not ready["ready"]:
+            raise RuntimeError(ready.get("error", "ComfyUI unavailable"))
         template = config.get_effective_workflow(cfg)
         comfyui_client.check_workflow(comfy_url, template)
         timeout_seconds = int(cfg.get("timeout_seconds") or 600)
@@ -151,4 +155,5 @@ def run_ai_restore_job(
         logger.exception("AI restore job %s failed", job_id)
         job.fail(error=exc)
     finally:
+        comfyui_launcher.touch_comfyui_activity()
         shutil.rmtree(tmp_dir, ignore_errors=True)

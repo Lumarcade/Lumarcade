@@ -40,6 +40,8 @@ class OptionalComponentSerializer(serializers.Serializer):
     percent = serializers.IntegerField()
     installed_path = serializers.CharField(allow_null=True)
     error = serializers.CharField(allow_null=True)
+    can_auto_start = serializers.BooleanField(required=False)
+    managed_running = serializers.BooleanField(required=False)
 
 
 class OptionalComponentListSerializer(serializers.Serializer):

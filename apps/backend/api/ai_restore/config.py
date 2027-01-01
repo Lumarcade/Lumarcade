@@ -158,6 +158,8 @@ def _default_config() -> dict[str, Any]:
     return {
         "enabled": False,
         "comfyui_url": "http://127.0.0.1:8188",
+        "comfyui_launch_path": "",
+        "comfyui_idle_shutdown_minutes": 10,
         "default_resolution": 512,
         "default_frames": 121,
         "default_fps": 24,
@@ -176,7 +178,7 @@ def validate_comfyui_url(raw_url: str) -> str:
     return url
 
 
-def load_config() -> dict[str, Any]:
+def load_config(*, use_environment: bool = True) -> dict[str, Any]:
     base = _default_config()
     path = _config_path()
     try:
@@ -188,6 +190,8 @@ def load_config() -> dict[str, Any]:
                         base[key] = raw[key]
     except Exception:
         logger.debug("ai_restore: could not read config, using defaults", exc_info=True)
+    if use_environment:
+        base["comfyui_launch_path"] = os.environ.get("LUMARCADE_COMFYUI_LAUNCH_PATH", base["comfyui_launch_path"])
     return base
 
 
@@ -237,8 +241,10 @@ def get_public_config() -> dict[str, Any]:
 def get_admin_config() -> dict[str, Any]:
     with _lock:
         cfg = load_config()
+    from api.ai_restore.comfyui_launcher import launcher_status
     return {
         **cfg,
+        **launcher_status(),
         "default_workflow_template": json.dumps(
             DEFAULT_WORKFLOW_TEMPLATE, ensure_ascii=False, indent=2
         ),
@@ -247,11 +253,15 @@ def get_admin_config() -> dict[str, Any]:
 
 def update_config(patch: dict[str, Any]) -> dict[str, Any]:
     with _lock:
-        cfg = load_config()
+        cfg = load_config(use_environment=False)
         if "enabled" in patch:
             cfg["enabled"] = bool(patch["enabled"])
         if "comfyui_url" in patch:
             cfg["comfyui_url"] = validate_comfyui_url(str(patch["comfyui_url"]))
+        if "comfyui_launch_path" in patch:
+            cfg["comfyui_launch_path"] = str(patch["comfyui_launch_path"] or "").strip()
+        if "comfyui_idle_shutdown_minutes" in patch:
+            cfg["comfyui_idle_shutdown_minutes"] = max(0, int(patch["comfyui_idle_shutdown_minutes"]))
         if "default_resolution" in patch:
             res = int(patch["default_resolution"])
             if res not in ALLOWED_RESOLUTIONS:

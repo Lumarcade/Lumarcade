@@ -221,6 +221,8 @@ def update_settings(patch: dict[str, Any]) -> dict[str, Any]:
 
 def tick_idle_scheduler(now_ts: float | None = None) -> bool:
     """Periodic hook (runs every 60s in the worker pool) to launch idle maintenance."""
+    from api.ai_restore import comfyui_launcher
+    comfyui_launcher.maybe_shutdown_idle_comfyui(comfyui_launcher.has_active_restore_jobs)
     now = now_ts if now_ts is not None else time.time()
     state = load_state()
     if not state["enabled"]:

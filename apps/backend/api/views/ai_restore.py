@@ -14,15 +14,26 @@ from drf_spectacular.utils import extend_schema
 
 from api.serializers import windows as contracts
 
-from api.ai_restore import comfyui_client, config, processor
+from api.ai_restore import comfyui_client, comfyui_launcher, config, processor
 from api.ai_restore.job import run_ai_restore_job
 from api.jobs.start import start_job
 from api.serializers.job import JobStartedResponseSerializer
 from api.models import LongRunningJob, Photo
+from api.models.scopes import private_door_open
 
 
 def _is_admin(request: Request) -> bool:
     return bool(request.user and (request.user.is_staff or request.user.is_superuser))
+
+
+class ComfyUIStartView(APIView):
+    permission_classes = (IsAdminUser,)
+
+    @extend_schema(request=None, responses=contracts.ComfyUIStartResponse)
+    def post(self, request: Request) -> Response:
+        if private_door_open():
+            return Response({"detail": "Not available in private space."}, status=status.HTTP_403_FORBIDDEN)
+        return Response(comfyui_launcher.ensure_comfyui_running())
 
 
 class AIRestoreConfigView(APIView):

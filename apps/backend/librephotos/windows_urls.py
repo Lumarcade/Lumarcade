@@ -28,6 +28,7 @@ from api.views import (
 )
 
 LOCAL_TOOLS = [
+    path("api/windows/optional-components/comfyui/start/", ai_restore.ComfyUIStartView.as_view()),
     path('api/windows/photos/<str:image_hash>/similar/', windows_library.SimilarWindowsView.as_view()),
     path('api/windows/photos/<str:image_hash>/watermark/detect/', windows_watermark.WatermarkDetectView.as_view()),
     path('api/windows/photos/<str:image_hash>/watermark/remove/', windows_watermark.WatermarkRemoveView.as_view()),
