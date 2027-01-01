@@ -5797,6 +5797,10 @@ const AIRestoreConfigSchema = z.object({
   default_prompt: z.string(),
   default_negative_prompt: z.string(),
   comfyui_url: z.string().optional(),
+  comfyui_launch_path: z.string().optional(),
+  comfyui_idle_shutdown_minutes: z.number().optional(),
+  can_auto_start: z.boolean().optional(),
+  managed_running: z.boolean().optional(),
   timeout_seconds: z.number().optional(),
   workflow_json: z.string().optional(),
   default_workflow_template: z.string().optional(),
@@ -5806,6 +5810,8 @@ export type AIRestoreConfig = z.infer<typeof AIRestoreConfigSchema>;
 export type AIRestoreConfigPatch = {
   enabled?: boolean;
   comfyui_url?: string;
+  comfyui_launch_path?: string;
+  comfyui_idle_shutdown_minutes?: number;
   default_resolution?: number;
   default_frames?: number;
   default_fps?: number;
@@ -5956,6 +5962,18 @@ export type OptionalComponentStatus =
   | "cancelled";
 
 export type OptionalComponentInfo = S.OptionalComponentInfo;
+
+const ComfyUIStartResponseSchema = z.object({
+  ready: z.boolean(),
+  can_auto_start: z.boolean(),
+  managed_running: z.boolean(),
+  error: z.string().optional(),
+});
+
+export async function startComfyUI(client: ApiClient) {
+  const result = await client.request<unknown>("/windows/optional-components/comfyui/start/", { method: "POST" });
+  return parseResponse(ComfyUIStartResponseSchema, result, "ComfyUIStartResponse");
+}
 
 export async function fetchOptionalComponents(
   client: ApiClient,

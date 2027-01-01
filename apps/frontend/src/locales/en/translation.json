@@ -6161,6 +6161,9 @@
     "yieldOnActiveDesc": "Temporarily lowers background workers to Gentle whenever you are actively browsing or watching videos."
   },
   "airestore": {
+    "launchPath": "ComfyUI startup script or shortcut path (leave blank to detect automatically)",
+    "idleShutdown": "Close after idle (minutes; 0 disables automatic shutdown)",
+
     "comfyUrl": "ComfyUI Service URL",
     "connectFailed": "Connection failed",
     "connected": "Connected",
@@ -6592,6 +6595,10 @@
     "processFailed": "Failed to remove watermark. Please try again."
   },
   "optionalComponents": {
+    "autoStart": "Start automatically and check",
+    "autoStarting": "Starting and checking, please wait…",
+    "autoStartFailed": "Could not start. Check the startup path and ComfyUI installation, then try again.",
+
     "title": "Optional extensions",
     "desc": "Heavy components stay out of the main installer and are downloaded on demand only when enabled.",
     "source": "Official source",

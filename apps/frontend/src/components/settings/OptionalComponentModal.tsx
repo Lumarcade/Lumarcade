@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import {
   useCancelOptionalComponentMutation,
   useInstallOptionalComponentMutation,
+  useStartComfyUIMutation,
   type OptionalComponentInfo,
 } from "../../api_client/admin/hooks/useOptionalComponents";
 
@@ -34,12 +35,14 @@ export function OptionalComponentModal({ opened, onClose, component }: Props) {
   const { t } = useTranslation();
   const install = useInstallOptionalComponentMutation();
   const cancel = useCancelOptionalComponentMutation();
+  const startComfyUI = useStartComfyUIMutation();
 
   if (!component) return null;
 
   const isDownloading = component.status === "downloading" || component.status === "verifying";
   const isInstalled = component.status === "installed";
   const isConfiguredOffline = component.status === "configured_offline";
+  const canStart = component.id === "comfyui" && isConfiguredOffline && component.can_auto_start;
   const isError = component.status === "error";
   const isServiceCheck = component.kind === "service";
   const displayName = isKnownComponentId(component.id) ? t(COMPONENT_NAME_KEY[component.id]) : component.name;
@@ -103,6 +106,12 @@ export function OptionalComponentModal({ opened, onClose, component }: Props) {
           </Alert>
         )}
 
+        {(startComfyUI.isError || (startComfyUI.data && !startComfyUI.data.ready)) && (
+          <Alert color="red" icon={<IconAlertCircle size={16} />} data-testid="comfyui-start-error">
+            {t("optionalComponents.autoStartFailed")}
+          </Alert>
+        )}
+
         {isError && (
           <Alert color="red" icon={<IconAlertCircle size={16} />} data-testid="optional-component-error">
             {component.error === "comfyui_unreachable"
@@ -138,6 +147,15 @@ export function OptionalComponentModal({ opened, onClose, component }: Props) {
               <Button variant="subtle" color="gray" onClick={onClose}>
                 {t("cancel")}
               </Button>
+              {canStart && (
+                <Button
+                  loading={startComfyUI.isPending}
+                  onClick={() => startComfyUI.mutate()}
+                  data-testid="comfyui-auto-start"
+                >
+                  {startComfyUI.isPending ? t("optionalComponents.autoStarting") : t("optionalComponents.autoStart")}
+                </Button>
+              )}
               <Button
                 leftSection={
                   isError ? (

@@ -289,6 +289,8 @@ export const OptionalComponentInfo = z.object({
   percent: z.number(),
   installed_path: z.string().nullable(),
   error: z.string().nullable(),
+  can_auto_start: z.boolean().optional(),
+  managed_running: z.boolean().optional(),
 });
 export type OptionalComponentInfo = z.infer<typeof OptionalComponentInfo>;
 export const OptionalComponentList = z.object({

@@ -50,3 +50,13 @@ export function useRemoveOptionalComponentMutation() {
     },
   });
 }
+
+export function useStartComfyUIMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () => endpoints.startComfyUI(apiClient),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: QUERY_KEY });
+    },
+  });
+}

@@ -8,10 +8,12 @@ import { OptionalComponentModal } from "./OptionalComponentModal";
 const stubs = vi.hoisted(() => ({
   install: vi.fn<(id: string) => void>(),
   cancel: vi.fn<(id: string) => void>(),
+  start: vi.fn<() => void>(),
 }));
 
 vi.mock("../../api_client/admin/hooks/useOptionalComponents", () => ({
   useInstallOptionalComponentMutation: () => ({ mutate: stubs.install, isPending: false }),
+  useStartComfyUIMutation: () => ({ mutate: stubs.start, isPending: false }),
   useCancelOptionalComponentMutation: () => ({ mutate: stubs.cancel, isPending: false }),
 }));
 
@@ -85,6 +87,33 @@ describe("OptionalComponentModal (#19)", () => {
 
     await renderState({ ...baseComp, status: "installed", percent: 100 });
     expect(document.querySelector('[data-testid="optional-component-ready"]')).not.toBeNull();
+  });
+
+  it("offers automatic start only for a configured offline ComfyUI", async () => {
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    await act(async () => {
+      root.render(
+        <MantineProvider>
+          <OptionalComponentModal
+            opened
+            onClose={() => {}}
+            component={{
+              ...baseComp,
+              id: "comfyui",
+              kind: "service",
+              status: "configured_offline",
+              can_auto_start: true,
+            }}
+          />
+        </MantineProvider>
+      );
+    });
+    const button = document.querySelector<HTMLButtonElement>('[data-testid="comfyui-auto-start"]');
+    expect(button).not.toBeNull();
+    await act(async () => button?.click());
+    expect(stubs.start).toHaveBeenCalledOnce();
   });
 
   it("shows local check wording instead of download wording for service components", async () => {

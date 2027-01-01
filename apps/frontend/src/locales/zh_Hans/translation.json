@@ -6213,6 +6213,9 @@
     "yieldOnActiveDesc": "检测到你正在浏览或播放视频时，自动将后台任务临时降到「安静」档，离开 5 分钟后自动恢复全速。"
   },
   "airestore": {
+    "launchPath": "ComfyUI 启动脚本 / 快捷方式路径（留空则自动探测）",
+    "idleShutdown": "空闲自动关闭（分钟，0 为不自动关闭）",
+
     "comfyUrl": "ComfyUI 服务地址",
     "connectFailed": "连接失败",
     "connected": "已连接",
@@ -6720,6 +6723,10 @@
     "processFailed": "去水印处理失败，请稍后重试。"
   },
   "optionalComponents": {
+    "autoStart": "自动启动并检测",
+    "autoStarting": "正在启动并检测，请稍候…",
+    "autoStartFailed": "启动失败，请检查启动路径、ComfyUI 是否安装，或稍后重试。",
+
     "title": "可选扩展组件",
     "desc": "重型扩展默认不打入主安装包，仅在你启用对应功能时按需下载到本地数据目录。",
     "source": "官方来源",

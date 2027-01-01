@@ -14,6 +14,7 @@ vi.mock("../../api_client/admin/hooks/useOptionalComponents", () => ({
   useOptionalComponentsQuery: () => ({ data: stubs.components }),
   useRemoveOptionalComponentMutation: () => ({ mutate: vi.fn<() => void>(), isPending: false }),
   useInstallOptionalComponentMutation: () => ({ mutate: vi.fn<() => void>(), isPending: false }),
+  useStartComfyUIMutation: () => ({ mutate: vi.fn<() => void>(), isPending: false }),
   useCancelOptionalComponentMutation: () => ({ mutate: vi.fn<() => void>(), isPending: false }),
 }));
 

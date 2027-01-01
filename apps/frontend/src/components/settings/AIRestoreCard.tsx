@@ -42,6 +42,8 @@ export function AIRestoreCard() {
   const comfyComp = components?.find(c => c.id === "comfyui") ?? null;
 
   const [comfyUrl, setComfyUrl] = useState("");
+  const [launchPath, setLaunchPath] = useState("");
+  const [idleMinutes, setIdleMinutes] = useState<number | string>(0);
   const [resolution, setResolution] = useState("512");
   const [frames, setFrames] = useState<number | string>(121);
   const [fps, setFps] = useState<number | string>(24);
@@ -53,6 +55,8 @@ export function AIRestoreCard() {
   useEffect(() => {
     if (!data) return;
     setComfyUrl(data.comfyui_url ?? "http://127.0.0.1:8188");
+    setLaunchPath(data.comfyui_launch_path ?? "");
+    setIdleMinutes(data.comfyui_idle_shutdown_minutes ?? 0);
     setResolution(String(data.default_resolution ?? 512));
     setFrames(data.default_frames ?? 121);
     setFps(data.default_fps ?? 24);
@@ -68,6 +72,8 @@ export function AIRestoreCard() {
     update.mutate(
       {
         comfyui_url: comfyUrl,
+        comfyui_launch_path: launchPath,
+        comfyui_idle_shutdown_minutes: Number(idleMinutes) || 0,
         default_resolution: Number(resolution),
         default_frames: Number(frames) || 121,
         default_fps: Number(fps) || 24,
@@ -135,6 +141,18 @@ export function AIRestoreCard() {
             </Button>
           )}
         </Group>
+        <TextInput
+          label={t("airestore.launchPath")}
+          value={launchPath}
+          onChange={e => setLaunchPath(e.currentTarget.value)}
+        />
+        <NumberInput
+          label={t("airestore.idleShutdown")}
+          min={0}
+          allowDecimal={false}
+          value={idleMinutes}
+          onChange={setIdleMinutes}
+        />
         <OptionalComponentModal opened={componentModalOpen} onClose={closeComponentModal} component={comfyComp} />
 
         {testConn.data && (

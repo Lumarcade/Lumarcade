@@ -49,7 +49,7 @@ function useViewerKeys(cfg: {
   onMovePrevRequest: () => void;
   onMoveNextRequest: () => void;
   handleEscape: (event: KeyboardEvent) => void;
-  type: "photo" | "video";
+  type: string;
   setPlaying: React.Dispatch<React.SetStateAction<boolean>>;
   toggleZoom: () => void;
   setLightBoxSidebarShow: React.Dispatch<React.SetStateAction<boolean>>;

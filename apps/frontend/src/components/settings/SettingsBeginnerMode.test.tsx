@@ -14,6 +14,7 @@ import { useSettingsMode } from "./useSettingsMode";
 vi.mock("../../api_client/admin/hooks/useOptionalComponents", () => ({
   useOptionalComponentsQuery: () => ({ data: undefined }),
   useInstallOptionalComponentMutation: () => ({ mutate: vi.fn<() => void>(), isPending: false }),
+  useStartComfyUIMutation: () => ({ mutate: vi.fn<() => void>(), isPending: false }),
   useCancelOptionalComponentMutation: () => ({ mutate: vi.fn<() => void>(), isPending: false }),
 }));
 

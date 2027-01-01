@@ -109,7 +109,7 @@ export function ViewerSidePanel({
     show: boolean;
     asleep: boolean;
     wake: () => void;
-    wakeAt: number | null;
+    wakeAt: string;
   } & React.ComponentProps<typeof Sidebar>
 >) {
   return (
