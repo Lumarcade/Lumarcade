@@ -848,6 +848,13 @@
     "mediafile": "Save to media file"
   },
   "hub": {
+    "privateOcr": "Private OCR",
+    "privateReview": "Private AI review",
+    "privateDuplicates": "Private duplicates",
+    "privateSwipe": "Private swipe cleanup",
+    "privateWatermark": "Private watermark removal",
+    "privateRestore": "Private AI restore",
+    "privateViewerHint": "Use in the private space viewer",
     "filterSort": "Filter and sort",
     "smart": "Smart categories",
     "recommend": "For you",

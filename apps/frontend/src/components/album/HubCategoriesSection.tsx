@@ -67,7 +67,26 @@ export function HubCategoriesSection() {
           accent="neutral"
           testId="hub-tile-archived"
         />
-        {!door && (
+        {door ? (
+          <>
+            <HubTile
+              to="/vault"
+              search={{ tool: "ocr" }}
+              icon={IconFileText}
+              label={t("hub.privateOcr")}
+              accent="info"
+              testId="hub-private-ocr"
+            />
+            <HubTile
+              to="/vault"
+              search={{ tool: "review" }}
+              icon={IconRobot}
+              label={t("hub.privateReview")}
+              accent="warning"
+              testId="hub-private-review"
+            />
+          </>
+        ) : (
           <>
             <HubTile
               to="/hidden"

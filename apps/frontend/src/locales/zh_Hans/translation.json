@@ -874,6 +874,13 @@
     "mediafile": "保存到媒体文件"
   },
   "hub": {
+    "privateOcr": "私密 OCR",
+    "privateReview": "私密 AI 审阅",
+    "privateDuplicates": "私密查重",
+    "privateSwipe": "私密划一划清理",
+    "privateWatermark": "私密去水印",
+    "privateRestore": "私密 AI 修复",
+    "privateViewerHint": "在私密空间查看器中使用",
     "filterSort": "筛选与排序",
     "smart": "智能分类",
     "recommend": "推荐",

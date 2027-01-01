@@ -12,6 +12,7 @@ type Props = Readonly<{
   icon: TablerIcon;
   description?: string;
   to?: string;
+  search?: Record<string, string>;
   onClick?: () => void;
   count?: number;
   countLabel?: string;
@@ -32,6 +33,7 @@ export function HubTile({
   icon: Icon,
   description,
   to,
+  search,
   onClick,
   count,
   countLabel,
@@ -90,7 +92,13 @@ export function HubTile({
 
   if (to) {
     return (
-      <Link to={to} aria-label={label} data-testid={testId} className={clsx(classes.hubTile, className)}>
+      <Link
+        to={to}
+        search={search}
+        aria-label={label}
+        data-testid={testId}
+        className={clsx(classes.hubTile, className)}
+      >
         {content}
       </Link>
     );

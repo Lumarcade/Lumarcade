@@ -46,17 +46,24 @@ vi.mock("@tanstack/react-router", () => ({
   Link: ({
     children,
     to,
+    search,
     className,
     "aria-label": ariaLabel,
     "data-testid": testId,
   }: {
     children?: React.ReactNode;
     to: string;
+    search?: Record<string, string>;
     className?: string;
     "aria-label"?: string;
     "data-testid"?: string;
   }) => (
-    <a href={to} className={className} aria-label={ariaLabel} data-testid={testId}>
+    <a
+      href={search ? `${to}?${new URLSearchParams(search)}` : to}
+      className={className}
+      aria-label={ariaLabel}
+      data-testid={testId}
+    >
       {children}
     </a>
   ),
@@ -342,5 +349,15 @@ describe("AlbumExplore hub layout", () => {
     expect(container.querySelector('[data-testid="hub-cleanup-swipe"]')).toBeNull();
     expect(container.querySelector('[data-testid="hub-cleanup-blurry"]')).toBeNull();
     expect(container.querySelector('[data-testid="hub-cleanup-deleted"]')).not.toBeNull();
+    for (const [id, href] of Object.entries({
+      "hub-private-ocr": "/vault?tool=ocr",
+      "hub-private-review": "/vault?tool=review",
+      "hub-private-duplicates": "/vault?tool=duplicates",
+      "hub-private-swipe": "/vault?tool=swipe",
+      "hub-private-watermark": "/vault",
+      "hub-private-restore": "/vault",
+    })) {
+      expect(container.querySelector(`[data-testid="${id}"]`)?.getAttribute("href")).toBe(href);
+    }
   });
 });

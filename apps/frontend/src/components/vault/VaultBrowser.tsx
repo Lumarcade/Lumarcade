@@ -2,6 +2,7 @@ import { vaultKeys, type VaultMediaFilter, type VaultSortField, type VaultSortOr
 import { Alert, Progress, Stack, Text } from "@mantine/core";
 import { useDisclosure } from "@mantine/hooks";
 import { useQueryClient } from "@tanstack/react-query";
+import { useRouter } from "@tanstack/react-router";
 import { useContext, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useCurrentUserSelfDetailsQuery } from "../../api_client/user/hooks";
@@ -17,6 +18,7 @@ import {
   useVaultThumbStatusQuery,
   useVaultTrashedItemsQuery,
 } from "../../api_client/vault/hooks";
+import { isPrivateDoor } from "../../util/privateDoor";
 import { useOptionalPrivacyVeil } from "../privacy/PrivacyVeilContext";
 import { PrivateDoorCovered } from "../privacy/PrivateDoorGuard";
 import { useVaultOverlayState } from "./useVaultOverlayState";
@@ -28,6 +30,25 @@ import { VaultSandboxOverlays } from "./VaultSandboxOverlays";
 import { VaultToolbar, type VaultBrowseMode, type VaultGridDensity, type VaultView } from "./VaultToolbar";
 
 const DEFAULT_SECONDS = 5;
+
+function useVaultShielded(grant: string) {
+  const veiled = useOptionalPrivacyVeil()?.veiled ?? false;
+  const doorCovered = useContext(PrivateDoorCovered);
+  return veiled || doorCovered || !grant;
+}
+
+function useVaultToolLink(shielded: boolean, setActiveTool: (tool: "ocr" | "review" | "duplicates" | "swipe") => void) {
+  const router = useRouter();
+  useEffect(() => {
+    if (shielded || !isPrivateDoor()) return;
+    const url = new URL(window.location.href);
+    const tool = url.searchParams.get("tool");
+    if (tool !== "ocr" && tool !== "review" && tool !== "duplicates" && tool !== "swipe") return;
+    setActiveTool(tool);
+    url.searchParams.delete("tool");
+    router.history.replace(`${url.pathname}${url.search}${url.hash}`);
+  }, [shielded, router, setActiveTool]);
+}
 
 function useVaultPendingThumbs(grant: string, selectedAlbumId: number | null): number {
   const queryClient = useQueryClient();
@@ -91,9 +112,7 @@ function VaultStatusBanners({
 
 export function VaultBrowser({ grant, onLock }: Readonly<{ grant: string; onLock: () => void }>) {
   const { t } = useTranslation();
-  const veiled = useOptionalPrivacyVeil()?.veiled ?? false;
-  const doorCovered = useContext(PrivateDoorCovered);
-  const shielded = veiled || doorCovered || !grant;
+  const shielded = useVaultShielded(grant);
 
   const [view, setView] = useState<VaultView>("all");
   const [browseMode, setBrowseMode] = useState<VaultBrowseMode>("names");
@@ -111,6 +130,7 @@ export function VaultBrowser({ grant, onLock }: Readonly<{ grant: string; onLock
   const secondsPerItem = userDetails?.slideshow_interval ?? DEFAULT_SECONDS;
   const o = useVaultOverlayState(shielded);
 
+  useVaultToolLink(shielded, o.setActiveTool);
   const selectedAlbumId = typeof view === "number" ? view : null;
   const inTrash = view === "trash";
   const listOptions = { mediaType: mediaFilter, sort: sortBy, order: sortOrder };

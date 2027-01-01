@@ -1,4 +1,4 @@
-import { IconCopy, IconFile, IconReport, IconTrash } from "@tabler/icons-react";
+import { IconCopy, IconFile, IconPhotoEdit, IconReport, IconSwipe, IconTrash, IconWand } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 import { useTrashCountQuery } from "../../api_client/photos/hooks/useTrashCountQuery";
 import { isPrivateDoor } from "../../util/privateDoor";
@@ -16,7 +16,42 @@ export function HubCleanupSection() {
     <section>
       <AlbumSectionHeading title={t("hub.cleanup")} />
       <div className={classes.cleanupGrid} data-testid="hub-cleanup-grid">
-        {!door && (
+        {door ? (
+          <>
+            <HubTile
+              to="/vault"
+              search={{ tool: "duplicates" }}
+              label={t("hub.privateDuplicates")}
+              icon={IconCopy}
+              accent="secondary"
+              testId="hub-private-duplicates"
+            />
+            <HubTile
+              to="/vault"
+              search={{ tool: "swipe" }}
+              label={t("hub.privateSwipe")}
+              icon={IconSwipe}
+              accent="primary"
+              testId="hub-private-swipe"
+            />
+            <HubTile
+              to="/vault"
+              label={t("hub.privateWatermark")}
+              description={t("hub.privateViewerHint")}
+              icon={IconPhotoEdit}
+              accent="info"
+              testId="hub-private-watermark"
+            />
+            <HubTile
+              to="/vault"
+              label={t("hub.privateRestore")}
+              description={t("hub.privateViewerHint")}
+              icon={IconWand}
+              accent="highlight"
+              testId="hub-private-restore"
+            />
+          </>
+        ) : (
           <>
             <SwipeCleanupEntry variant="tile" />
             <SwipeCleanupEntry blurry variant="tile" />
