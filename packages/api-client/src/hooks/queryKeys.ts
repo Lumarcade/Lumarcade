@@ -770,10 +770,22 @@ export const vaultKeys = {
   all: vaultRoot,
   status: (grant: string) => [...vaultRoot, "status", grant] as const,
   albums: (grant: string) => [...vaultRoot, "albums", grant] as const,
-  items: (albumId: number, grant: string) =>
-    [...vaultRoot, "items", albumId, grant] as const,
+  items: (
+    albumId: number,
+    grant: string,
+    options?: { mediaType?: string; sort?: string; order?: string },
+  ) =>
+    options
+      ? ([...vaultRoot, "items", albumId, grant, options] as const)
+      : ([...vaultRoot, "items", albumId, grant] as const),
   /** Every item of the space, across albums: the "All" view (1.6.0.27). */
-  allItems: (grant: string) => [...vaultRoot, "allItems", grant] as const,
+  allItems: (
+    grant: string,
+    options?: { mediaType?: string; sort?: string; order?: string },
+  ) =>
+    options
+      ? ([...vaultRoot, "allItems", grant, options] as const)
+      : ([...vaultRoot, "allItems", grant] as const),
   /** Items in the private space's own trash. */
   trashedItems: (grant: string) =>
     [...vaultRoot, "trashedItems", grant] as const,
@@ -782,6 +794,13 @@ export const vaultKeys = {
     [...vaultRoot, "names", grant, query, albumId] as const,
   /** Background thumbnail queue count for the unlocked private space. */
   thumbStatus: (grant: string) => [...vaultRoot, "thumbStatus", grant] as const,
+  duplicates: (grant: string) => [...vaultRoot, "duplicates", grant] as const,
+  ocr: (grant: string, query: string, albumId: number | null) =>
+    [...vaultRoot, "ocr", grant, query, albumId] as const,
+  review: (grant: string, status: string, albumId: number | null) =>
+    [...vaultRoot, "review", grant, status, albumId] as const,
+  aiRestoreJob: (grant: string, jobId: string) =>
+    [...vaultRoot, "aiRestoreJob", grant, jobId] as const,
 };
 
 const vaultRoamRoot = ["vaultRoam"] as const;

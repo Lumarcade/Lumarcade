@@ -2,6 +2,7 @@ import type { VaultItem } from "@librephotos/api-client";
 import classes from "./VaultBrowser.module.css";
 import { VaultItemTile } from "./VaultItemTile";
 import { NewVaultAlbumModal, VaultPassphraseModal, VaultSelectionBar } from "./VaultSelectionBar";
+import type { VaultGridDensity } from "./VaultToolbar";
 import { VaultUploadModal } from "./VaultUploadModal";
 import { VaultViewer } from "./VaultViewer";
 
@@ -11,6 +12,7 @@ export function VaultGridList({
   selectedIds,
   selectionMode,
   previewId,
+  density = "normal",
   onPreviewStart,
   onPreviewStop,
   onToggleSelect,
@@ -20,13 +22,14 @@ export function VaultGridList({
   selectedIds: Set<number>;
   selectionMode: boolean;
   previewId: number | null;
+  density?: VaultGridDensity;
   onPreviewStart: (id: number) => void;
   onPreviewStop: (id: number) => void;
   onToggleSelect: (id: number) => void;
   onOpenIndex: (index: number) => void;
 }>) {
   return (
-    <div className={classes.grid}>
+    <div className={classes.grid} data-density={density}>
       {items.map((item, index) => (
         <VaultItemTile
           key={item.id}
@@ -98,6 +101,8 @@ export function VaultGridViewer({
   onDelete,
   onMoveOut,
   onRestore,
+  onOpenWatermark,
+  onOpenAIRestore,
   onPlayingChange,
 }: Readonly<{
   itemList: VaultItem[];
@@ -111,6 +116,8 @@ export function VaultGridViewer({
   onDelete: (item: VaultItem) => void;
   onMoveOut: (item: VaultItem) => void;
   onRestore: (item: VaultItem) => void;
+  onOpenWatermark?: (item: VaultItem) => void;
+  onOpenAIRestore?: (item: VaultItem) => void;
   onPlayingChange: (playing: boolean) => void;
 }>) {
   if (viewerIndex === null || !itemList[viewerIndex]) return null;
@@ -124,6 +131,8 @@ export function VaultGridViewer({
       onDelete={onDelete}
       onMoveOut={inTrash ? undefined : onMoveOut}
       onRestore={inTrash ? onRestore : undefined}
+      onOpenWatermark={inTrash ? undefined : onOpenWatermark}
+      onOpenAIRestore={inTrash ? undefined : onOpenAIRestore}
       deleting={batchBusy}
       playing={playing}
       onPlayingChange={onPlayingChange}
@@ -139,12 +148,16 @@ export function VaultPulledViewer({
   deleting,
   onClose,
   onMoveOut,
+  onOpenWatermark,
+  onOpenAIRestore,
 }: Readonly<{
   item: VaultItem | null;
   secondsPerItem: number;
   deleting: boolean;
   onClose: () => void;
   onMoveOut: (item: VaultItem) => void;
+  onOpenWatermark?: (item: VaultItem) => void;
+  onOpenAIRestore?: (item: VaultItem) => void;
 }>) {
   if (!item) return null;
   return (
@@ -155,6 +168,8 @@ export function VaultPulledViewer({
       onClose={onClose}
       onIndex={() => {}}
       onMoveOut={onMoveOut}
+      onOpenWatermark={onOpenWatermark}
+      onOpenAIRestore={onOpenAIRestore}
       deleting={deleting}
       playing={false}
       onPlayingChange={() => {}}

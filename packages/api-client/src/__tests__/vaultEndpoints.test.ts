@@ -380,3 +380,200 @@ describe("vault unlock, names, pull, and lock", () => {
     ]);
   });
 });
+
+describe("vault sandbox tools endpoints", () => {
+  function sandboxClient(handler: (url: string, method: string, body: unknown, token: string | null) => Response) {
+    const sent: { url: string; method: string; body: unknown; token: string | null }[] = [];
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      const method = init?.method ?? "GET";
+      const body = init?.body ? JSON.parse(String(init.body)) : null;
+      const token = new Headers(init?.headers).get("x-vault-token");
+      sent.push({ url, method, body, token });
+      return handler(url, method, body, token);
+    });
+    const client = createApiClient({
+      baseUrl: "https://demo.example.com",
+      tokens: {
+        getAccessToken: () => FUTURE_JWT,
+        getRefreshToken: () => "r",
+        setAccessToken: () => {},
+        clearTokens: () => {},
+      },
+      fetch: fetchMock,
+    });
+    return { client, sent };
+  }
+
+  it("appends media_type, sort, and order to vault item list calls", async () => {
+    const { client, sent } = sandboxClient(() =>
+      new Response(JSON.stringify(page([{ ...item(1), duration_seconds: 12.5 }], null)), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      })
+    );
+    const items = await endpoints.fetchVaultItems(client, GRANT, {
+      mediaType: "video",
+      sort: "duration",
+      order: "asc",
+    });
+    expect(items[0]?.duration_seconds).toBe(12.5);
+    expect(sent[0]).toEqual({
+      url: `${API}/vault/items/?page_size=200&media_type=video&sort=duration&order=asc`,
+      method: "GET",
+      body: null,
+      token: GRANT,
+    });
+  });
+
+  it("calls duplicates, watermark, ai-restore, ocr, and review endpoints with X-Vault-Token", async () => {
+    const { client, sent } = sandboxClient(url => {
+      if (url.endsWith("/vault/duplicates/resolve/")) {
+        return new Response(JSON.stringify({ trashed: 1 }), { status: 200, headers: { "content-type": "application/json" } });
+      }
+      if (url.includes("/vault/duplicates/")) {
+        return new Response(
+          JSON.stringify({
+            groups: [
+              {
+                group_id: "exact:abc",
+                match_type: "exact",
+                recommended_keep_id: 1,
+                items: [item(1), item(2)],
+                total_size: 2048,
+                reclaimable_size: 1024,
+              },
+            ],
+            total_groups: 1,
+            total_reclaimable_size: 1024,
+          }),
+          { status: 200, headers: { "content-type": "application/json" } }
+        );
+      }
+      if (url.endsWith("/watermark-detect/")) {
+        return new Response(
+          JSON.stringify({ regions: [], image_width: 100, image_height: 100, lama_installed: false }),
+          { status: 200, headers: { "content-type": "application/json" } }
+        );
+      }
+      if (url.endsWith("/watermark-remove/")) {
+        return new Response(
+          JSON.stringify({
+            preview_data_url: "data:image/jpeg;base64,AA==",
+            engine_used: "opencv_fast",
+            lama_installed: false,
+            fallback_reason: null,
+            saved: true,
+            new_item: item(3),
+          }),
+          { status: 200, headers: { "content-type": "application/json" } }
+        );
+      }
+      if (url.endsWith("/ai-restore/comfyui/start/")) {
+        return new Response(
+          JSON.stringify({ ready: true, can_auto_start: true, managed_running: true }),
+          { status: 200, headers: { "content-type": "application/json" } }
+        );
+      }
+      if (url.endsWith("/ai-restore/")) {
+        return new Response(JSON.stringify({ job_id: "job-1" }), { status: 202, headers: { "content-type": "application/json" } });
+      }
+      if (url.includes("/ai-restore/jobs/job-1/")) {
+        return new Response(
+          JSON.stringify({
+            job_id: "job-1",
+            item_id: 1,
+            finished: true,
+            failed: false,
+            cancelled: false,
+            progress_current: 5,
+            progress_target: 5,
+            progress_step: "Done",
+            result: { restored_item_id: 9 },
+            error: null,
+          }),
+          { status: 200, headers: { "content-type": "application/json" } }
+        );
+      }
+      if (url.endsWith("/ocr/scan/")) {
+        return new Response(JSON.stringify({ scanned: 1, errors: 0, remaining: 0, total_scanned: 1 }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        });
+      }
+      if (url.includes("/ocr/")) {
+        return new Response(
+          JSON.stringify({
+            items: [{ item: item(1), snippet: "invoice 123", scanned_at: "2027-01-01T00:00:00Z" }],
+            total: 1,
+            scanned_count: 1,
+            unscanned_count: 0,
+            has_more: false,
+          }),
+          { status: 200, headers: { "content-type": "application/json" } }
+        );
+      }
+      if (url.endsWith("/review/scan/")) {
+        return new Response(
+          JSON.stringify({ scanned: 1, errors: 0, remaining: 0, aigc_model_installed: false }),
+          { status: 200, headers: { "content-type": "application/json" } }
+        );
+      }
+      if (url.endsWith("/review/action/")) {
+        return new Response(JSON.stringify({ updated: 1, action: "confirm" }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        });
+      }
+      return new Response(
+        JSON.stringify({
+          items: [
+            {
+              item: item(1),
+              aigc_score: 0.9,
+              aigc_source: "c2pa",
+              aigc_status: "pending",
+              scanned_at: "2027-01-01T00:00:00Z",
+            },
+          ],
+          total: 1,
+          unscanned_count: 0,
+          aigc_model_installed: false,
+          has_more: false,
+        }),
+        { status: 200, headers: { "content-type": "application/json" } }
+      );
+    });
+
+    const dups = await endpoints.fetchVaultDuplicates(client, GRANT);
+    expect(dups.total_groups).toBe(1);
+    const resolved = await endpoints.resolveVaultDuplicates(client, GRANT, [1, 2], 1);
+    expect(resolved.trashed).toBe(1);
+    await endpoints.detectVaultItemWatermark(client, 1, GRANT);
+    const removed = await endpoints.removeVaultItemWatermark(client, 1, GRANT, {
+      mask_png_base64: "",
+      regions: [{ x: 0, y: 0, w: 0.2, h: 0.2 }],
+      mode: "auto",
+      save: true,
+    });
+    expect(removed.new_item?.id).toBe(3);
+    const comfy = await endpoints.startVaultComfyUI(client, GRANT);
+    expect(comfy.ready).toBe(true);
+    const started = await endpoints.startVaultItemAIRestore(client, 1, GRANT, { resolution: 512 });
+    expect(started.job_id).toBe("job-1");
+    const status = await endpoints.fetchVaultAIRestoreJobStatus(client, "job-1", GRANT);
+    expect(status.result.restored_item_id).toBe(9);
+    const ocr = await endpoints.fetchVaultOcr(client, GRANT, { query: "invoice" });
+    expect(ocr.total).toBe(1);
+    const ocrScan = await endpoints.scanVaultOcr(client, GRANT, { limit: 10 });
+    expect(ocrScan.scanned).toBe(1);
+    const rev = await endpoints.fetchVaultReview(client, GRANT, { status: "pending" });
+    expect(rev.total).toBe(1);
+    const revScan = await endpoints.scanVaultReview(client, GRANT, { limit: 10 });
+    expect(revScan.scanned).toBe(1);
+    const revAct = await endpoints.actionVaultReview(client, GRANT, [1], "confirm");
+    expect(revAct.updated).toBe(1);
+
+    expect(sent.every(req => req.token === GRANT)).toBe(true);
+  });
+});

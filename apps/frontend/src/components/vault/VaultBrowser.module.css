@@ -17,9 +17,21 @@
 
 .grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(156px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(var(--vault-tile-min, 156px), 1fr));
   gap: 3px;
   padding-bottom: 72px;
+}
+
+.grid[data-density="compact"] {
+  --vault-tile-min: 112px;
+}
+
+.grid[data-density="normal"] {
+  --vault-tile-min: 156px;
+}
+
+.grid[data-density="large"] {
+  --vault-tile-min: 224px;
 }
 
 @media (max-width: 600px) {

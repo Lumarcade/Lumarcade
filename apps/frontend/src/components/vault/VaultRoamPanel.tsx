@@ -1,6 +1,7 @@
-import { Button, Group, SimpleGrid, Stack, Text } from "@mantine/core";
+import type { VaultItem } from "@librephotos/api-client";
+import { Button, Group, SimpleGrid, Stack, Switch, Text } from "@mantine/core";
 import { IconPlayerPlayFilled as Play, IconArrowsShuffle as Shuffle } from "@tabler/icons-react";
-import React, { useState } from "react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useVaultRoamQuery } from "../../api_client/vault/hooks";
 import { ErrorState } from "../common/ErrorState";
@@ -18,25 +19,44 @@ type Props = Readonly<{
   albumLabel: string;
   secondsPerItem: number;
   onExit: () => void;
+  onTrashItem?: (item: VaultItem) => void;
+  onMoveOutItem?: (item: VaultItem) => void;
+  onOpenWatermark?: (item: VaultItem) => void;
+  onOpenAIRestore?: (item: VaultItem) => void;
 }>;
 
 /**
  * The private space's roam: a random batch of the whole space or of one album, drawn again on
- * demand, opened one by one or played through without leaving the page.
+ * demand, with a videos-only continuous play toggle and quick trash/move-out controls.
  */
-export function VaultRoamPanel({ grant, albumId, albumLabel, secondsPerItem, onExit }: Props) {
+export function VaultRoamPanel({
+  grant,
+  albumId,
+  albumLabel,
+  secondsPerItem,
+  onExit,
+  onTrashItem,
+  onMoveOutItem,
+  onOpenWatermark,
+  onOpenAIRestore,
+}: Props) {
   const { t } = useTranslation();
   const [exclude, setExclude] = useState<number[]>([]);
+  const [videosOnly, setVideosOnly] = useState(false);
   const [viewerIndex, setViewerIndex] = useState<number | null>(null);
   const [playing, setPlaying] = useState(false);
-  const roam = useVaultRoamQuery(albumId, exclude, grant);
+  const roam = useVaultRoamQuery(albumId, exclude, grant, videosOnly);
   const items = roam.data ?? [];
 
   const drawNext = () => {
     setViewerIndex(null);
     setPlaying(false);
-    // An exhausted draw starts the roam over rather than leaving the panel empty.
     setExclude(previous => (items.length === 0 ? [] : [...items.map(item => item.id), ...previous].slice(0, REMEMBER)));
+  };
+
+  const stepAfterAction = () => {
+    const remaining = items.length - 1;
+    setViewerIndex(remaining <= 0 ? null : Math.min(viewerIndex ?? 0, remaining - 1));
   };
 
   return (
@@ -49,6 +69,17 @@ export function VaultRoamPanel({ grant, albumId, albumLabel, secondsPerItem, onE
           </Text>
         </Stack>
         <Group gap="xs" wrap="wrap">
+          <Switch
+            size="xs"
+            label={t("vault.videosOnly")}
+            checked={videosOnly}
+            onChange={event => {
+              setVideosOnly(event.currentTarget.checked);
+              setExclude([]);
+              setViewerIndex(null);
+              setPlaying(false);
+            }}
+          />
           <Button
             variant="default"
             size="compact-md"
@@ -111,6 +142,24 @@ export function VaultRoamPanel({ grant, albumId, albumLabel, secondsPerItem, onE
             setPlaying(false);
           }}
           onIndex={setViewerIndex}
+          onDelete={
+            onTrashItem
+              ? item => {
+                  onTrashItem(item);
+                  stepAfterAction();
+                }
+              : undefined
+          }
+          onMoveOut={
+            onMoveOutItem
+              ? item => {
+                  onMoveOutItem(item);
+                  stepAfterAction();
+                }
+              : undefined
+          }
+          onOpenWatermark={onOpenWatermark}
+          onOpenAIRestore={onOpenAIRestore}
           deleting={false}
           playing={playing}
           onPlayingChange={setPlaying}

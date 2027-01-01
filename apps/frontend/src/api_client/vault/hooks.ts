@@ -7,6 +7,7 @@ import {
   statsKeys,
   vaultKeys,
   vaultRoamKeys,
+  type VaultListOptions,
 } from "@librephotos/api-client";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { vaultUploadConcurrencyForTier } from "../../util/performanceTier";
@@ -14,10 +15,18 @@ import { apiClient } from "../api";
 import { mutationErrorMeta, type MutationErrorOptions } from "../mutationErrors";
 import { selectionArgs, type PhotoSelection } from "../photos/photoSelection";
 
-/**
- * The private space. The grant token from an unlock is kept in component state
- * only: it is never written to storage, so a reload locks the space again.
- */
+export {
+  useActionVaultReviewMutation,
+  useResolveVaultDuplicatesMutation,
+  useScanVaultOcrMutation,
+  useScanVaultReviewMutation,
+  useStartVaultAIRestoreMutation,
+  useStartVaultComfyUIMutation,
+  useVaultAIRestoreJobQuery,
+  useVaultDuplicatesQuery,
+  useVaultOcrQuery,
+  useVaultReviewQuery,
+} from "./sandboxHooks";
 
 export const fetchPrivateDoorStatus = () => endpoints.fetchVaultStatus(apiClient);
 
@@ -26,13 +35,11 @@ export const useVaultStatusQuery = (grant: string, enabled: boolean) =>
     queryKey: vaultKeys.status(grant),
     queryFn: () => endpoints.fetchVaultStatus(apiClient, grant || undefined),
     enabled,
-    // The grant expires server-side; asking again keeps the badge honest.
     staleTime: 30_000,
   });
 
 const thumbStatusRefetchInterval = pollWhile<{ pending: number }>(data => data.pending > 0, false);
 
-/** Polls pending background vault thumbnail jobs while any are queued/running. */
 export const useVaultThumbStatusQuery = (grant: string, enabled: boolean) =>
   useQuery({
     queryKey: vaultKeys.thumbStatus(grant),
@@ -48,18 +55,13 @@ export const useVaultAlbumsQuery = (grant: string) =>
     enabled: grant !== "",
   });
 
-/**
- * The items on screen: one album's, or every album's when `albumId` is null
- * (the "All" view, 1.6.0.27). The tiles draw the server-made stills, so this
- * asks for a list of a few kilobytes per item, never for the items themselves.
- */
-export const useVaultItemsQuery = (albumId: number | null, grant: string) =>
+export const useVaultItemsQuery = (albumId: number | null, grant: string, options?: VaultListOptions) =>
   useQuery({
-    queryKey: albumId === null ? vaultKeys.allItems(grant) : vaultKeys.items(albumId, grant),
+    queryKey: albumId === null ? vaultKeys.allItems(grant, options) : vaultKeys.items(albumId, grant, options),
     queryFn: () =>
       albumId === null
-        ? endpoints.fetchVaultItems(apiClient, grant)
-        : endpoints.fetchVaultAlbumItems(apiClient, albumId, grant),
+        ? endpoints.fetchVaultItems(apiClient, grant, options)
+        : endpoints.fetchVaultAlbumItems(apiClient, albumId, grant, options),
     enabled: grant !== "",
   });
 
@@ -83,14 +85,12 @@ export const usePullVaultItemMutation = (grant: string, options: MutationErrorOp
     mutationFn: (itemId: number) => endpoints.pullVaultItem(apiClient, itemId, grant),
   });
 
-/**
- * A random batch of the space, or of one album. A batch is a snapshot: opening the roam draws
- * one, "a new batch" is a new key, and an invalidation elsewhere never redraws what is on screen.
- */
-export const useVaultRoamQuery = (albumId: number | null, exclude: number[], grant: string) =>
+export const useVaultRoamQuery = (albumId: number | null, exclude: number[], grant: string, videosOnly = false) =>
   useQuery({
-    queryKey: vaultRoamKeys.batch(grant, albumId, exclude),
-    queryFn: () => endpoints.fetchVaultRoam(apiClient, grant, { albumId, exclude }),
+    queryKey: videosOnly
+      ? ([...vaultRoamKeys.batch(grant, albumId, exclude), "videosOnly"] as const)
+      : vaultRoamKeys.batch(grant, albumId, exclude),
+    queryFn: () => endpoints.fetchVaultRoam(apiClient, grant, { albumId, exclude, videosOnly }),
     enabled: grant !== "",
     refetchOnMount: "always",
     refetchOnWindowFocus: false,
@@ -153,11 +153,6 @@ export const useCreateVaultAlbumMutation = (grant: string, options: MutationErro
   });
 };
 
-/**
- * Files into one album, one request each and in order (a phone's camera roll
- * is several files, and the server reads one upload at a time). Resolves to
- * how many went in, so the page can say so.
- */
 export type VaultUploadProgress = { completed: number; total: number; fileName: string };
 
 export const useUploadVaultItemsMutation = (
@@ -272,10 +267,6 @@ export const useDeleteVaultAlbumMutation = (grant: string, options: MutationErro
   });
 };
 
-/**
- * Library photos into one album, by reference (2026-12-04): the photos leave the library's lists
- * and the private space shows their files, which never move.
- */
 export const useImportToVaultMutation = (options: MutationErrorOptions = {}) => {
   const queryClient = useQueryClient();
   return useMutation({

@@ -5518,15 +5518,31 @@ export async function createVaultAlbum(
   return parseResponse(S.VaultAlbum, res, "vault album");
 }
 
+function vaultListSuffix(options?: S.VaultListOptions): string {
+  if (!options) return "";
+  const parts: string[] = [];
+  if (options.mediaType && options.mediaType !== "all") {
+    parts.push(`media_type=${encodeURIComponent(options.mediaType)}`);
+  }
+  if (options.sort) {
+    parts.push(`sort=${encodeURIComponent(options.sort)}`);
+  }
+  if (options.order) {
+    parts.push(`order=${encodeURIComponent(options.order)}`);
+  }
+  return parts.length > 0 ? `&${parts.join("&")}` : "";
+}
+
 /** One album's items, every page (1.6.0.30). */
 export async function fetchVaultAlbumItems(
   client: ApiClient,
   albumId: number,
   token: string,
+  options?: S.VaultListOptions,
 ): Promise<S.VaultItem[]> {
   const rows = await fetchAllPages(
     client,
-    `/vault/albums/${albumId}/items/?page_size=200`,
+    `/vault/albums/${albumId}/items/?page_size=200${vaultListSuffix(options)}`,
     {
       headers: vaultHeaders(token),
     },
@@ -5619,10 +5635,15 @@ export async function fetchVaultThumbStatus(
 export async function fetchVaultItems(
   client: ApiClient,
   token: string,
+  options?: S.VaultListOptions,
 ): Promise<S.VaultItem[]> {
-  const rows = await fetchAllPages(client, "/vault/items/?page_size=200", {
-    headers: vaultHeaders(token),
-  });
+  const rows = await fetchAllPages(
+    client,
+    `/vault/items/?page_size=200${vaultListSuffix(options)}`,
+    {
+      headers: vaultHeaders(token),
+    },
+  );
   return parseResponse(S.VaultItem.array(), rows, "vault items");
 }
 
@@ -5736,6 +5757,246 @@ export async function deleteVaultAlbum(
     method: "DELETE",
     headers: vaultHeaders(token),
   });
+}
+
+/** Detect exact and visual near-duplicates strictly inside the private space. */
+export async function fetchVaultDuplicates(
+  client: ApiClient,
+  token: string,
+  options: { threshold?: number; visual?: boolean } = {},
+): Promise<S.VaultDuplicatesResponse> {
+  const res = await client.request<unknown>(
+    `/vault/duplicates/${buildQuery({
+      threshold: options.threshold,
+      visual: options.visual === false ? "false" : undefined,
+    })}`,
+    { method: "GET", headers: vaultHeaders(token) },
+  );
+  return parseResponse(S.VaultDuplicatesResponse, res, "vault duplicates");
+}
+
+/** Move redundant private-space duplicate items into the private trash. */
+export async function resolveVaultDuplicates(
+  client: ApiClient,
+  token: string,
+  trashIds: number[],
+  keepId?: number | null,
+): Promise<S.VaultDuplicatesResolveResponse> {
+  const res = await client.request<unknown>("/vault/duplicates/resolve/", {
+    method: "POST",
+    body: {
+      trash_ids: trashIds,
+      ...(keepId !== undefined && keepId !== null ? { keep_id: keepId } : {}),
+    },
+    headers: vaultHeaders(token),
+  });
+  return parseResponse(
+    S.VaultDuplicatesResolveResponse,
+    res,
+    "vault duplicates resolve",
+  );
+}
+
+/** Detect candidate watermark regions on a private-space photo. */
+export async function detectVaultItemWatermark(
+  client: ApiClient,
+  itemId: number,
+  token: string,
+): Promise<S.WatermarkDetectResponse> {
+  const res = await client.request<unknown>(
+    `/vault/items/${itemId}/watermark-detect/`,
+    { method: "POST", body: {}, headers: vaultHeaders(token) },
+  );
+  return parseResponse(
+    S.WatermarkDetectResponse,
+    res,
+    "vault watermark detect",
+  );
+}
+
+/** Inpaint a private-space photo and optionally save a new standalone vault item. */
+export async function removeVaultItemWatermark(
+  client: ApiClient,
+  itemId: number,
+  token: string,
+  payload: S.WatermarkRemoveRequest,
+): Promise<S.VaultWatermarkRemoveResponse> {
+  const res = await client.request<unknown>(
+    `/vault/items/${itemId}/watermark-remove/`,
+    { method: "POST", body: payload, headers: vaultHeaders(token) },
+  );
+  return parseResponse(
+    S.VaultWatermarkRemoveResponse,
+    res,
+    "vault watermark remove",
+  );
+}
+
+/** Ensure local ComfyUI is running for private-space AI restoration. */
+export async function startVaultComfyUI(
+  client: ApiClient,
+  token: string,
+): Promise<S.VaultComfyUIStartResponse> {
+  const res = await client.request<unknown>(
+    "/vault/ai-restore/comfyui/start/",
+    { method: "POST", body: {}, headers: vaultHeaders(token) },
+  );
+  return parseResponse(S.VaultComfyUIStartResponse, res, "vault comfyui start");
+}
+
+/** Queue an isolated vault-only AI restoration job. */
+export async function startVaultItemAIRestore(
+  client: ApiClient,
+  itemId: number,
+  token: string,
+  payload: {
+    region?: { left: number; top: number; right: number; bottom: number };
+    start_time?: number;
+    resolution?: number;
+    fps?: number;
+    frames?: number;
+    prompt?: string;
+    negative_prompt?: string;
+    seed?: number;
+  },
+): Promise<S.VaultAIRestoreStartResponse> {
+  const res = await client.request<unknown>(
+    `/vault/items/${itemId}/ai-restore/`,
+    { method: "POST", body: payload, headers: vaultHeaders(token) },
+  );
+  return parseResponse(
+    S.VaultAIRestoreStartResponse,
+    res,
+    "vault ai restore start",
+  );
+}
+
+/** Poll status of an isolated vault-only AI restoration job. */
+export async function fetchVaultAIRestoreJobStatus(
+  client: ApiClient,
+  jobId: string,
+  token: string,
+): Promise<S.VaultAIRestoreJobStatus> {
+  const res = await client.request<unknown>(
+    `/vault/ai-restore/jobs/${encodeURIComponent(jobId)}/`,
+    { method: "GET", headers: vaultHeaders(token) },
+  );
+  return parseResponse(
+    S.VaultAIRestoreJobStatus,
+    res,
+    "vault ai restore status",
+  );
+}
+
+/** Search extracted OCR text strictly inside the private space. */
+export async function fetchVaultOcr(
+  client: ApiClient,
+  token: string,
+  options: {
+    query?: string;
+    albumId?: number | null;
+    page?: number;
+    pageSize?: number;
+  } = {},
+): Promise<S.VaultOcrListResponse> {
+  const res = await client.request<unknown>(
+    `/vault/ocr/${buildQuery({
+      q: options.query?.trim() || undefined,
+      album_id: options.albumId ?? undefined,
+      page: options.page,
+      page_size: options.pageSize,
+    })}`,
+    { method: "GET", headers: vaultHeaders(token) },
+  );
+  return parseResponse(S.VaultOcrListResponse, res, "vault ocr list");
+}
+
+/** Manually run local OCR inside the private space. */
+export async function scanVaultOcr(
+  client: ApiClient,
+  token: string,
+  options: {
+    itemIds?: number[];
+    albumId?: number | null;
+    limit?: number;
+    force?: boolean;
+  } = {},
+): Promise<S.VaultOcrScanResponse> {
+  const res = await client.request<unknown>("/vault/ocr/scan/", {
+    method: "POST",
+    body: {
+      item_ids: options.itemIds,
+      album_id: options.albumId ?? undefined,
+      limit: options.limit ?? 20,
+      force: options.force ?? false,
+    },
+    headers: vaultHeaders(token),
+  });
+  return parseResponse(S.VaultOcrScanResponse, res, "vault ocr scan");
+}
+
+/** List manual local AIGC review signals inside the private space. */
+export async function fetchVaultReview(
+  client: ApiClient,
+  token: string,
+  options: {
+    status?: "pending" | "confirmed" | "ignored" | "all";
+    minScore?: number;
+    albumId?: number | null;
+    page?: number;
+    pageSize?: number;
+  } = {},
+): Promise<S.VaultReviewListResponse> {
+  const res = await client.request<unknown>(
+    `/vault/review/${buildQuery({
+      status: options.status,
+      min_score: options.minScore,
+      album_id: options.albumId ?? undefined,
+      page: options.page,
+      page_size: options.pageSize,
+    })}`,
+    { method: "GET", headers: vaultHeaders(token) },
+  );
+  return parseResponse(S.VaultReviewListResponse, res, "vault review list");
+}
+
+/** Manually run local AIGC detection inside the private space. */
+export async function scanVaultReview(
+  client: ApiClient,
+  token: string,
+  options: {
+    itemIds?: number[];
+    albumId?: number | null;
+    limit?: number;
+    force?: boolean;
+  } = {},
+): Promise<S.VaultReviewScanResponse> {
+  const res = await client.request<unknown>("/vault/review/scan/", {
+    method: "POST",
+    body: {
+      item_ids: options.itemIds,
+      album_id: options.albumId ?? undefined,
+      limit: options.limit ?? 20,
+      force: options.force ?? false,
+    },
+    headers: vaultHeaders(token),
+  });
+  return parseResponse(S.VaultReviewScanResponse, res, "vault review scan");
+}
+
+/** Apply confirm/ignore/reset/trash action on private-space review items. */
+export async function actionVaultReview(
+  client: ApiClient,
+  token: string,
+  itemIds: number[],
+  action: "confirm" | "ignore" | "reset" | "trash",
+): Promise<S.VaultReviewActionResponse> {
+  const res = await client.request<unknown>("/vault/review/action/", {
+    method: "POST",
+    body: { item_ids: itemIds, action },
+    headers: vaultHeaders(token),
+  });
+  return parseResponse(S.VaultReviewActionResponse, res, "vault review action");
 }
 
 const IdleScheduleStatusSchema = z.object({

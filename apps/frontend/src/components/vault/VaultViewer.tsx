@@ -1,22 +1,18 @@
 import type { VaultItem } from "@librephotos/api-client";
 import { ActionIcon, Box, Button, Group, Modal, Text } from "@mantine/core";
-import {
-  IconX as Close,
-  IconLogout as MoveOut,
-  IconChevronRight as Next,
-  IconChevronLeft as Previous,
-  IconRestore as Restore,
-  IconTrash as Trash,
-} from "@tabler/icons-react";
-import React, { useEffect, useRef, useState } from "react";
+import { IconChevronRight as Next, IconChevronLeft as Previous } from "@tabler/icons-react";
+import type React from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ICON_SIZE } from "../../uiConstants";
 import { useVaultPlayback } from "./useVaultPlayback";
 import classes from "./VaultViewer.module.css";
+import { VaultViewerMediaControls, VaultViewerTopBar } from "./VaultViewerControls";
 import { VaultViewerStrip } from "./VaultViewerStrip";
 
 const SWIPE_THRESHOLD_PX = 55;
 const DISMISS_THRESHOLD_PX = 100;
+const ZOOM_STEPS = [1, 1.5, 2, 3] as const;
 
 type Props = Readonly<{
   items: VaultItem[];
@@ -27,18 +23,14 @@ type Props = Readonly<{
   onDelete?: (item: VaultItem) => void;
   onMoveOut?: (item: VaultItem) => void;
   onRestore?: (item: VaultItem) => void;
+  onOpenWatermark?: (item: VaultItem) => void;
+  onOpenAIRestore?: (item: VaultItem) => void;
   deleting: boolean;
-  /** Continuous play: a photo moves on when its time is up, a video when it ends. */
   playing: boolean;
   onPlayingChange: (playing: boolean) => void;
   secondsPerItem: number;
 }>;
 
-/**
- * Full-screen native-style lightbox for the private space: streams from signed URLs, supports
- * keyboard & swipe navigation, pull-down-to-close, a 7/5-item bottom thumbnail strip, confirmed
- * deletion, and continuous play that wraps around the list.
- */
 export function VaultViewer({
   items,
   index,
@@ -48,6 +40,8 @@ export function VaultViewer({
   onDelete,
   onMoveOut,
   onRestore,
+  onOpenWatermark,
+  onOpenAIRestore,
   deleting,
   playing,
   onPlayingChange,
@@ -57,10 +51,15 @@ export function VaultViewer({
   const [confirming, setConfirming] = useState(false);
   const [failed, setFailed] = useState(false);
   const [drag, setDrag] = useState<{ x: number; y: number } | null>(null);
+  const [zoomStep, setZoomStep] = useState(0);
+  const [playbackRate, setPlaybackRate] = useState<number>(1);
+  const [muted, setMuted] = useState(false);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
   const touchStartRef = useRef<{ x: number; y: number; axis: "x" | "y" | null } | null>(null);
   const item = items[index];
   const isVideo = item?.media_type === "video";
-  const continuous = playing && !confirming;
+  const zoomScale = ZOOM_STEPS[zoomStep] ?? 1;
+  const continuous = playing && !confirming && zoomScale === 1;
 
   const advance = () => {
     if (items.length > 0) onIndex((index + 1) % items.length);
@@ -87,7 +86,15 @@ export function VaultViewer({
     setConfirming(false);
     setFailed(false);
     setDrag(null);
+    setZoomStep(0);
   }, [index]);
+
+  useEffect(() => {
+    if (videoRef.current) {
+      videoRef.current.playbackRate = playbackRate;
+      videoRef.current.muted = muted;
+    }
+  }, [playbackRate, muted, index]);
 
   if (!item) return null;
   const hasPrevious = index > 0;
@@ -96,8 +103,7 @@ export function VaultViewer({
   const handleTouchStart = (event: React.TouchEvent) => {
     if (event.touches.length !== 1) return;
     const touch = event.touches[0];
-    if (!touch) return;
-    touchStartRef.current = { x: touch.clientX, y: touch.clientY, axis: null };
+    if (touch) touchStartRef.current = { x: touch.clientX, y: touch.clientY, axis: null };
   };
 
   const handleTouchMove = (event: React.TouchEvent) => {
@@ -109,11 +115,8 @@ export function VaultViewer({
     if (start.axis === null && (Math.abs(dx) > 10 || Math.abs(dy) > 10)) {
       start.axis = Math.abs(dx) >= Math.abs(dy) ? "x" : "y";
     }
-    if (start.axis === "x") {
-      setDrag({ x: dx, y: 0 });
-    } else if (start.axis === "y" && dy > 0) {
-      setDrag({ x: 0, y: dy });
-    }
+    if (start.axis === "x") setDrag({ x: dx, y: 0 });
+    else if (start.axis === "y" && dy > 0) setDrag({ x: 0, y: dy });
   };
 
   const handleTouchEnd = () => {
@@ -121,11 +124,8 @@ export function VaultViewer({
     touchStartRef.current = null;
     setDrag(null);
     if (!currentDrag) return;
-    if (currentDrag.y > DISMISS_THRESHOLD_PX) {
-      onClose();
-      return;
-    }
-    if (currentDrag.x < -SWIPE_THRESHOLD_PX && hasNext) onIndex(index + 1);
+    if (currentDrag.y > DISMISS_THRESHOLD_PX) onClose();
+    else if (currentDrag.x < -SWIPE_THRESHOLD_PX && hasNext) onIndex(index + 1);
     else if (currentDrag.x > SWIPE_THRESHOLD_PX && hasPrevious) onIndex(index - 1);
   };
 
@@ -139,54 +139,20 @@ export function VaultViewer({
   return (
     <Modal opened onClose={onClose} fullScreen padding={0} withCloseButton={false} aria-label={t("vault.viewer")}>
       <div className={classes.modalBody}>
-        <Box className={classes.topBar}>
-          <Text fw={500} size="sm" lineClamp={1} title={item.name} className={classes.name}>
-            {item.name}
-          </Text>
-          <Group gap={6} wrap="nowrap">
-            <Text size="xs" c="gray.4">
-              {t("vault.position", { index: index + 1, total: items.length })}
-            </Text>
-            {inTrash && onRestore ? (
-              <Button
-                variant="subtle"
-                color="gray"
-                size="compact-sm"
-                leftSection={<Restore size={ICON_SIZE.menu} />}
-                loading={deleting}
-                onClick={() => onRestore(item)}
-              >
-                {t("vault.restore")}
-              </Button>
-            ) : null}
-            {!inTrash && onMoveOut ? (
-              <Button
-                variant="subtle"
-                color="gray"
-                size="compact-sm"
-                leftSection={<MoveOut size={ICON_SIZE.menu} />}
-                loading={deleting}
-                onClick={() => onMoveOut(item)}
-              >
-                {t("vault.moveOut")}
-              </Button>
-            ) : null}
-            {onDelete ? (
-              <Button
-                variant="subtle"
-                color="red"
-                size="compact-sm"
-                leftSection={<Trash size={ICON_SIZE.menu} />}
-                onClick={() => setConfirming(true)}
-              >
-                {inTrash ? t("vault.purge") : t("delete")}
-              </Button>
-            ) : null}
-            <ActionIcon variant="subtle" color="gray" aria-label={t("close")} onClick={onClose}>
-              <Close size={ICON_SIZE.toolbar} />
-            </ActionIcon>
-          </Group>
-        </Box>
+        <VaultViewerTopBar
+          item={item}
+          index={index}
+          total={items.length}
+          inTrash={inTrash}
+          isVideo={isVideo}
+          deleting={deleting}
+          onRestore={onRestore}
+          onOpenWatermark={onOpenWatermark}
+          onOpenAIRestore={onOpenAIRestore}
+          onMoveOut={onMoveOut}
+          onConfirmDelete={onDelete ? () => setConfirming(true) : undefined}
+          onClose={onClose}
+        />
 
         <Box
           className={classes.stage}
@@ -199,16 +165,22 @@ export function VaultViewer({
               <Text c="white" size="sm">
                 {t("vault.fileUnavailable")}
               </Text>
-            ) : item.media_type === "video" ? (
+            ) : isVideo ? (
               <video
+                ref={videoRef}
                 key={item.id}
                 src={item.file_url}
                 poster={item.thumb_url ?? undefined}
                 className={classes.video}
                 controls
                 autoPlay
+                muted={muted}
                 playsInline
                 preload="metadata"
+                onLoadedMetadata={event => {
+                  event.currentTarget.playbackRate = playbackRate;
+                  event.currentTarget.muted = muted;
+                }}
                 onError={() => setFailed(true)}
                 onEnded={() => {
                   if (continuous) advance();
@@ -220,6 +192,10 @@ export function VaultViewer({
                 src={item.file_url}
                 alt={item.name}
                 className={classes.image}
+                style={
+                  zoomScale > 1 ? { transform: `scale(${zoomScale})`, transition: "transform 160ms ease" } : undefined
+                }
+                onDoubleClick={() => setZoomStep(prev => (prev === 0 ? 1 : 0))}
                 onError={() => setFailed(true)}
               />
             )}
@@ -264,6 +240,21 @@ export function VaultViewer({
         </Box>
 
         <Box className={classes.bottomBar}>
+          {!confirming && !failed ? (
+            <VaultViewerMediaControls
+              isVideo={isVideo}
+              muted={muted}
+              onToggleMute={() => setMuted(prev => !prev)}
+              playbackRate={playbackRate}
+              onPlaybackRate={setPlaybackRate}
+              zoomStep={zoomStep}
+              maxZoomStep={ZOOM_STEPS.length - 1}
+              zoomScale={zoomScale}
+              onZoomOut={() => setZoomStep(prev => Math.max(0, prev - 1))}
+              onZoomReset={() => setZoomStep(0)}
+              onZoomIn={() => setZoomStep(prev => Math.min(ZOOM_STEPS.length - 1, prev + 1))}
+            />
+          ) : null}
           {confirming && onDelete ? (
             <div className={classes.confirmBar}>
               <Text size="sm" c="white">
