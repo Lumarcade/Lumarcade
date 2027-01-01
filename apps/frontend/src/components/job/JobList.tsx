@@ -1,4 +1,4 @@
-import type { Job } from "@librephotos/api-client";
+import type { IdleRecognitionStage, IdleRecognitionStatus, Job } from "@librephotos/api-client";
 import {
   Anchor,
   Button,
@@ -18,7 +18,7 @@ import { useMediaQuery } from "@mantine/hooks";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useJobsQuery } from "../../api_client/jobs/hooks";
+import { useIdleRecognitionStatusQuery, useJobsQuery } from "../../api_client/jobs/hooks";
 import { parseInstant } from "../../util/dateUtils";
 import { ErrorState } from "../common/ErrorState";
 import { useListFailure } from "../common/useListFailure";
@@ -29,6 +29,7 @@ import { CancelJobButton } from "./CancelJobButton";
 import { JobActionsMenu } from "./JobActionsMenu";
 import classes from "./JobList.module.css";
 import { JobListProgress } from "./JobListProgress";
+import { JobProgress } from "./JobProgress";
 import { jobOutcome } from "./jobStatus";
 import { JobStatusChip } from "./JobStatusChip";
 import { jobTypeLabel } from "./jobTypeLabel";
@@ -65,6 +66,88 @@ function jobMeta(job: Job, withUser: boolean): string {
   return [when, withUser ? job.started_by.username : null].filter(Boolean).join(" · ");
 }
 
+function idleStageLabel(stage: IdleRecognitionStage | null | undefined, t: (key: string) => string): string {
+  switch (stage) {
+    case "aigc":
+      return t("idleRecognition.stageAigc");
+    case "nsfw":
+      return t("idleRecognition.stageNsfw");
+    case "video_frames":
+      return t("idleRecognition.stageVideoFrames");
+    case null:
+    case undefined:
+      return t("idleRecognition.stageDefault");
+  }
+}
+
+function idleChipJob(status: IdleRecognitionStatus) {
+  return {
+    finished: false,
+    failed: false,
+    cancelled: false,
+    paused: false,
+    started_at: status.updated_at ?? null,
+    result: null,
+    error: null,
+    progress_current: status.processed,
+    progress_target: status.total,
+  };
+}
+
+function IdleRecognitionRow({ status, compact }: Readonly<{ status: IdleRecognitionStatus; compact: boolean }>) {
+  const { t } = useTranslation();
+  const title = `${t("idleRecognition.title")} · ${idleStageLabel(status.stage, t)}`;
+  const detail = t("idleRecognition.progressDetail", {
+    processed: status.processed,
+    total: status.total,
+    remaining: status.remaining,
+  });
+  if (compact) {
+    return (
+      <Group
+        wrap="nowrap"
+        justify="space-between"
+        align="flex-start"
+        gap="sm"
+        className={classes.listRow}
+        data-testid="joblist-idle-recognition-row"
+      >
+        <div className={classes.listText}>
+          <Text size="sm" fw={500}>
+            {title}
+          </Text>
+          <Text size="xs" c="dimmed">
+            {detail}
+          </Text>
+          <Group gap="xs" mt={6} wrap="wrap">
+            <JobProgress current={status.processed} target={status.total} finished={false} />
+            <JobStatusChip job={idleChipJob(status)} />
+          </Group>
+        </div>
+      </Group>
+    );
+  }
+  return (
+    <Table.Tr className={classes.row} data-testid="joblist-idle-recognition-row">
+      <Table.Td>
+        <Text size="sm" fw={500}>
+          {title}
+        </Text>
+        <Text size="xs" c="dimmed">
+          {detail}
+        </Text>
+      </Table.Td>
+      <Table.Td className={classes.progressCell}>
+        <JobProgress current={status.processed} target={status.total} finished={false} />
+      </Table.Td>
+      <Table.Td className={classes.chipCell}>
+        <JobStatusChip job={idleChipJob(status)} />
+      </Table.Td>
+      <Table.Td className={classes.actionsCell} />
+    </Table.Tr>
+  );
+}
+
 export function JobList({ variant = "admin" }: IJobList) {
   const { t } = useTranslation();
   const theme = useMantineTheme();
@@ -87,6 +170,7 @@ export function JobList({ variant = "admin" }: IJobList) {
     status: filter === "all" ? undefined : filter,
   });
   const { data: jobs, isLoading } = jobsQuery;
+  const { data: idleRecognition } = useIdleRecognitionStatusQuery();
   const listFailure = useListFailure(jobsQuery);
   // Remove finished jobs can empty the last page: its next poll answers 404.
   useStepBackFromMissingPage(activePage, setActivePage, jobsQuery.error);
@@ -94,7 +178,9 @@ export function JobList({ variant = "admin" }: IJobList) {
   // The query keeps the previous page while the next one loads, so the page count stays put.
   const jobCount = jobs?.count ?? 0;
   const results = jobs?.results ?? [];
-  const openCount = results.filter(job => !job.finished).length;
+  const idleActive = Boolean(idleRecognition?.active);
+  const showIdleRecognition = idleActive && activePage === 1 && filter !== "failed";
+  const openCount = results.filter(job => !job.finished).length + (idleActive ? 1 : 0);
   const failedCount = results.filter(
     job => jobOutcome(job) === "failed" || jobOutcome(job) === "partial_failure"
   ).length;
@@ -144,6 +230,7 @@ export function JobList({ variant = "admin" }: IJobList) {
       </Group>
       {compact ? (
         <Stack gap={0}>
+          {showIdleRecognition && idleRecognition && <IdleRecognitionRow status={idleRecognition} compact />}
           {shownJobs.map(job => (
             <Group
               key={job.job_id}
@@ -187,7 +274,9 @@ export function JobList({ variant = "admin" }: IJobList) {
             </Group>
           ))}
           {listFailure && <ErrorState failure={listFailure} compact />}
-          {(isLoading || (shownJobs.length === 0 && !listFailure)) && <Center py="md">{emptyState}</Center>}
+          {!showIdleRecognition && (isLoading || (shownJobs.length === 0 && !listFailure)) && (
+            <Center py="md">{emptyState}</Center>
+          )}
         </Stack>
       ) : (
         /* Scrolls sideways on a phone instead of clipping the menu at the card edge */
@@ -205,6 +294,9 @@ export function JobList({ variant = "admin" }: IJobList) {
               </Table.Tr>
             </Table.Thead>
             <Table.Tbody>
+              {showIdleRecognition && idleRecognition && (
+                <IdleRecognitionRow status={idleRecognition} compact={false} />
+              )}
               {shownJobs.map(job => (
                 <Table.Tr
                   key={job.job_id}
@@ -254,7 +346,7 @@ export function JobList({ variant = "admin" }: IJobList) {
                   </Table.Td>
                 </Table.Tr>
               )}
-              {(isLoading || (shownJobs.length === 0 && !listFailure)) && (
+              {!showIdleRecognition && (isLoading || (shownJobs.length === 0 && !listFailure)) && (
                 <Table.Tr>
                   <Table.Td colSpan={COLUMNS}>
                     <Center py="md">{emptyState}</Center>

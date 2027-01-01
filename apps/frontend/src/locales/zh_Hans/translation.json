@@ -6699,6 +6699,16 @@
     "importing": "正在导入 {{done}}/{{total}}",
     "viewTasks": "查看全部任务"
   },
+  "idleRecognition": {
+    "title": "空闲自动识别",
+    "stageAigc": "AI 生成图识别",
+    "stageNsfw": "敏感内容识别",
+    "stageVideoFrames": "视频抽帧识别",
+    "stageDefault": "智能识别",
+    "pillLabel": "空闲识别：{{stage}}（剩 {{remaining}}）",
+    "progressDetail": "已完成 {{processed}} / {{total}} · 剩余 {{remaining}} 项",
+    "readonlyHint": "仅在空闲时自动运行，您回来操作时会自动让出资源。"
+  },
   "watermark": {
     "toolbarButton": "去水印",
     "modalTitle": "图片去水印",

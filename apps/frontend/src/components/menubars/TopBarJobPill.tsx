@@ -1,10 +1,11 @@
-import type { JobDetail } from "@librephotos/api-client";
+import type { IdleRecognitionStage, JobDetail } from "@librephotos/api-client";
 import { Button, Group, Loader, Popover, Progress, Stack, Text, UnstyledButton } from "@mantine/core";
 import { useDisclosure } from "@mantine/hooks";
 import { IconPlayerPause } from "@tabler/icons-react";
 import { useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useIdleRecognitionStatusQuery } from "../../api_client/jobs/hooks";
 import { useJobQueue } from "../../hooks/useJobQueue";
 import { CancelJobModal } from "../job/CancelJobModal";
 import { jobTypeLabel } from "../job/jobTypeLabel";
@@ -14,10 +15,25 @@ import { importPercent } from "./ImportJobMenuSection";
 import classes from "./TopBarJobPill.module.css";
 import { jobPercent } from "./WorkerJobMenuSection";
 
+function idleStageLabel(stage: IdleRecognitionStage | null | undefined, t: (key: string) => string): string {
+  switch (stage) {
+    case "aigc":
+      return t("idleRecognition.stageAigc");
+    case "nsfw":
+      return t("idleRecognition.stageNsfw");
+    case "video_frames":
+      return t("idleRecognition.stageVideoFrames");
+    case null:
+    case undefined:
+      return t("idleRecognition.stageDefault");
+  }
+}
+
 export function TopBarJobPill() {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const { busy: workerBusy, job: workerRunningJob } = useJobQueue();
+  const { data: idleRecognition } = useIdleRecognitionStatusQuery();
   const openImports = useOptionalUploadProcessing()?.openImports ?? [];
   const importing = openImports.length > 0;
   const [opened, popover] = useDisclosure(false);
@@ -25,21 +41,33 @@ export function TopBarJobPill() {
   const [jobToCancel, setJobToCancel] = useState<JobDetail | null>(null);
 
   const hasWorkerJob = workerBusy || Boolean(workerRunningJob);
-  if (!hasWorkerJob && !importing) {
+  const hasIdleRecognition = !hasWorkerJob && !importing && Boolean(idleRecognition?.active);
+  if (!hasWorkerJob && !importing && !hasIdleRecognition) {
     return null;
   }
 
-  const paused = Boolean(workerRunningJob?.paused);
-  const percent = hasWorkerJob ? jobPercent(workerRunningJob) : importPercent(openImports);
+  const paused = hasWorkerJob && Boolean(workerRunningJob?.paused);
+  const percent = hasWorkerJob
+    ? jobPercent(workerRunningJob)
+    : importing
+      ? importPercent(openImports)
+      : idleRecognition && idleRecognition.total > 0
+        ? Math.min(100, (idleRecognition.processed / idleRecognition.total) * 100)
+        : null;
   const roundedPercent = percent !== null ? Math.round(percent) : null;
   const baseLabel = hasWorkerJob
     ? workerRunningJob
       ? jobTypeLabel(workerRunningJob, t)
       : t("topBarJob.running")
-    : t("topBarJob.importing", {
-        done: openImports.reduce((acc, item) => acc + (item.progress_current ?? 0), 0),
-        total: openImports.reduce((acc, item) => acc + (item.progress_target ?? 0), 0),
-      });
+    : importing
+      ? t("topBarJob.importing", {
+          done: openImports.reduce((acc, item) => acc + (item.progress_current ?? 0), 0),
+          total: openImports.reduce((acc, item) => acc + (item.progress_target ?? 0), 0),
+        })
+      : t("idleRecognition.pillLabel", {
+          stage: idleStageLabel(idleRecognition?.stage, t),
+          remaining: idleRecognition?.remaining ?? 0,
+        });
   const pillLabel = paused ? `${baseLabel} · ${t("topBarJob.paused")}` : baseLabel;
 
   return (
@@ -57,6 +85,7 @@ export function TopBarJobPill() {
             className={paused ? `${classes.pill} ${classes.pillPaused}` : classes.pill}
             data-testid="topbar-job-pill"
             data-paused={paused ? "true" : "false"}
+            data-idle-recognition={hasIdleRecognition ? "true" : "false"}
             onClick={popover.toggle}
             aria-label={pillLabel}
           >
@@ -83,10 +112,24 @@ export function TopBarJobPill() {
               color={paused ? "orange" : undefined}
               animated={!paused && percent === null}
             />
-            {workerRunningJob && workerRunningJob.progress_target > 0 && (
+            {hasWorkerJob && workerRunningJob && workerRunningJob.progress_target > 0 && (
               <Text size="xs" c="dimmed">
                 {workerRunningJob.progress_current} / {workerRunningJob.progress_target}
               </Text>
+            )}
+            {hasIdleRecognition && idleRecognition && (
+              <>
+                <Text size="xs" c="dimmed" data-testid="topbar-idle-recognition-detail">
+                  {t("idleRecognition.progressDetail", {
+                    processed: idleRecognition.processed,
+                    total: idleRecognition.total,
+                    remaining: idleRecognition.remaining,
+                  })}
+                </Text>
+                <Text size="xs" c="dimmed">
+                  {t("idleRecognition.readonlyHint")}
+                </Text>
+              </>
             )}
             {paused && (
               <Text size="xs" c="dimmed" data-testid="topbar-job-paused-hint">

@@ -58,6 +58,19 @@ class ScheduleStatus(s.Serializer):
     last_auto_run_summary = s.CharField(allow_blank=True)
 
 
+class IdleRecognitionStatusSerializer(s.Serializer):
+    active = s.BooleanField()
+    stage = s.ChoiceField(
+        choices=("aigc", "nsfw", "video_frames"),
+        allow_null=True,
+        required=False,
+    )
+    processed = s.IntegerField(min_value=0)
+    total = s.IntegerField(min_value=0)
+    remaining = s.IntegerField(min_value=0)
+    updated_at = s.CharField(allow_null=True, required=False)
+
+
 class RestoreConnection(s.Serializer):
     comfyui_url = s.CharField(required=False)
 

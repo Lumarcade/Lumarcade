@@ -6571,6 +6571,16 @@
     "importing": "Importing {{done}}/{{total}}",
     "viewTasks": "View all tasks"
   },
+  "idleRecognition": {
+    "title": "Idle auto-recognition",
+    "stageAigc": "AI image check",
+    "stageNsfw": "Sensitive content check",
+    "stageVideoFrames": "Video frame check",
+    "stageDefault": "Smart scan",
+    "pillLabel": "Idle: {{stage}} ({{remaining}} left)",
+    "progressDetail": "Done {{processed}} / {{total}} · {{remaining}} remaining",
+    "readonlyHint": "Runs automatically while idle and yields when you come back."
+  },
   "watermark": {
     "toolbarButton": "Remove watermark",
     "modalTitle": "Image watermark remover",

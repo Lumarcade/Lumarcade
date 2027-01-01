@@ -133,16 +133,55 @@ def scan_photo_review(photo: Photo, user: User) -> MediaReviewSignal | None:
     return signal
 
 
+def _review_stage(photo: Photo) -> str:
+    if photo.video:
+        return "video_frames"
+    if visual_detectors.is_model_installed(NSFW_COMPONENT_ID) and not visual_detectors.is_model_installed(
+        AIGC_COMPONENT_ID
+    ):
+        return "nsfw"
+    return "aigc"
+
+
 def run_idle_review_batch(user: User, limit: int = 30) -> dict[str, Any]:
     """Scan a low-priority batch of unreviewed in-library items for ``user``."""
-    photos = list(pending_review_photos(user)[: max(1, limit)])
+    from api.jobs import idle_scheduler
+
+    pending_qs = pending_review_photos(user)
+    total_pending = pending_qs.count()
+    photos = list(pending_qs[: max(1, limit)])
+    if not photos:
+        idle_scheduler.clear_idle_recognition_state()
+        return {"scanned": 0, "auto_vaulted": 0}
+
     scanned = 0
     auto_vaulted = 0
-    for photo in photos:
-        sig = scan_photo_review(photo, user)
-        if sig is not None:
-            scanned += 1
-            if sig.nsfw_status == NsfwStatus.MOVED_TO_VAULT:
-                auto_vaulted += 1
-    visual_detectors.unload_idle_sessions()
+    first_stage = _review_stage(photos[0])
+    idle_scheduler.write_idle_recognition_state(
+        active=True,
+        stage=first_stage,
+        user_id=user.id,
+        processed=0,
+        total=total_pending,
+        remaining=total_pending,
+    )
+    try:
+        for idx, photo in enumerate(photos, start=1):
+            stage = _review_stage(photo)
+            sig = scan_photo_review(photo, user)
+            if sig is not None:
+                scanned += 1
+                if sig.nsfw_status == NsfwStatus.MOVED_TO_VAULT:
+                    auto_vaulted += 1
+            idle_scheduler.write_idle_recognition_state(
+                active=True,
+                stage=stage,
+                user_id=user.id,
+                processed=idx,
+                total=total_pending,
+                remaining=max(0, total_pending - idx),
+            )
+    finally:
+        visual_detectors.unload_idle_sessions()
+        idle_scheduler.clear_idle_recognition_state()
     return {"scanned": scanned, "auto_vaulted": auto_vaulted}

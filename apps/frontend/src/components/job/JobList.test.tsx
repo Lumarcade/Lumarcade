@@ -101,9 +101,25 @@ const jobsData: { results: (typeof job)[]; failed: boolean; count?: number; miss
   results: [job],
   failed: false,
 };
+const idleRecognitionData: {
+  active: boolean;
+  stage: "aigc" | "nsfw" | "video_frames" | null;
+  processed: number;
+  total: number;
+  remaining: number;
+  updated_at: string | null;
+} = {
+  active: false,
+  stage: null,
+  processed: 0,
+  total: 0,
+  remaining: 0,
+  updated_at: null,
+};
 const refetch = vi.fn<() => Promise<unknown>>();
 
 vi.mock("../../api_client/jobs/hooks", () => ({
+  useIdleRecognitionStatusQuery: () => ({ data: idleRecognitionData }),
   useJobsQuery: (params: { page?: number }, ...rest: unknown[]) => {
     useJobsQuery(params, ...rest);
     if (params.page === jobsData.missingPage) {
@@ -412,5 +428,42 @@ describe("JobList", () => {
     await click(defined(resumeBtn));
     expect(resumeMutate).toHaveBeenCalledWith(78);
     await unmount();
+  });
+
+  it("renders a read-only idle recognition row at the top when active and nothing when inactive", async () => {
+    jobsData.results = [];
+    jobsData.count = 0;
+    idleRecognitionData.active = false;
+
+    const inactive = await render(<JobList variant="mine" />);
+    expect(inactive.container.querySelector('[data-testid="joblist-idle-recognition-row"]')).toBeNull();
+    expect(inactive.container.textContent).toContain(i18n.t("joblist.empty"));
+    await inactive.unmount();
+
+    idleRecognitionData.active = true;
+    idleRecognitionData.stage = "aigc";
+    idleRecognitionData.processed = 4;
+    idleRecognitionData.total = 10;
+    idleRecognitionData.remaining = 6;
+    idleRecognitionData.updated_at = "2027-01-01T16:00:00Z";
+
+    try {
+      const active = await render(<JobList variant="mine" />);
+      const row = active.container.querySelector('[data-testid="joblist-idle-recognition-row"]');
+      expect(row).not.toBeNull();
+      expect(row?.querySelectorAll("td").length).toBe(4);
+      expect(row?.textContent).toContain(i18n.t("idleRecognition.title"));
+      expect(row?.textContent).toContain(i18n.t("idleRecognition.stageAigc"));
+      expect(active.container.textContent).not.toContain(i18n.t("joblist.empty"));
+      expect(active.container.querySelectorAll("[role='progressbar']").length).toBe(1);
+      await active.unmount();
+    } finally {
+      idleRecognitionData.active = false;
+      idleRecognitionData.stage = null;
+      idleRecognitionData.processed = 0;
+      idleRecognitionData.total = 0;
+      idleRecognitionData.remaining = 0;
+      idleRecognitionData.updated_at = null;
+    }
   });
 });

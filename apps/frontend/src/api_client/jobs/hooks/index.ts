@@ -6,6 +6,7 @@ export * from "./useResumeJobMutation";
 export * from "./useCheckFileContentsMutation";
 export * from "./useDeleteJobMutation";
 export * from "./useDownloadPhotosMutation";
+export * from "./useIdleRecognitionStatus";
 export * from "./useFindThingsMutation";
 export * from "./useGenerateAutoAlbumsMutation";
 export * from "./useGenerateCaptionsMutation";

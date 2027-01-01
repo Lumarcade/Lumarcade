@@ -8,6 +8,7 @@ from api.views import (
     recovery,
     diagnostics,
     duplicates,
+    idle_schedule,
     library_health,
     optional_components,
     photo_cover,
@@ -28,6 +29,7 @@ from api.views import (
 )
 
 LOCAL_TOOLS = [
+    path("api/windows/idle-recognition/status/", idle_schedule.IdleRecognitionStatusView.as_view()),
     path("api/windows/optional-components/comfyui/start/", ai_restore.ComfyUIStartView.as_view()),
     path('api/windows/photos/<str:image_hash>/similar/', windows_library.SimilarWindowsView.as_view()),
     path('api/windows/photos/<str:image_hash>/watermark/detect/', windows_watermark.WatermarkDetectView.as_view()),

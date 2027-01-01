@@ -6199,3 +6199,13 @@ export async function fetchYearCompare(
     "year compare",
   );
 }
+
+export async function fetchIdleRecognitionStatus(
+  client: ApiClient,
+): Promise<S.IdleRecognitionStatus> {
+  return parseResponse(
+    S.IdleRecognitionStatus,
+    await client.get<unknown>("/windows/idle-recognition/status/"),
+    "idle recognition status",
+  );
+}

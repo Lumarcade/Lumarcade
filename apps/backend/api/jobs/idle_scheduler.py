@@ -16,6 +16,9 @@ from django.conf import settings
 logger = logging.getLogger(__name__)
 
 STATE_FILENAME = "idle_schedule_state.json"
+IDLE_RECOGNITION_STATE_FILENAME = "idle_recognition_state.json"
+IDLE_RECOGNITION_STALE_SEC = 120.0
+IDLE_RECOGNITION_STAGES = ("aigc", "nsfw", "video_frames")
 DEFAULT_QUIET_HOURS = [2, 3, 4, 5, 6]
 ACTIVITY_WRITE_INTERVAL_SEC = 60.0
 ACTIVE_YIELD_WINDOW_SEC = 300.0
@@ -30,6 +33,7 @@ IGNORED_PREFIXES = (
     "/api/rqavailable",
     "/api/serverstats",
     "/api/admin/idle-schedule",
+    "/api/windows/idle-recognition/status",
     "/api/ai-restore/jobs/",
     "/api/parallel-workers",
     "/api/processing-status",
@@ -42,6 +46,158 @@ IGNORED_PREFIXES = (
 
 def _state_path() -> Path:
     return Path(settings.BASE_DATA) / STATE_FILENAME
+
+
+def _recognition_state_path() -> Path:
+    return Path(settings.BASE_DATA) / IDLE_RECOGNITION_STATE_FILENAME
+
+
+def _inactive_recognition_state() -> dict[str, Any]:
+    return {
+        "active": False,
+        "stage": None,
+        "user_id": None,
+        "processed": 0,
+        "total": 0,
+        "remaining": 0,
+        "updated_ts": 0.0,
+        "updated_at": None,
+    }
+
+
+def _public_recognition_payload(state: dict[str, Any] | None = None) -> dict[str, Any]:
+    if not state or not state.get("active"):
+        return {
+            "active": False,
+            "stage": None,
+            "processed": 0,
+            "total": 0,
+            "remaining": 0,
+            "updated_at": None,
+        }
+    return {
+        "active": True,
+        "stage": state.get("stage"),
+        "processed": int(state.get("processed") or 0),
+        "total": int(state.get("total") or 0),
+        "remaining": int(state.get("remaining") or 0),
+        "updated_at": state.get("updated_at"),
+    }
+
+
+def write_idle_recognition_state(
+    *,
+    active: bool,
+    stage: str | None = None,
+    user_id: int | None = None,
+    processed: int = 0,
+    total: int = 0,
+    remaining: int | None = None,
+    now_ts: float | None = None,
+) -> dict[str, Any]:
+    """Atomically write cross-process idle recognition progress to DATA_DIR."""
+    now = float(now_ts if now_ts is not None else time.time())
+    if active:
+        safe_total = max(0, int(total))
+        safe_processed = max(0, int(processed))
+        safe_remaining = (
+            max(0, int(remaining))
+            if remaining is not None
+            else max(0, safe_total - safe_processed)
+        )
+        safe_stage = stage if stage in IDLE_RECOGNITION_STAGES else "aigc"
+        payload: dict[str, Any] = {
+            "active": True,
+            "stage": safe_stage,
+            "user_id": int(user_id) if user_id is not None else None,
+            "processed": safe_processed,
+            "total": safe_total,
+            "remaining": safe_remaining,
+            "updated_ts": now,
+            "updated_at": datetime.datetime.fromtimestamp(now, tz=datetime.UTC).isoformat(),
+        }
+    else:
+        payload = _inactive_recognition_state()
+        payload["updated_ts"] = now
+
+    path = _recognition_state_path()
+    tmp = path.parent / f"{path.name}.{os.getpid()}.{threading.get_ident()}.tmp"
+    with _lock:
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            tmp.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+            os.replace(tmp, path)
+        except OSError:
+            logger.debug("idle_scheduler: could not persist recognition state", exc_info=True)
+            try:
+                if tmp.exists():
+                    tmp.unlink()
+            except OSError:
+                pass
+    return payload
+
+
+def clear_idle_recognition_state(now_ts: float | None = None) -> dict[str, Any]:
+    """Mark cross-process idle recognition state as inactive."""
+    return write_idle_recognition_state(active=False, now_ts=now_ts)
+
+
+def read_idle_recognition_state(
+    now_ts: float | None = None,
+    *,
+    stale_sec: float = IDLE_RECOGNITION_STALE_SEC,
+) -> dict[str, Any]:
+    """Read cross-process idle recognition state, auto-expiring stale heartbeats."""
+    path = _recognition_state_path()
+    try:
+        if not path.exists():
+            return _inactive_recognition_state()
+        raw = json.loads(path.read_text(encoding="utf-8"))
+        if not isinstance(raw, dict) or not raw.get("active"):
+            return _inactive_recognition_state()
+        updated_ts = float(raw.get("updated_ts") or 0.0)
+        now = float(now_ts if now_ts is not None else time.time())
+        if updated_ts <= 0.0 or (now - updated_ts) > stale_sec:
+            return _inactive_recognition_state()
+        stage = raw.get("stage")
+        safe_stage = stage if stage in IDLE_RECOGNITION_STAGES else "aigc"
+        raw_user_id = raw.get("user_id")
+        safe_user_id = int(raw_user_id) if raw_user_id is not None else None
+        total = max(0, int(raw.get("total") or 0))
+        processed = max(0, int(raw.get("processed") or 0))
+        remaining = max(0, int(raw.get("remaining") if raw.get("remaining") is not None else max(0, total - processed)))
+        updated_at = raw.get("updated_at")
+        if not isinstance(updated_at, str) or not updated_at:
+            updated_at = datetime.datetime.fromtimestamp(updated_ts, tz=datetime.UTC).isoformat()
+        return {
+            "active": True,
+            "stage": safe_stage,
+            "user_id": safe_user_id,
+            "processed": processed,
+            "total": total,
+            "remaining": remaining,
+            "updated_ts": updated_ts,
+            "updated_at": updated_at,
+        }
+    except Exception:
+        logger.debug("idle_scheduler: could not read recognition state", exc_info=True)
+        return _inactive_recognition_state()
+
+
+def get_idle_recognition_status_for_user(
+    user: Any,
+    now_ts: float | None = None,
+) -> dict[str, Any]:
+    """Return non-sensitive idle recognition progress visible to ``user``."""
+    state = read_idle_recognition_state(now_ts=now_ts)
+    if not state.get("active"):
+        return _public_recognition_payload()
+    is_admin = bool(getattr(user, "is_staff", False) or getattr(user, "is_superuser", False))
+    owner_id = state.get("user_id")
+    user_id = getattr(user, "id", None)
+    if not is_admin and (owner_id is None or user_id != owner_id):
+        return _public_recognition_payload()
+    return _public_recognition_payload(state)
 
 
 def _default_state() -> dict[str, Any]:

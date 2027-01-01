@@ -553,6 +553,8 @@ export const jobKeys = {
   /** The caller's upload imports and follow-ups (#2739), with the jobs and photos the upload card follows. */
   uploadStatus: (params: UploadStatusParams) =>
     [...jobRoot, "uploadStatus", params] as const,
+  /** Cross-process idle auto-recognition progress (read-only, Windows extensions). */
+  idleRecognition: () => [...jobRoot, "idleRecognition"] as const,
   /** Whether the worker can take a job (not under `all`: a job change does not always move it). */
   worker: () => ["worker"] as const,
 };

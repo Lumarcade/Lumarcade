@@ -306,3 +306,17 @@ export const PhotoDownloadStatus = PhotoDownloadPending.extend({
   files_total: z.number().nullish(),
 });
 export type PhotoDownloadStatus = z.infer<typeof PhotoDownloadStatus>;
+
+export const IdleRecognitionStage = z.enum(["aigc", "nsfw", "video_frames"]);
+export type IdleRecognitionStage = z.infer<typeof IdleRecognitionStage>;
+
+/** `GET /windows/idle-recognition/status/`: read-only cross-process idle auto-recognition progress. */
+export const IdleRecognitionStatus = z.object({
+  active: z.boolean(),
+  stage: IdleRecognitionStage.nullable().optional(),
+  processed: z.number().int().min(0),
+  total: z.number().int().min(0),
+  remaining: z.number().int().min(0),
+  updated_at: z.string().nullable().optional(),
+});
+export type IdleRecognitionStatus = z.infer<typeof IdleRecognitionStatus>;
