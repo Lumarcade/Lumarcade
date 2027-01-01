@@ -181,6 +181,7 @@ class VaultItemResponse(serializers.Serializer[Any]):
     has_thumb = serializers.BooleanField()
     thumb_url = serializers.CharField(allow_null=True)
     file_url = serializers.CharField()
+    duration_seconds = serializers.FloatField(allow_null=True, required=False, default=None)
 
 
 class VaultItemIdsRequest(serializers.Serializer[Any]):
@@ -238,3 +239,131 @@ class VaultItemNameListResponse(serializers.Serializer[Any]):
 
 class VaultThumbStatusResponse(serializers.Serializer[Any]):
     pending = serializers.IntegerField()
+
+
+class VaultDuplicateGroupResponse(serializers.Serializer[Any]):
+    group_id = serializers.CharField()
+    match_type = serializers.ChoiceField(choices=["exact", "visual"])
+    recommended_keep_id = serializers.IntegerField()
+    items = VaultItemResponse(many=True)
+    total_size = serializers.IntegerField()
+    reclaimable_size = serializers.IntegerField()
+
+
+class VaultDuplicatesResponse(serializers.Serializer[Any]):
+    groups = VaultDuplicateGroupResponse(many=True)
+    total_groups = serializers.IntegerField()
+    total_reclaimable_size = serializers.IntegerField()
+
+
+class VaultDuplicatesResolveRequest(serializers.Serializer[Any]):
+    trash_ids = serializers.ListField(
+        child=serializers.IntegerField(), allow_empty=False
+    )
+    keep_id = serializers.IntegerField(required=False, allow_null=True)
+
+
+class VaultDuplicatesResolveResponse(serializers.Serializer[Any]):
+    trashed = serializers.IntegerField()
+
+
+class VaultWatermarkRemoveResponse(serializers.Serializer[Any]):
+    preview_data_url = serializers.CharField()
+    engine_used = serializers.ChoiceField(choices=["lama_onnx", "opencv_fast"])
+    lama_installed = serializers.BooleanField()
+    fallback_reason = serializers.CharField(allow_null=True)
+    saved = serializers.BooleanField()
+    new_item = VaultItemResponse(allow_null=True, required=False)
+
+
+class VaultAIRestoreStartRequest(serializers.Serializer[Any]):
+    region = serializers.DictField(child=serializers.FloatField(), required=False)
+    start_time = serializers.FloatField(min_value=0, required=False)
+    resolution = serializers.IntegerField(required=False)
+    fps = serializers.IntegerField(min_value=1, max_value=60, required=False)
+    frames = serializers.IntegerField(min_value=1, max_value=241, required=False)
+    prompt = serializers.CharField(required=False, allow_blank=True)
+    negative_prompt = serializers.CharField(required=False, allow_blank=True)
+    seed = serializers.IntegerField(required=False)
+
+
+class VaultAIRestoreStartResponse(serializers.Serializer[Any]):
+    job_id = serializers.CharField()
+
+
+class VaultAIRestoreJobStatusResponse(serializers.Serializer[Any]):
+    job_id = serializers.CharField()
+    item_id = serializers.IntegerField()
+    finished = serializers.BooleanField()
+    failed = serializers.BooleanField()
+    cancelled = serializers.BooleanField()
+    progress_current = serializers.IntegerField()
+    progress_target = serializers.IntegerField()
+    progress_step = serializers.CharField(allow_null=True)
+    result = serializers.DictField()
+    error = serializers.CharField(allow_null=True)
+
+
+class VaultOcrEntryResponse(serializers.Serializer[Any]):
+    item = VaultItemResponse()
+    snippet = serializers.CharField()
+    scanned_at = serializers.CharField(allow_null=True)
+
+
+class VaultOcrListResponse(serializers.Serializer[Any]):
+    items = VaultOcrEntryResponse(many=True)
+    total = serializers.IntegerField()
+    scanned_count = serializers.IntegerField()
+    unscanned_count = serializers.IntegerField()
+    has_more = serializers.BooleanField()
+
+
+class VaultSandboxScanRequest(serializers.Serializer[Any]):
+    item_ids = serializers.ListField(
+        child=serializers.IntegerField(), required=False, allow_empty=True
+    )
+    album_id = serializers.IntegerField(required=False, allow_null=True)
+    limit = ClampedIntegerField(default=20, lowest=1, highest=100)
+    force = serializers.BooleanField(default=False)
+
+
+class VaultOcrScanResponse(serializers.Serializer[Any]):
+    scanned = serializers.IntegerField()
+    errors = serializers.IntegerField()
+    remaining = serializers.IntegerField()
+    total_scanned = serializers.IntegerField()
+
+
+class VaultReviewEntryResponse(serializers.Serializer[Any]):
+    item = VaultItemResponse()
+    aigc_score = serializers.FloatField()
+    aigc_source = serializers.CharField(allow_blank=True)
+    aigc_status = serializers.ChoiceField(choices=["pending", "confirmed", "ignored"])
+    scanned_at = serializers.CharField(allow_null=True)
+
+
+class VaultReviewListResponse(serializers.Serializer[Any]):
+    items = VaultReviewEntryResponse(many=True)
+    total = serializers.IntegerField()
+    unscanned_count = serializers.IntegerField()
+    aigc_model_installed = serializers.BooleanField()
+    has_more = serializers.BooleanField()
+
+
+class VaultReviewScanResponse(serializers.Serializer[Any]):
+    scanned = serializers.IntegerField()
+    errors = serializers.IntegerField()
+    remaining = serializers.IntegerField()
+    aigc_model_installed = serializers.BooleanField()
+
+
+class VaultReviewActionRequest(serializers.Serializer[Any]):
+    item_ids = serializers.ListField(
+        child=serializers.IntegerField(), allow_empty=False
+    )
+    action = serializers.ChoiceField(choices=["confirm", "ignore", "reset", "trash"])
+
+
+class VaultReviewActionResponse(serializers.Serializer[Any]):
+    updated = serializers.IntegerField()
+    action = serializers.CharField()
