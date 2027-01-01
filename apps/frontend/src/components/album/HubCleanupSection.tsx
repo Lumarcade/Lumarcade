@@ -1,32 +1,60 @@
 import { IconCopy, IconFile, IconReport, IconTrash } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
+import { useTrashCountQuery } from "../../api_client/photos/hooks/useTrashCountQuery";
 import { isPrivateDoor } from "../../util/privateDoor";
 import { AlbumSectionHeading } from "./AlbumSection";
 import classes from "./AlbumSection.module.css";
-import { HubLink } from "./HubLink";
+import { HubTile } from "./HubTile";
 import { SwipeCleanupEntry } from "./SwipeCleanup";
 
 export function HubCleanupSection() {
   const { t } = useTranslation();
   const door = isPrivateDoor();
+  const { data: trashCount } = useTrashCountQuery();
+
   return (
     <section>
       <AlbumSectionHeading title={t("hub.cleanup")} />
-      <div className={classes.hubGrid}>
+      <div className={classes.cleanupGrid} data-testid="hub-cleanup-grid">
         {!door && (
           <>
-            <div className={classes.swipeTile}>
-              <SwipeCleanupEntry />
-            </div>
-            <div className={classes.swipeTile}>
-              <SwipeCleanupEntry blurry />
-            </div>
-            <HubLink to="/organizing/duplicates" label={t("hub.duplicates")} icon={IconCopy} />
-            <HubLink to="/large-files" label={t("hub.large")} icon={IconFile} />
-            <HubLink to="/organizing/integrity" label={t("hub.integrity")} icon={IconReport} />
+            <SwipeCleanupEntry variant="tile" />
+            <SwipeCleanupEntry blurry variant="tile" />
+            <HubTile
+              to="/organizing/duplicates"
+              label={t("hub.duplicates")}
+              description={t("hub.duplicatesDesc")}
+              icon={IconCopy}
+              accent="secondary"
+              testId="hub-cleanup-duplicates"
+            />
+            <HubTile
+              to="/large-files"
+              label={t("hub.large")}
+              description={t("hub.largeDesc")}
+              icon={IconFile}
+              accent="info"
+              testId="hub-cleanup-large"
+            />
+            <HubTile
+              to="/organizing/integrity"
+              label={t("hub.integrity")}
+              description={t("hub.integrityDesc")}
+              icon={IconReport}
+              accent="neutral"
+              testId="hub-cleanup-integrity"
+            />
           </>
         )}
-        <HubLink to="/deleted" label={t("photos.deleted")} icon={IconTrash} />
+        <HubTile
+          to="/deleted"
+          label={t("photos.deleted")}
+          description={t("hub.trashDesc")}
+          icon={IconTrash}
+          accent="danger"
+          count={trashCount && trashCount > 0 ? trashCount : undefined}
+          testId="hub-cleanup-deleted"
+        />
       </div>
     </section>
   );

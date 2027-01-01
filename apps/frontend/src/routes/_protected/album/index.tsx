@@ -1,15 +1,23 @@
-import { Group, Skeleton, Stack, Text } from "@mantine/core";
-import { IconFolder, IconLibrary, IconStar } from "@tabler/icons-react";
+import { Photoset } from "@librephotos/api-client";
+import { Group, Skeleton, Stack } from "@mantine/core";
+import { IconFolder, IconLibrary, IconPhoto, IconStar } from "@tabler/icons-react";
 import { createFileRoute } from "@tanstack/react-router";
 import clsx from "clsx";
+import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
-import { useFetchUserAlbumsQuery, useFolderCoverQuery } from "../../../api_client/albums/hooks";
-import { AlbumSection, AlbumSectionHeading, HUB_CARD_WIDTH } from "../../../components/album/AlbumSection";
+import {
+  useFetchDateAlbumsQuery,
+  useFetchUserAlbumsQuery,
+  useFolderCoverQuery,
+} from "../../../api_client/albums/hooks";
+import { useFetchRecentlyAddedPhotosQuery } from "../../../api_client/photos/hooks/useFetchRecentlyAddedPhotosQuery";
+import { useFetchCountStatsQuery } from "../../../api_client/stats/hooks";
+import { AlbumSectionHeading, HUB_CARD_WIDTH, SectionEmpty } from "../../../components/album/AlbumSection";
 import classes from "../../../components/album/AlbumSection.module.css";
 import { HubCategoriesSection } from "../../../components/album/HubCategoriesSection";
 import { HubCleanupSection } from "../../../components/album/HubCleanupSection";
 import { HubDeferredSection } from "../../../components/album/HubDeferredSection";
-import { HubLink } from "../../../components/album/HubLink";
+import { HubFrequentCard } from "../../../components/album/HubFrequentCard";
 import { HubPeopleSection } from "../../../components/album/HubPeopleSection";
 import { HubPlacesSection } from "../../../components/album/HubPlacesSection";
 import { NewAlbumButton } from "../../../components/album/NewAlbumButton";
@@ -21,6 +29,7 @@ import { useListFailure } from "../../../components/common/useListFailure";
 import { PageBody } from "../../../components/PageBody";
 import { PageHeader } from "../../../components/PageHeader";
 import { ModalAlbumShare } from "../../../components/sharing/ModalAlbumShare";
+import { folderProblemText } from "../../../util/folderProblem";
 
 /** How many albums the hub's row holds: one line of up to five on a wide screen; a phone swipes through all of them. */
 const HUB_ROW_MAX = 12;
@@ -39,16 +48,30 @@ function AlbumExplore() {
   const foldersFailure = useListFailure(foldersQuery);
   const folders = foldersQuery.data?.results ?? [];
   const folderCount = foldersQuery.data?.next ? foldersQuery.data.count : folders.length;
+  const folderCover = folders.find(folder => folder.cover_photo?.image_hash)?.cover_photo;
 
-  // Each folder's newest photo, so the Folders card is a collage like the others
-  const foldersPreview = folders.map(folder => ({
-    id: folder.path,
-    title: folder.name,
-    photoCount: folder.photo_count,
-    coverUrl: folder.cover_photo?.image_hash,
-    isVideo: folder.cover_photo?.video,
-    linkTo: `/album/folder/${encodeURIComponent(folder.path)}`,
-  }));
+  const countStatsQuery = useFetchCountStatsQuery();
+  const totalCount = countStatsQuery.data?.num_photos ?? 0;
+
+  const recentQuery = useFetchRecentlyAddedPhotosQuery();
+  const allCover = recentQuery.data?.results[0];
+  const allCoverHash = allCover?.id ?? folderCover?.image_hash;
+  const allCoverIsVideo = allCover ? allCover.type === "video" : folderCover?.video;
+
+  const favoritesQuery = useFetchDateAlbumsQuery({ photosetType: Photoset.FAVORITES });
+  const { favoriteCount, favoriteCover } = useMemo(() => {
+    const groups = favoritesQuery.data ?? [];
+    let count = 0;
+    let first: { id: string; isVideo?: boolean } | undefined;
+    for (const group of groups) {
+      count += group.numberOfItems ?? 0;
+      if (!first) {
+        const candidate = group.items.find(item => item && !item.isTemp && item.id);
+        if (candidate) first = { id: candidate.id, isVideo: candidate.type === "video" };
+      }
+    }
+    return { favoriteCount: count, favoriteCover: first };
+  }, [favoritesQuery.data]);
 
   return (
     <>
@@ -59,23 +82,41 @@ function AlbumExplore() {
         <Stack gap={40}>
           <section>
             <AlbumSectionHeading title={t("hub.frequent")} />
-            <div className={classes.hubGrid}>
-              <HubLink to="/" label={t("hub.all")} icon={IconLibrary} />
-              <HubLink to="/favorites" label={t("sidemenu.favorites")} icon={IconStar} />
-              <AlbumSection
-                title={t("explore.localFolders")}
-                icon={<IconFolder size={20} stroke={1.5} />}
-                albums={foldersPreview}
-                viewAllLink="/album/folder"
-                isLoading={foldersQuery.isLoading}
-                error={foldersFailure}
-                count={folderCount}
+            <div className={classes.frequentGrid} data-testid="hub-frequent-grid">
+              <HubFrequentCard
+                to="/"
+                label={t("hub.all")}
+                icon={IconLibrary}
+                countLabel={t("hub.itemCount", { count: totalCount })}
+                coverHash={allCoverHash}
+                isVideo={allCoverIsVideo}
+                isLoading={countStatsQuery.isLoading && recentQuery.isLoading}
+                testId="hub-frequent-all"
+              />
+              <HubFrequentCard
+                to="/favorites"
+                label={t("sidemenu.favorites")}
+                icon={IconStar}
+                countLabel={t("hub.itemCount", { count: favoriteCount })}
+                coverHash={favoriteCover?.id}
+                isVideo={favoriteCover?.isVideo}
+                isLoading={favoritesQuery.isLoading}
+                testId="hub-frequent-favorites"
+              />
+              <HubFrequentCard
+                to="/album/folder"
+                label={t("explore.localFolders")}
+                icon={IconFolder}
                 countLabel={t("explore.folderCount", { count: folderCount })}
-                variant="card"
+                coverHash={folderCover?.image_hash}
+                isVideo={folderCover?.video}
+                errorText={folderProblemText(t, foldersFailure?.code ?? null)}
+                isLoading={foldersQuery.isLoading}
+                testId="hub-frequent-folders"
               />
             </div>
             <Stack mt="lg">
-              {/* My Albums - using UserAlbumCard component + NewAlbumButton */}
+              {/* My Albums - compact single-row empty state or aligned grid */}
               <div className={classes.section}>
                 <Group justify="space-between" align="center" wrap="wrap" gap="xs">
                   <AlbumSectionHeading
@@ -95,18 +136,14 @@ function AlbumExplore() {
                 ) : userAlbumsFailure ? (
                   <ErrorState failure={userAlbumsFailure} compact />
                 ) : !userAlbums || userAlbums.length === 0 ? (
-                  <div className={classes.emptyState}>
-                    <Stack gap={4} align="center">
-                      <Text c="dimmed">{t("explore.noAlbums")}</Text>
-                      {/* How to make one: there is no "new album" button */}
-                      <Text c="dimmed" size="sm" ta="center">
-                        {t("emptystate.useralbums.description")}
-                      </Text>
-                    </Stack>
+                  <div data-testid="hub-my-albums-empty">
+                    <SectionEmpty
+                      icon={<IconPhoto size={18} stroke={1.6} />}
+                      title={t("explore.noAlbums")}
+                      description={t("emptystate.useralbums.description")}
+                    />
                   </div>
                 ) : (
-                  // The same grid as the Collections under it, first line only: one card width on the hub
-                  // (a phone scrolls the row sideways through more of them)
                   <div className={clsx(classes.hubGrid, classes.hubRow)}>
                     {userAlbums.slice(0, HUB_ROW_MAX).map(album => (
                       <UserAlbumCard

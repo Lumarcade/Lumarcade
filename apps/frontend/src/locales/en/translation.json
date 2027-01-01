@@ -878,7 +878,20 @@
     "sort": "Sort",
     "original": "Original proportions",
     "square": "Square",
-    "private": "Recommendations are unavailable in private space."
+    "private": "Recommendations are unavailable in private space.",
+    "itemCount": "{{count}} items",
+    "placesEmptyTitle": "No places yet",
+    "placesEmptyDesc": "Items with GPS coordinates will automatically build your map here.",
+    "smartDiscovery": "Smart discovery",
+    "ocrDesc": "Search text and receipts inside images",
+    "aigcDesc": "Review suspected AI-generated items",
+    "nsfwDesc": "Review sensitive items and vault suggestions",
+    "swipeCleanupDesc": "Swipe quickly to keep or trash items",
+    "blurryCleanupDesc": "Screen suspected blurry or soft items",
+    "duplicatesDesc": "Merge duplicates and similar images",
+    "largeDesc": "Find large items taking up storage",
+    "integrityDesc": "Check missing or corrupted files",
+    "trashDesc": "Restore or permanently delete items"
   },
   "sidemenu": {
     "name": "Lumarcade",

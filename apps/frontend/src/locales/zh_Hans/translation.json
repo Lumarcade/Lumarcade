@@ -904,7 +904,20 @@
     "sort": "排序",
     "original": "原始比例",
     "square": "方格",
-    "private": "私密空间中不展示推荐内容。"
+    "private": "私密空间中不展示推荐内容。",
+    "itemCount": "{{count}} 个项目",
+    "placesEmptyTitle": "暂无定位足迹",
+    "placesEmptyDesc": "扫描含 GPS 信息的项目后，将在这里自动生成足迹地图。",
+    "smartDiscovery": "智能发现",
+    "ocrDesc": "搜索图片中的文字与票据",
+    "aigcDesc": "审阅疑似 AI 生成内容",
+    "nsfwDesc": "审阅敏感内容与私密建议",
+    "swipeCleanupDesc": "左右滑动快速保留或移入回收站",
+    "blurryCleanupDesc": "集中筛查疑似失焦模糊的项目",
+    "duplicatesDesc": "合并重复并清理相似图",
+    "largeDesc": "查找占用空间较大的项目",
+    "integrityDesc": "检查缺失与异常文件",
+    "trashDesc": "恢复或彻底清理已删除项目"
   },
   "sidemenu": {
     "name": "Lumarcade",

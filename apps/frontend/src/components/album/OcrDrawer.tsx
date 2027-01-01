@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 import { useOcrDrawer } from "../../api_client/integrity/hooks";
 import { mediaUrl } from "../../api_client/media/mediaUrl";
 import { Lightbox } from "../lightbox";
+import { HubTile } from "./HubTile";
 
 type Kind = "all" | "screenshots" | "documents";
 const kinds: Kind[] = ["all", "screenshots", "documents"];
@@ -89,19 +90,15 @@ export function OcrDrawerEntry() {
   const [opened, { open, close }] = useDisclosure(false);
   return (
     <>
-      <UnstyledButton
-        p="md"
+      <HubTile
+        icon={IconTextRecognition}
+        label={t("windowsLibrary.ocrTitle")}
+        description={t("hub.ocrDesc")}
+        accent="info"
         onClick={open}
-        style={{ borderRadius: "var(--mantine-radius-lg)", background: "var(--app-surface-1)" }}
-      >
-        <Group gap="xs">
-          <IconTextRecognition size={20} stroke={1.75} />
-          <Text fw={600} size="sm">
-            {t("windowsLibrary.ocrTitle")}
-          </Text>
-        </Group>
-      </UnstyledButton>
-      <OcrDrawer opened={opened} onClose={close} />
+        testId="hub-tile-ocr"
+      />
+      {opened && <OcrDrawer opened={opened} onClose={close} />}
     </>
   );
 }

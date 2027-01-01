@@ -1,5 +1,6 @@
 import { Alert, Button, Group, Image, Modal, Progress, Select, Stack, Text } from "@mantine/core";
 import { useDisclosure } from "@mantine/hooks";
+import { IconBlur, IconSwipe } from "@tabler/icons-react";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { fetchCleanupPool } from "../../api_client/integrity/hooks";
@@ -8,19 +9,38 @@ import { useMarkPhotosDeletedMutation } from "../../api_client/photos/hooks";
 import { useVaultStatusQuery } from "../../api_client/vault/hooks";
 import { isPrivateDoor, privateAlbumUrl } from "../../util/privateDoor";
 import { MoveToVaultModal } from "../vault/MoveToVaultModal";
+import { HubTile } from "./HubTile";
 
 type Card = { image_hash: string; video: boolean };
 type Action = "trash" | "keep" | "private";
 
-export function SwipeCleanupEntry({ blurry = false }: { blurry?: boolean } = {}) {
+export function SwipeCleanupEntry({
+  blurry = false,
+  variant = "button",
+}: {
+  blurry?: boolean;
+  variant?: "button" | "tile";
+} = {}) {
   const { t } = useTranslation();
   const [opened, { open, close }] = useDisclosure(false);
   if (isPrivateDoor()) return null;
+  const label = blurry ? t("windowsCleanup.blurry") : t("windowsCleanup.title");
   return (
     <>
-      <Button variant="light" onClick={open}>
-        {blurry ? t("windowsCleanup.blurry") : t("windowsCleanup.title")}
-      </Button>
+      {variant === "tile" ? (
+        <HubTile
+          icon={blurry ? IconBlur : IconSwipe}
+          label={label}
+          description={blurry ? t("hub.blurryCleanupDesc") : t("hub.swipeCleanupDesc")}
+          accent={blurry ? "warning" : "primary"}
+          onClick={open}
+          testId={blurry ? "hub-cleanup-blurry" : "hub-cleanup-swipe"}
+        />
+      ) : (
+        <Button variant="light" onClick={open}>
+          {label}
+        </Button>
+      )}
       {opened && <SwipeCleanup initialPool={blurry ? "blurry" : "recent"} onClose={close} />}
     </>
   );
