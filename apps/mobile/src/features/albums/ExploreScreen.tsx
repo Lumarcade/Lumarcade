@@ -237,6 +237,29 @@ export function ExploreScreen() {
           <Icon name="viewAll" size={18} color={theme.muted} />
         </Pressable>
 
+        <Pressable
+          testID="collections-movie-library"
+          onPress={() => router.push("/movies" as Href)}
+          style={{
+            marginHorizontal: 16,
+            marginBottom: 8,
+            paddingHorizontal: 14,
+            paddingVertical: 12,
+            borderRadius: 14,
+            backgroundColor: theme.card,
+            flexDirection: "row",
+            alignItems: "center",
+            gap: 12,
+          }}
+        >
+          <Icon name="film" size={20} color={theme.brand} />
+          <View style={{ flex: 1 }}>
+            <Text style={{ color: theme.text, fontSize: 15, fontWeight: "600" }}>{t("explore.movieLibrary")}</Text>
+            <Text style={{ color: theme.muted, fontSize: 12, marginTop: 2 }}>{t("explore.movieLibraryHint")}</Text>
+          </View>
+          <Icon name="viewAll" size={18} color={theme.muted} />
+        </Pressable>
+
         <ExploreSection
           sectionKey="user"
           title={t("explore.myAlbums")}
