@@ -1,6 +1,6 @@
 import { PigPhoto } from "@librephotos/api-client";
 import { MantineProvider } from "@mantine/core";
-import React, { act } from "react";
+import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import i18n from "../../i18n";
@@ -20,6 +20,7 @@ const stubs = vi.hoisted(() => ({
 vi.mock("@tanstack/react-router", () => ({ useLocation: () => ({ pathname: "/deleted" }) }));
 vi.mock("../../api_client/photos/hooks", () => ({
   useMarkPhotosDeletedMutation: () => ({ mutate: () => undefined }),
+  useSetOutOfLibraryMutation: () => ({ mutate: () => undefined, isPending: false }),
   usePurgeDeletedPhotosMutation: (options: PurgeOptions) => {
     stubs.options = options;
     return { mutate: stubs.purge, isPending: false };
@@ -84,7 +85,7 @@ async function confirmDelete() {
 describe("TrashcanActions' Delete permanently", () => {
   it("sends the number of photos the user confirmed and the listing's snapshot and digest with a select all", async () => {
     await render(allOfTwo);
-    await act(async () => button("Delete 2 photos permanently").click());
+    await act(async () => button("Delete 2 items permanently").click());
     await confirmDelete();
 
     expect(stubs.purge).toHaveBeenCalledTimes(1);
@@ -97,13 +98,13 @@ describe("TrashcanActions' Delete permanently", () => {
 
   it("asks again with the count the server holds when the trash changed, and sends that count and snapshot", async () => {
     await render(allOfTwo);
-    await act(async () => button("Delete 2 photos permanently").click());
+    await act(async () => button("Delete 2 items permanently").click());
     await confirmDelete();
 
     await act(async () => stubs.options.onSelectionChanged?.({ count: 3, snapshot: NOW }));
 
-    expect(document.body.textContent).toContain("Delete 3 photos permanently?");
-    expect(document.body.textContent).toContain("3 photos match the selection now");
+    expect(document.body.textContent).toContain("Delete 3 items permanently?");
+    expect(document.body.textContent).toContain("3 items match the selection now");
     await confirmDelete();
     expect(stubs.purge).toHaveBeenCalledTimes(2);
     expect(defined(stubs.purge.mock.calls[1])[0].bound).toEqual({
