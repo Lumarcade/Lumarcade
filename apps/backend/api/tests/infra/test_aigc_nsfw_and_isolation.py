@@ -177,6 +177,25 @@ class AigcAndNsfwTests(TestCase):
     def test_optional_components_registered(self) -> None:
         self.assertIn("aigc_detector", COMPONENTS)
         self.assertIn("nsfw_detector", COMPONENTS)
+        nsfw_spec = COMPONENTS["nsfw_detector"]
+        self.assertIn("onnx-community/nsfw_image_detection-ONNX", nsfw_spec.source_url)
+        self.assertTrue(nsfw_spec.source_url.endswith("/onnx/model_quantized.onnx"))
+
+    def test_nsfw_vit_preprocessing_normalization(self) -> None:
+        gray_path = str(Path(self.tmp.name) / "gray.png")
+        white_path = str(Path(self.tmp.name) / "white.png")
+        Image.new("RGB", (32, 32), (128, 128, 128)).save(gray_path)
+        Image.new("RGB", (32, 32), (255, 255, 255)).save(white_path)
+
+        gray_t = visual_detectors._preprocess_image(
+            gray_path, mean=visual_detectors.VIT_MEAN, std=visual_detectors.VIT_STD
+        )
+        white_t = visual_detectors._preprocess_image(
+            white_path, mean=visual_detectors.VIT_MEAN, std=visual_detectors.VIT_STD
+        )
+        self.assertEqual(gray_t.shape, (1, 3, 224, 224))
+        self.assertAlmostEqual(float(gray_t.mean()), (128.0 / 255.0 - 0.5) / 0.5, places=4)
+        self.assertAlmostEqual(float(white_t.mean()), 1.0, places=4)
 
     def test_aigc_metadata_detects_comfyui_and_mp4_c2pa(self) -> None:
         png = self._create_comfy_png("comfy.png")

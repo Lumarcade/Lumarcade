@@ -141,6 +141,10 @@ def _resolve_expected_sha256(spec: ComponentSpec, override: str | None) -> str |
         from .registry import LANDMARK_SHA256
 
         return LANDMARK_SHA256
+    if spec.id == "nsfw_detector":
+        from .registry import NSFW_DETECTOR_SHA256
+
+        return NSFW_DETECTOR_SHA256
     if override:
         return override.lower().strip()
     env_key = f"LUMARCADE_COMPONENT_SHA256_{spec.id.upper()}"

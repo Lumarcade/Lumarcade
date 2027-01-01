@@ -84,6 +84,14 @@ class OptionalComponentsTests(APITestCase):
                 )
                 self.assertEqual(invalid["status"], "error")
                 self.assertIn("Checksum mismatch", invalid["error"])
+                invalid_nsfw = manager.start_install(
+                    "nsfw_detector", source_url_override=url, expected_sha256=digest, sync=True
+                )
+                self.assertEqual(invalid_nsfw["status"], "error")
+                self.assertIn("Checksum mismatch", invalid_nsfw["error"])
+                self.assertFalse(
+                    (Path(tmpdir) / "components" / "nsfw_detector" / "nsfw_detector.onnx").exists()
+                )
                 self.assertTrue(
                     (Path(tmpdir) / "components" / "cloudflared" / "cloudflared.exe").is_file()
                 )

@@ -87,17 +87,29 @@ def _get_session(component_id: str) -> Any | None:
     return session
 
 
-def _preprocess_image(image_path: str, size: int = DEFAULT_INPUT_SIZE) -> Any:
+IMAGENET_MEAN = (0.485, 0.456, 0.406)
+IMAGENET_STD = (0.229, 0.224, 0.225)
+VIT_MEAN = (0.5, 0.5, 0.5)
+VIT_STD = (0.5, 0.5, 0.5)
+
+
+def _preprocess_image(
+    image_path: str,
+    size: int = DEFAULT_INPUT_SIZE,
+    *,
+    mean: tuple[float, float, float] = IMAGENET_MEAN,
+    std: tuple[float, float, float] = IMAGENET_STD,
+) -> Any:
     import numpy as np
     from PIL import Image
 
     with Image.open(image_path) as img:
         rgb = img.convert("RGB").resize((size, size))
         arr = np.asarray(rgb, dtype=np.float32) / 255.0
-    # Standard ImageNet normalization, NCHW layout.
-    mean = np.array([0.485, 0.456, 0.406], dtype=np.float32)
-    std = np.array([0.229, 0.224, 0.225], dtype=np.float32)
-    arr = (arr - mean) / std
+    # Default ImageNet normalization (ViT models use mean/std 0.5), NCHW layout.
+    mean_arr = np.array(mean, dtype=np.float32)
+    std_arr = np.array(std, dtype=np.float32)
+    arr = (arr - mean_arr) / std_arr
     return np.transpose(arr, (2, 0, 1))[None, ...]
 
 
@@ -132,7 +144,10 @@ def _score_single(component_id: str, image_path: str) -> float | None:
         return None
     try:
         inp = session.get_inputs()[0]
-        tensor = _preprocess_image(image_path, DEFAULT_INPUT_SIZE)
+        if component_id == NSFW_COMPONENT_ID:
+            tensor = _preprocess_image(image_path, DEFAULT_INPUT_SIZE, mean=VIT_MEAN, std=VIT_STD)
+        else:
+            tensor = _preprocess_image(image_path, DEFAULT_INPUT_SIZE)
         outputs = session.run(None, {inp.name: tensor})
         return _extract_probability(outputs)
     except Exception:

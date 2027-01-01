@@ -17,6 +17,7 @@ class ComponentSpec:
 
 
 LANDMARK_SHA256 = "7d6e82dee82a1dca5fbddb282b3cc74571833a530de317fc22ae325c3358beeb"
+NSFW_DETECTOR_SHA256 = "d9afb1e057104e6cc8616d174f0f6a8b8b0389c839eea7d5efa4bdf1a77efd27"
 
 COMPONENTS: dict[str, ComponentSpec] = {
     "portrait_landmarks": ComponentSpec(
@@ -59,8 +60,8 @@ COMPONENTS: dict[str, ComponentSpec] = {
         id="nsfw_detector",
         name="NSFW local safety detector (ONNX)",
         description="Optional lightweight ONNX model to flag sensitive photos and video frames locally.",
-        source_url="https://huggingface.co/Falconsai/nsfw_image_detection/resolve/main/onnx/model.onnx",
-        estimated_size_mb=85,
+        source_url="https://huggingface.co/onnx-community/nsfw_image_detection-ONNX/resolve/main/onnx/model_quantized.onnx",
+        estimated_size_mb=84,
         binary_relpath="nsfw_detector.onnx",
         kind="binary",
     ),
