@@ -100,6 +100,30 @@ class PrivateDoorTest(APITestCase):
             self.day_ids(self.private_get(self.day_url)), [str(self.private.pk)]
         )
 
+    def test_tag_cards_only_count_and_cover_private_photos(self) -> None:
+        from api.models import Tag
+
+        public = Tag.objects.create(owner=self.user, name="public only")
+        public.photos.add(self.library)
+        mixed = Tag.objects.create(owner=self.user, name="mixed")
+        mixed.photos.add(self.library, self.private)
+        library_response = self.client.get("/api/tags/")
+        self.assertEqual(library_response.status_code, 200, library_response.content)
+        self.assertEqual(
+            {card["name"] for card in library_response.json()["results"]},
+            {"mixed", "public only"},
+        )
+        self.open_door()
+        response = self.private_get("/api/tags/")
+        self.assertEqual(response.status_code, 200, response.content)
+        cards = response.json()["results"]
+        self.assertEqual([card["name"] for card in cards], ["mixed"])
+        self.assertEqual(cards[0]["photo_count"], 1)
+        self.assertEqual(
+            [photo["image_hash"] for photo in cards[0]["cover_photos"]],
+            [self.private.image_hash],
+        )
+
     def test_windows_cleanup_and_similarity_do_not_cross_the_door(self):
         self.open_door()
         from api.models.duplicate import Duplicate
@@ -107,14 +131,23 @@ class PrivateDoorTest(APITestCase):
         group = Duplicate.objects.create(owner=self.library.owner)
         group.photos.add(self.library, self.private)
         response = self.private_get(f"/api/windows/smart-pick/?kind=duplicate&group={group.pk}")
-        self.assertEqual(response.status_code, 204)
-        self.assertEqual(self.private_get("/api/windows/cleanup/?pool=blurry").json()["items"], [])
+        self.assertEqual(response.status_code, 403)
+        self.assertEqual(self.private_get("/api/windows/cleanup/?pool=blurry").status_code, 403)
         response = self.private_get("/api/windows/cleanup/")
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.json()["items"], [])
+        self.assertEqual(response.status_code, 403)
         for photo in (self.private, self.library):
             response = self.private_get(f"/api/windows/photos/{photo.image_hash}/similar/")
-            self.assertEqual(response.status_code, 404)
+            self.assertEqual(response.status_code, 403)
+
+        for url in (
+            "/api/photos/ocr-drawer/",
+            "/api/photos/video-date-repair/",
+            "/api/windows/blind-box/",
+            "/api/windows/year-compare/",
+            "/api/windows/story/",
+        ):
+            with self.subTest(url=url):
+                self.assertEqual(self.private_get(url).status_code, 403)
 
     def test_windows_face_rebuild_is_blocked_on_private_door(self):
         self.user.is_staff = True

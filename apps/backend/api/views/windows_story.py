@@ -15,7 +15,7 @@ from api.drf.request_user import request_user
 from api.models.album_user import AlbumUser
 from api.photos.selection import build_photo_queryset
 from api.serializers.windows import StoryDraft, StoryRequest
-from api.views.windows_library import library_photos
+from api.views.windows_library import LibraryDoorOnly, library_photos
 
 LIMIT = 60
 
@@ -31,7 +31,7 @@ def describe(row):
 
 
 class WindowsStoryView(APIView):
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, LibraryDoorOnly]
 
     def get(self, request):
         visible = (

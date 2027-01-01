@@ -3,7 +3,7 @@ from collections.abc import Callable, Iterable
 from typing import Any
 
 from django.db import transaction
-from django.db.models import Prefetch, Q, QuerySet
+from django.db.models import Count, Prefetch, Q, QuerySet
 from drf_spectacular.utils import extend_schema
 from rest_framework import filters, mixins, viewsets
 from rest_framework.decorators import action
@@ -20,6 +20,8 @@ from api.drf.request_user import request_user
 from api.jobs.queue import enqueue_task
 from api.metadata import edits
 from api.models import Photo, Tag
+from api.models.photo import visible_photo_q
+from api.models.scopes import private_door_open
 from api.models.user import User
 from api.photos.selection import build_photo_queryset
 from api.serializers.tag import (
@@ -78,6 +80,15 @@ class TagViewSet(
             return Tag.objects.none()
 
         queryset = Tag.objects.owned_by(user)
+
+        if private_door_open():
+            queryset = queryset.annotate(
+                private_photo_count=Count(
+                    "photos",
+                    filter=visible_photo_q("photos__") & Q(photos__owner=user),
+                    distinct=True,
+                )
+            ).filter(private_photo_count__gt=0)
 
         if self.action == "list":
             # "Tags of this photo" on the list only: on a tag album's detail

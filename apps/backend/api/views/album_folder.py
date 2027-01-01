@@ -21,6 +21,7 @@ from api.drf.pagination import PAGE_PARAMETERS, PaginatedViewMixin
 from api.drf.params import parse_query
 from api.drf.request_user import request_user
 from api.models.photo import Photo
+from api.models.scopes import private_door_open
 from api.models.user import User
 from api.photos.allowed_folders import UnpluggedDrives, place_problem, top_folders
 from api.photos.paths import (
@@ -92,7 +93,9 @@ def _check_access(user: User, base_path: str, is_admin: bool) -> None:
         if not in_library and place_problem(base_path) is not None:
             raise PermissionDenied("Access denied")
         if _is_excluded(base_path, excluded_folders(user)):
-            raise PermissionDenied("Access denied - folder is excluded from your library")
+            raise PermissionDenied(
+                "Access denied - folder is excluded from your library"
+            )
         return
 
     if not roots:
@@ -295,8 +298,18 @@ class FolderNavigationViewSet(PaginatedViewMixin, viewsets.ViewSet):
             self.paginate_queryset([])
             return self._folder_response(None, None, [], [])
 
-        include_empty = bool(params.get("include_empty", False))
+        include_empty = (
+            bool(params.get("include_empty", False)) and not private_door_open()
+        )
         roots = _readable_roots(user, is_admin)
+        if private_door_open():
+            roots = [
+                root
+                for root, count in zip(
+                    roots, _photo_counts(user, [("", root, 0) for root in roots])
+                )
+                if count
+            ]
 
         # The default is worked out even when a path is given: a user without a
         # scan directory is refused here for an explicit path too.
@@ -304,7 +317,16 @@ class FolderNavigationViewSet(PaginatedViewMixin, viewsets.ViewSet):
         base_path = params.get("path", default_path)
         if base_path is None:
             # Several library folders (#123): they are the top of the tree.
-            page_entries = self.paginate_queryset(_root_entries(user))
+            root_entries = _root_entries(user)
+            if private_door_open():
+                root_entries = [
+                    entry
+                    for entry, count in zip(
+                        root_entries, _photo_counts(user, root_entries)
+                    )
+                    if count
+                ]
+            page_entries = self.paginate_queryset(root_entries)
             subfolders = (
                 _folder_listing(user, page_entries, include_empty=include_empty)
                 if page_entries
@@ -316,6 +338,8 @@ class FolderNavigationViewSet(PaginatedViewMixin, viewsets.ViewSet):
         # a directory" for paths the caller may not see, which made this an
         # existence oracle for the whole filesystem.
         _check_access(user, base_path, is_admin)
+        if private_door_open() and not _photo_counts(user, [("", base_path, 0)])[0]:
+            raise PermissionDenied("Access denied")
         _validate_path(base_path)
 
         try:
@@ -327,6 +351,14 @@ class FolderNavigationViewSet(PaginatedViewMixin, viewsets.ViewSet):
             raise APIException("Error scanning directory") from e
 
         parent_path = _parent_path(user, base_path, is_admin)
+        if private_door_open():
+            folder_entries = [
+                entry
+                for entry, count in zip(
+                    folder_entries, _photo_counts(user, folder_entries)
+                )
+                if count
+            ]
         page_entries = self.paginate_queryset(folder_entries)
         subfolders = (
             _folder_listing(user, page_entries, include_empty=include_empty)

@@ -51,6 +51,7 @@ from api.models.album_user_share import AlbumUserShare
 from api.models.different_people import remember_different
 from api.models.person import PersonQuerySet
 from api.models.photo import visible_photo_q
+from api.models.scopes import private_door_open
 from api.serializers.album_collection import (
     UserAlbumCollectionsRequest,
     UserAlbumCollectionsSerializer,
@@ -130,10 +131,9 @@ class PersonViewSet(
         # Resolving that in the serializer costs eight queries per person, so
         # the values are pulled in with the page instead (issue #618).
         first_face = first_face_of_person(user)
-        include_unnamed = (
-            self.action == "list"
-            and self.request.query_params.get("include_unnamed") in ("1", "true")
-        )
+        include_unnamed = self.action == "list" and self.request.query_params.get(
+            "include_unnamed"
+        ) in ("1", "true")
         allowed_kinds = (
             [Person.KIND_USER, Person.KIND_CLUSTER]
             if (include_unnamed or self.action != "list")
@@ -162,10 +162,17 @@ class PersonViewSet(
             .prefetch_related(person_groups_prefetch())
             .order_by("name")
         )
-        if include_unnamed:
-            qs = qs.filter(face_count__gt=0).exclude(
-                name__in=["unknown", Person.UNKNOWN_PERSON_NAME]
+        if private_door_open():
+            private_faces = (
+                Face.objects.owned_by(user)
+                .filter(person_id=OuterRef("pk"), deleted=False)
+                .filter(visible_photo_q("photo__"))
             )
+            qs = qs.filter(Exists(private_faces))
+        if include_unnamed:
+            if not private_door_open():
+                qs = qs.filter(face_count__gt=0)
+            qs = qs.exclude(name__in=["unknown", Person.UNKNOWN_PERSON_NAME])
         if self.action == "list":
             return self._listed(qs, user)
         return qs
@@ -455,6 +462,15 @@ class AlbumThingListViewSet(CoverPhotosMixin[AlbumThing], ListViewSet):
             .order_by("-title")
         )
 
+        if private_door_open():
+            queryset = queryset.annotate(
+                private_photo_count=Count(
+                    "photos",
+                    filter=visible_photo_q("photos__") & Q(photos__owner=user),
+                    distinct=True,
+                )
+            ).filter(private_photo_count__gt=0)
+
         return queryset
 
 
@@ -555,6 +571,8 @@ class AlbumUserViewSet(
         # public album id can't be mutated or deleted through this unscoped
         # queryset. See issue #1861.
         if self._public_read():
+            if private_door_open():
+                return AlbumUser.objects.none()
             # Anyone holding an album's active public link: its slug, never
             # the album's id alone, which counts up and would list them all.
             query = parse_query(self.request, AlbumUserQuery)
@@ -574,7 +592,12 @@ class AlbumUserViewSet(
         # A share is read-only: recipients may open the album, but renaming
         # (PATCH) and deleting it stay with the owner.
         if self.request.method in SAFE_METHODS:
-            return AlbumUser.objects.owned_or_shared_to(user).order_by("-id")
+            albums = AlbumUser.objects.owned_or_shared_to(user)
+            if private_door_open():
+                albums = albums.filter(
+                    visible_photo_q("photos__"), photos__owner=user
+                ).distinct()
+            return albums.order_by("-id")
         return AlbumUser.objects.owned_by(user).order_by("-id")
 
     def _public_read(self) -> bool:
@@ -667,7 +690,10 @@ class AlbumUserListViewSet(ListViewSet):
         # Empty albums are listed too: an album can be made before it has
         # photos and filled by an upload (#612), and one whose last photo was
         # removed must not vanish from its owner's list.
-        return with_album_user_list_relations(albums).order_by("title")
+        albums = with_album_user_list_relations(albums)
+        if private_door_open():
+            albums = albums.filter(photo_count__gt=0)
+        return albums.order_by("title")
 
 
 # Create an album, or PATCH its title, photos, cover or lock. Opening one goes

@@ -19,6 +19,8 @@ from api.faces.merge_suggestions import (
     SuggestedPerson,
 )
 from api.models import Face, Person, PersonGroup, Photo, User
+from api.models.photo import visible_photo_q
+from api.models.scopes import private_door_open
 from api.serializers.fields import loaded_list
 
 _T = TypeVar("_T")
@@ -113,6 +115,7 @@ class PersonListQuery(serializers.Serializer[None]):
 
 
 class PersonSerializer(serializers.ModelSerializer):
+    face_count = serializers.SerializerMethodField()
     face_url = serializers.SerializerMethodField()
     face_photo_url = serializers.SerializerMethodField()
     video = serializers.SerializerMethodField()
@@ -153,6 +156,18 @@ class PersonSerializer(serializers.ModelSerializer):
             "hidden",
         )
 
+    def _private_faces(self, obj: Person) -> QuerySet[Face]:
+        return obj.faces.filter(
+            visible_photo_q("photo__"),
+            deleted=False,
+            photo__owner_id=obj.cluster_owner_id,
+        ).order_by("pk")
+
+    def get_face_count(self, obj: Person) -> int:
+        if private_door_open():
+            return self._private_faces(obj).count()
+        return obj.face_count
+
     def _first_face_value(
         self,
         obj: Person,
@@ -168,6 +183,9 @@ class PersonSerializer(serializers.ModelSerializer):
         (issue #618). Serializers instantiated on a plain (unannotated) person
         still work, they just pay for the lookup.
         """
+        if private_door_open():
+            face = self._private_faces(obj).select_related("photo").first()
+            return resolve(face) if face else None
         value: Any = getattr(obj, annotation, _UNANNOTATED)
         if value is not _UNANNOTATED:
             return value
@@ -175,7 +193,7 @@ class PersonSerializer(serializers.ModelSerializer):
         return resolve(face) if face else None
 
     def get_face_url(self, obj: Person) -> str:
-        if obj.cover_face:
+        if not private_door_open() and obj.cover_face:
             name = obj.cover_face.image.name
             # A face with a cover always has its image stored.
             assert name is not None
@@ -186,7 +204,7 @@ class PersonSerializer(serializers.ModelSerializer):
         return "/media/" + image if image else ""
 
     def get_face_photo_url(self, obj: Person) -> str:
-        if obj.cover_photo:
+        if not private_door_open() and obj.cover_photo:
             return obj.cover_photo.image_hash
         image_hash = self._first_face_value(
             obj,
@@ -196,7 +214,7 @@ class PersonSerializer(serializers.ModelSerializer):
         return image_hash or ""
 
     def get_video(self, obj: Person) -> bool:
-        if obj.cover_photo:
+        if not private_door_open() and obj.cover_photo:
             return bool(obj.cover_photo.video)
         video = self._first_face_value(
             obj,

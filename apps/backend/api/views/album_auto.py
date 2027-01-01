@@ -80,7 +80,11 @@ class AlbumAutoViewSet(
                 # The people's group ids (#1126), one query for the album.
                 person_groups_prefetch("photos__faces__person__"),
             )
-            .annotate(photo_count=Count(("photos"), distinct=True))
+            .annotate(
+                photo_count=Count(
+                    "photos", filter=visible_photo_q("photos__"), distinct=True
+                )
+            )
             .filter(Q(photo_count__gt=0))
             .order_by("-timestamp")
         )

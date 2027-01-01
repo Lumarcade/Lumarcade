@@ -31,6 +31,7 @@ from api.models import (
     Photo,
 )
 from api.models.photo import HEAVY_PHOTO_COLUMNS, visible_photo_q
+from api.models.scopes import private_door_open
 from api.models.user import User, get_default_public_sharing_settings
 from api.photos.selection import build_photo_queryset
 from api.serializers.days import PublicViewQuery
@@ -81,7 +82,11 @@ def _album_photos(
     """
     cache = serializer.__dict__.setdefault("_album_photos", {})
     if album.pk not in cache:
-        links = AlbumUserPhoto.objects.vouched().filter(albumuser=album)
+        links = (
+            AlbumUserPhoto.objects.vouching().filter(photo__owner=_viewer(serializer))
+            if private_door_open()
+            else AlbumUserPhoto.objects.vouched()
+        ).filter(albumuser=album)
         cache[album.pk] = list(
             with_photo_summary_relations(
                 Photo.objects.filter(pk__in=links.values("photo_id"))
@@ -224,9 +229,15 @@ class AlbumUserSerializer(serializers.ModelSerializer):
     @extend_schema_field(AlbumMemberSerializer(many=True))
     def get_members(self, obj: AlbumUser) -> list[dict[str, Any]]:
         """Everyone the album is shared with, by username (#464)."""
+        contributions = AlbumUserPhoto.objects.contributed()
+        if private_door_open():
+            contributions = (
+                AlbumUserPhoto.objects.vouching()
+                .filter(visible_photo_q("photo__"), photo__owner=_viewer(self))
+                .exclude(photo__owner_id=F("albumuser__owner_id"))
+            )
         counts = dict(
-            AlbumUserPhoto.objects.contributed()
-            .filter(albumuser=obj)
+            contributions.filter(albumuser=obj)
             .order_by()
             .values_list("photo__owner_id")
             .annotate(total=Count("pk"))
@@ -504,9 +515,13 @@ def with_album_user_list_relations(
     # A subquery rather than Count("photos"): callers filter on other
     # relations of the album (shared_to), whose join would multiply it.
     # Counted from the photo side, which the type checker can follow.
-    links = AlbumUserPhoto.objects.vouched().filter(
-        albumuser=OuterRef("pk"), photo__thumbnail__aspect_ratio__isnull=False
-    )
+    links = (
+        AlbumUserPhoto.objects.vouching().filter(
+            photo__owner_id=F("albumuser__owner_id")
+        )
+        if private_door_open()
+        else AlbumUserPhoto.objects.vouched()
+    ).filter(visible_photo_q("photo__"), albumuser=OuterRef("pk"))
     visible_photo_count = (
         links.order_by().values("albumuser").annotate(total=Count("pk")).values("total")
     )
@@ -528,8 +543,15 @@ def with_album_user_list_relations(
         .prefetch_related(
             Prefetch(
                 "photo_links",
-                queryset=AlbumUserPhoto.objects.of_album_owner()
+                queryset=(
+                    AlbumUserPhoto.objects.vouching().filter(
+                        photo__owner_id=F("albumuser__owner_id")
+                    )
+                    if private_door_open()
+                    else AlbumUserPhoto.objects.of_album_owner()
+                )
                 .filter(
+                    visible_photo_q("photo__"),
                     photo_id=F("albumuser__cover_photo_id"),
                     photo__thumbnail__aspect_ratio__isnull=False,
                 )
@@ -547,8 +569,17 @@ def with_album_user_list_relations(
             # which never shows a contributor's photo.
             Prefetch(
                 "photo_links",
-                queryset=AlbumUserPhoto.objects.of_album_owner()
-                .filter(photo__thumbnail__aspect_ratio__isnull=False)
+                queryset=(
+                    AlbumUserPhoto.objects.vouching().filter(
+                        photo__owner_id=F("albumuser__owner_id")
+                    )
+                    if private_door_open()
+                    else AlbumUserPhoto.objects.of_album_owner()
+                )
+                .filter(
+                    visible_photo_q("photo__"),
+                    photo__thumbnail__aspect_ratio__isnull=False,
+                )
                 .select_related("photo")
                 .defer(*(f"photo__{name}" for name in HEAVY_PHOTO_COLUMNS))
                 .order_by("photo_id")[:1],

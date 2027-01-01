@@ -5,6 +5,7 @@ from rest_framework import serializers
 
 from api.drf.params import JsonStringField
 from api.models import SmartTag, SmartTagPhoto, Tag
+from api.models.scopes import private_door_open
 from api.models.smart_tag import MAX_THRESHOLD, MIN_THRESHOLD
 from api.serializers.photos import (
     GroupedPhotosSerializer,
@@ -42,6 +43,12 @@ class TagSerializer(serializers.ModelSerializer):
 
 class TagListSerializer(serializers.ModelSerializer):
     cover_photos = PhotoHashListSerializer(many=True, read_only=True)
+    photo_count = serializers.SerializerMethodField()
+
+    def get_photo_count(self, obj: Tag) -> int:
+        if private_door_open():
+            return obj.private_photo_count
+        return obj.photo_count
 
     class Meta:
         model = Tag

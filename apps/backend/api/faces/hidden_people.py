@@ -6,6 +6,8 @@ from django.db.models import Count
 from api.models import User
 from api.models.face import Face
 from api.models.person import Person, PersonQuerySet, counted_face_q
+from api.models.photo import visible_photo_q
+from api.models.scopes import private_door_open
 
 
 def set_people_hidden(user: User, person_ids: Collection[int], hidden: bool) -> int:
@@ -34,9 +36,13 @@ def listed_people(
 
 
 def _on_photos(people: PersonQuerySet, user: User, min_photos: int) -> PersonQuerySet:
+    faces = Face.objects.owned_by(user)
+    if private_door_open():
+        faces = faces.filter(visible_photo_q("photo__"), deleted=False)
+    else:
+        faces = faces.filter(counted_face_q())
     counted = (
-        Face.objects.owned_by(user)
-        .filter(counted_face_q(), person__isnull=False)
+        faces.filter(person__isnull=False)
         .values("person")
         .annotate(photos=Count("photo", distinct=True))
         .filter(photos__gte=min_photos)

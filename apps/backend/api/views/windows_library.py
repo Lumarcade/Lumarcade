@@ -7,7 +7,7 @@ from django.db.models import Case, F, Max, Min, Prefetch, Q, When, Window
 from django.db.models.functions import Coalesce, ExtractDay, ExtractMonth, ExtractYear, Random, RowNumber, Trim
 from django.shortcuts import get_object_or_404
 from drf_spectacular.utils import extend_schema
-from rest_framework.permissions import IsAuthenticated
+from rest_framework.permissions import BasePermission, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -37,6 +37,13 @@ from api.serializers.windows import (
 )
 
 
+class LibraryDoorOnly(BasePermission):
+    """Keep ordinary library tools unavailable on the private door."""
+
+    def has_permission(self, request, view):
+        return not private_door_open()
+
+
 def library_photos(request):
     photos = Photo.objects.owned_by(request_user(request)).filter(
         out_of_library=False, removed=False, in_trashcan=False, hidden=False
@@ -45,7 +52,7 @@ def library_photos(request):
 
 
 class VideoDateRepairView(APIView):
-    permission_classes = (IsAuthenticated,)
+    permission_classes = (IsAuthenticated, LibraryDoorOnly)
 
     def repair(self, request, write):
         candidates = library_photos(request).filter(video=True, exif_timestamp__isnull=True)
@@ -89,7 +96,7 @@ class VideoDateRepairView(APIView):
 
 
 class OcrDrawerView(APIView):
-    permission_classes = (IsAuthenticated,)
+    permission_classes = (IsAuthenticated, LibraryDoorOnly)
 
     @extend_schema(responses=OcrDrawerPage)
     def get(self, request):
@@ -124,7 +131,7 @@ class OcrDrawerView(APIView):
 
 
 class SimilarWindowsView(APIView):
-    permission_classes = (IsAuthenticated,)
+    permission_classes = (IsAuthenticated, LibraryDoorOnly)
 
     @extend_schema(responses=SimilarPage)
     def get(self, request, image_hash):
@@ -148,7 +155,7 @@ class SimilarWindowsView(APIView):
 
 
 class SmartPickView(APIView):
-    permission_classes = (IsAuthenticated,)
+    permission_classes = (IsAuthenticated, LibraryDoorOnly)
 
     def candidates(self, request, data, lock=False):
         user = request_user(request)
@@ -226,7 +233,7 @@ def blurry_page(photos, cursor):
 
 
 class CleanupWindowsView(APIView):
-    permission_classes = (IsAuthenticated,)
+    permission_classes = (IsAuthenticated, LibraryDoorOnly)
 
     @extend_schema(responses=CleanupPage)
     def get(self, request):
@@ -257,7 +264,7 @@ def _parse_excluded_hashes(request) -> list[str]:
 
 
 class BlindBoxWindowsView(APIView):
-    permission_classes = (IsAuthenticated,)
+    permission_classes = (IsAuthenticated, LibraryDoorOnly)
 
     @extend_schema(responses=BlindBoxResponse)
     def get(self, request):
@@ -539,7 +546,7 @@ def _place_pairs(dated) -> list[dict]:
 
 
 class YearCompareWindowsView(APIView):
-    permission_classes = (IsAuthenticated,)
+    permission_classes = (IsAuthenticated, LibraryDoorOnly)
 
     @extend_schema(responses=YearCompareResponse)
     def get(self, request):

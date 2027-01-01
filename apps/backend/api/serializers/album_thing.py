@@ -4,6 +4,7 @@ from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
 from api.models import AlbumThing
+from api.models.scopes import private_door_open
 from api.serializers.photos import GroupedPhotosSerializer, PhotoHashListSerializer
 from api.serializers.PhotosGroupedByDate import (
     filter_photos_by_media_type,
@@ -67,4 +68,6 @@ class AlbumThingListSerializer(serializers.ModelSerializer):
         )
 
     def get_photo_count(self, obj: AlbumThing) -> int:
+        if private_door_open():
+            return obj.private_photo_count
         return obj.photo_count
