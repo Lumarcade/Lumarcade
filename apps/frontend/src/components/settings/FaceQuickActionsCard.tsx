@@ -10,11 +10,11 @@ import { notification } from "../../service/notifications";
 import { Panel } from "../common/surfaces/Panel";
 import { SETTINGS_SECTIONS } from "./sectionIds";
 import { SettingsCard } from "./SettingsCard";
-import { useSettingsMode } from "./useSettingsMode";
+import type { UnifiedSettingsSection } from "./settingsSearchIndex";
 
 type Props = Readonly<{
   isAdmin: boolean;
-  onOpenSection?: (section: "general" | "access" | "private-space" | "library" | "tasks" | "system") => void;
+  onOpenSection?: (section: UnifiedSettingsSection) => void;
 }>;
 
 export function FaceQuickActionsCard({ isAdmin, onOpenSection }: Props) {
@@ -24,7 +24,6 @@ export function FaceQuickActionsCard({ isAdmin, onOpenSection }: Props) {
   const trainFaces = useTrainFacesMutation();
   const rebuildFaces = useRebuildFacesMutation();
   const queue = useJobQueue();
-  const { setMode } = useSettingsMode();
   const [rebuildOpened, { open: openRebuild, close: closeRebuild }] = useDisclosure(false);
 
   const modelName = siteSettings?.face_recognition_model ?? "antelopev2";
@@ -32,7 +31,6 @@ export function FaceQuickActionsCard({ isAdmin, onOpenSection }: Props) {
   const epsilon = Number(userSelfDetails?.cluster_selection_epsilon ?? 0);
 
   const handleOpenClusterParams = () => {
-    setMode("full");
     onOpenSection?.("general");
     if (typeof window !== "undefined") {
       window.location.hash = `#${SETTINGS_SECTIONS.faces}`;
@@ -40,8 +38,7 @@ export function FaceQuickActionsCard({ isAdmin, onOpenSection }: Props) {
   };
 
   const handleOpenModelSettings = () => {
-    setMode("full");
-    onOpenSection?.("system");
+    onOpenSection?.("ai");
   };
 
   const handleRebuildFaces = async () => {

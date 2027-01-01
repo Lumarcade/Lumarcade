@@ -30,7 +30,6 @@ import { SectionNav } from "./SectionNav";
 import { ServerLogsCard } from "./ServerLogsCard";
 import { ServiceList } from "./ServiceList";
 import { SettingsCard } from "./SettingsCard";
-import { SettingsModeSwitch } from "./SettingsModeSwitch";
 import { SectionLink, SettingsSection } from "./SettingsSection";
 import { SiteSettings } from "./SiteSettings";
 import { StripThumbnailMetadataTool } from "./StripThumbnailMetadataTool";
@@ -141,7 +140,7 @@ export function AdminPage({ embedded = false }: Readonly<{ embedded?: boolean }>
   // A newer release is out (#2311), unless skipped or closed this week.
   const update = useUpdateNotice(currentUser?.is_superuser === true);
   const move = useMoveNotice(currentUser?.is_superuser === true);
-  const { mode, setMode, isFull } = useSettingsMode();
+  const { isFull } = useSettingsMode();
 
   if (isPending) {
     return <PageLoader />;
@@ -179,76 +178,75 @@ export function AdminPage({ embedded = false }: Readonly<{ embedded?: boolean }>
 
   const content = (
     <Stack>
-      {!embedded && <SettingsModeSwitch mode={mode} onChange={setMode} />}
       {update ? (
-            <SettingsSection id={ADMIN_SECTIONS.update}>
-              <UpdateAvailableCard status={update} />
-            </SettingsSection>
-          ) : null}
-          {move ? (
-            <SettingsSection id={ADMIN_SECTIONS.move}>
-              <MoveToInstalledCard status={move} />
-            </SettingsSection>
-          ) : null}
-          {upgradeTasks.length ? (
-            <SettingsSection id={ADMIN_SECTIONS.upgrade}>
-              <FinishUpgradeCard tasks={upgradeTasks} />
-            </SettingsSection>
-          ) : null}
-          <SettingsSection id={ADMIN_SECTIONS.devices}>
-            <OtherDevicesCard />
-          </SettingsSection>
-          <SettingsSection id={ADMIN_SECTIONS.users}>
-            <AdminUserTable />
-          </SettingsSection>
-          <AdvancedSettingsGroup
-            isFull={isFull}
-            description={t("settingsMode.adminAdvancedHint")}
-            sectionIds={[
-              ADMIN_SECTIONS.site,
-              ADMIN_SECTIONS.gallery,
-              ADMIN_SECTIONS.errors,
-              ADMIN_SECTIONS.features,
-              ADMIN_SECTIONS.ai,
-              ADMIN_SECTIONS.email,
-              ADMIN_SECTIONS.tools,
-              ADMIN_SECTIONS.logs,
-              ADMIN_SECTIONS.services,
-              ADMIN_SECTIONS.jobs,
-            ]}
-          >
-            <SettingsSection id={ADMIN_SECTIONS.site}>
-              <SiteSettings />
-            </SettingsSection>
-            <SettingsSection id={ADMIN_SECTIONS.gallery}>
-              <PublicGallerySetting />
-            </SettingsSection>
-            <SettingsSection id={ADMIN_SECTIONS.errors}>
-              <ErrorReportingCard />
-            </SettingsSection>
-            <SettingsSection id={ADMIN_SECTIONS.features}>
-              <FeaturesCard />
-            </SettingsSection>
-            <SettingsSection id={ADMIN_SECTIONS.ai}>
-              <AIRestoreCard />
-            </SettingsSection>
-            {/* Anchors itself (admin-email). */}
-            <EmailSettings />
-            <SettingsSection id={ADMIN_SECTIONS.tools}>
-              <AdminTools />
-            </SettingsSection>
-            <SettingsSection id={ADMIN_SECTIONS.logs}>
-              <DiagnosticsCard />
-              <ServerLogsCard />
-            </SettingsSection>
-            <SettingsSection id={ADMIN_SECTIONS.services}>
-              <ServiceList />
-            </SettingsSection>
-            <SettingsSection id={ADMIN_SECTIONS.jobs}>
-              <JobList />
-            </SettingsSection>
-          </AdvancedSettingsGroup>
-        </Stack>
+        <SettingsSection id={ADMIN_SECTIONS.update}>
+          <UpdateAvailableCard status={update} />
+        </SettingsSection>
+      ) : null}
+      {move ? (
+        <SettingsSection id={ADMIN_SECTIONS.move}>
+          <MoveToInstalledCard status={move} />
+        </SettingsSection>
+      ) : null}
+      {upgradeTasks.length ? (
+        <SettingsSection id={ADMIN_SECTIONS.upgrade}>
+          <FinishUpgradeCard tasks={upgradeTasks} />
+        </SettingsSection>
+      ) : null}
+      <SettingsSection id={ADMIN_SECTIONS.devices}>
+        <OtherDevicesCard />
+      </SettingsSection>
+      <SettingsSection id={ADMIN_SECTIONS.users}>
+        <AdminUserTable />
+      </SettingsSection>
+      <AdvancedSettingsGroup
+        isFull={isFull}
+        description={t("settingsMode.adminAdvancedHint")}
+        sectionIds={[
+          ADMIN_SECTIONS.site,
+          ADMIN_SECTIONS.gallery,
+          ADMIN_SECTIONS.errors,
+          ADMIN_SECTIONS.features,
+          ADMIN_SECTIONS.ai,
+          ADMIN_SECTIONS.email,
+          ADMIN_SECTIONS.tools,
+          ADMIN_SECTIONS.logs,
+          ADMIN_SECTIONS.services,
+          ADMIN_SECTIONS.jobs,
+        ]}
+      >
+        <SettingsSection id={ADMIN_SECTIONS.site}>
+          <SiteSettings />
+        </SettingsSection>
+        <SettingsSection id={ADMIN_SECTIONS.gallery}>
+          <PublicGallerySetting />
+        </SettingsSection>
+        <SettingsSection id={ADMIN_SECTIONS.errors}>
+          <ErrorReportingCard />
+        </SettingsSection>
+        <SettingsSection id={ADMIN_SECTIONS.features}>
+          <FeaturesCard />
+        </SettingsSection>
+        <SettingsSection id={ADMIN_SECTIONS.ai}>
+          <AIRestoreCard />
+        </SettingsSection>
+        {/* Anchors itself (admin-email). */}
+        <EmailSettings />
+        <SettingsSection id={ADMIN_SECTIONS.tools}>
+          <AdminTools />
+        </SettingsSection>
+        <SettingsSection id={ADMIN_SECTIONS.logs}>
+          <DiagnosticsCard />
+          <ServerLogsCard />
+        </SettingsSection>
+        <SettingsSection id={ADMIN_SECTIONS.services}>
+          <ServiceList />
+        </SettingsSection>
+        <SettingsSection id={ADMIN_SECTIONS.jobs}>
+          <JobList />
+        </SettingsSection>
+      </AdvancedSettingsGroup>
+    </Stack>
   );
 
   if (embedded) return content;

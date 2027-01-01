@@ -69,6 +69,16 @@ class IdleRecognitionStatusSerializer(s.Serializer):
     total = s.IntegerField(min_value=0)
     remaining = s.IntegerField(min_value=0)
     updated_at = s.CharField(allow_null=True, required=False)
+    pending_count = s.IntegerField(min_value=0, required=False, default=0)
+    last_auto_run_at = s.CharField(allow_null=True, required=False)
+    last_auto_run_summary = s.CharField(allow_blank=True, required=False, default="")
+
+
+class IdleRecognitionRunNowResponseSerializer(s.Serializer):
+    started = s.BooleanField()
+    already_running = s.BooleanField()
+    enqueued_users = s.IntegerField(min_value=0)
+    status = IdleRecognitionStatusSerializer()
 
 
 class RestoreConnection(s.Serializer):

@@ -54,6 +54,25 @@ def pending_review_photos(user: User) -> QuerySet[Photo]:
     )
 
 
+def pending_review_photos_all() -> QuerySet[Photo]:
+    """In-library unreviewed photos/videos across all active users."""
+    return (
+        Photo.objects.filter(
+            owner__is_active=True,
+            out_of_library=False,
+            in_trashcan=False,
+            removed=False,
+        )
+        .filter(Q(review_signal__isnull=True) | Q(review_signal__scanned_at__isnull=True))
+        .exclude(
+            Q(review_signal__aigc_status__in=(AigcStatus.IGNORED, AigcStatus.CONFIRMED))
+            & Q(review_signal__nsfw_status__in=(NsfwStatus.IGNORED, NsfwStatus.MOVED_TO_VAULT))
+        )
+        .select_related("main_file", "thumbnail", "review_signal")
+        .order_by("-added_on")
+    )
+
+
 def scan_photo_review(photo: Photo, user: User) -> MediaReviewSignal | None:
     """Run AIGC (metadata + optional visual) and optional NSFW detection on one item."""
     if photo.out_of_library or photo.in_trashcan or photo.removed:

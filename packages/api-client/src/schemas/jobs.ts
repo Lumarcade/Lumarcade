@@ -318,5 +318,17 @@ export const IdleRecognitionStatus = z.object({
   total: z.number().int().min(0),
   remaining: z.number().int().min(0),
   updated_at: z.string().nullable().optional(),
+  pending_count: z.number().int().min(0).optional().default(0),
+  last_auto_run_at: z.string().nullable().optional(),
+  last_auto_run_summary: z.string().optional().default(""),
 });
 export type IdleRecognitionStatus = z.infer<typeof IdleRecognitionStatus>;
+
+/** `POST /windows/idle-recognition/run-now/`: trigger an immediate incremental idle recognition batch. */
+export const IdleRecognitionRunNowResponse = z.object({
+  started: z.boolean(),
+  already_running: z.boolean(),
+  enqueued_users: z.number().int().min(0),
+  status: IdleRecognitionStatus,
+});
+export type IdleRecognitionRunNowResponse = z.infer<typeof IdleRecognitionRunNowResponse>;

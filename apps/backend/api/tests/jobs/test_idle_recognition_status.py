@@ -68,6 +68,9 @@ class IdleRecognitionStatusTest(APITestCase):
                 "total": 0,
                 "remaining": 0,
                 "updated_at": None,
+                "pending_count": 0,
+                "last_auto_run_at": None,
+                "last_auto_run_summary": "",
             },
         )
 
@@ -202,3 +205,85 @@ class IdleRecognitionStatusTest(APITestCase):
         final_raw = json.loads(state_path.read_text(encoding="utf-8"))
         self.assertFalse(final_raw["active"])
         self.assertEqual(list(Path(self.tmp.name).glob("*.tmp")), [])
+
+    def test_pending_count_excludes_out_of_library_and_scopes_to_user(self) -> None:
+        now = timezone.now()
+        Photo.objects.create(image_hash="p-u1-1", owner=self.user, out_of_library=False, added_on=now)
+        Photo.objects.create(image_hash="p-u1-vault", owner=self.user, out_of_library=True, hidden=True, added_on=now)
+        Photo.objects.create(image_hash="p-u2-1", owner=self.other, out_of_library=False, added_on=now)
+
+        self.client.force_authenticate(user=self.user)
+        user_data = self.client.get(self.url).json()
+        self.assertEqual(user_data["pending_count"], 1)
+
+        self.client.force_authenticate(user=self.admin)
+        admin_data = self.client.get(self.url).json()
+        self.assertEqual(admin_data["pending_count"], 2)
+
+    def test_run_now_endpoint_auth_isolation_scoping_and_reentrancy(self) -> None:
+        run_now_url = "/api/windows/idle-recognition/run-now/"
+        now = timezone.now()
+        Photo.objects.create(image_hash="rn-u1", owner=self.user, out_of_library=False, added_on=now)
+        Photo.objects.create(image_hash="rn-u2", owner=self.other, out_of_library=False, added_on=now)
+        Photo.objects.create(image_hash="rn-vault", owner=self.user, out_of_library=True, hidden=True, added_on=now)
+
+        # Unauthenticated rejected
+        resp = self.client.post(run_now_url)
+        self.assertIn(resp.status_code, (401, 403))
+
+        # Private door 8001 blocked (locked)
+        self.client.force_authenticate(user=self.user)
+        resp_locked = self.client.post(run_now_url, SERVER_PORT=str(PORT))
+        self.assertEqual(resp_locked.status_code, 403)
+
+        # Private door 8001 blocked (unlocked)
+        self.client.post(
+            "/api/vault/passphrase/",
+            {"passphrase": "correct horse battery"},
+            content_type="application/json",
+        )
+        unlock = self.client.post(
+            "/api/vault/unlock/",
+            {"passphrase": "correct horse battery"},
+            content_type="application/json",
+            SERVER_PORT=str(PORT),
+        )
+        self.assertEqual(unlock.status_code, 200)
+        self.client.cookies["vault_grant"] = str(unlock.json()["token"])
+        resp_unlocked = self.client.post(run_now_url, SERVER_PORT=str(PORT))
+        self.assertEqual(resp_unlocked.status_code, 403)
+        self.client.cookies.pop("vault_grant", None)
+
+        # Regular user triggers only own pending batch
+        with mock.patch("api.jobs.queue.enqueue_task") as enqueue_mock:
+            user_resp = self.client.post(run_now_url)
+            self.assertEqual(user_resp.status_code, 200)
+            payload = user_resp.json()
+            self.assertTrue(payload["started"])
+            self.assertFalse(payload["already_running"])
+            self.assertEqual(payload["enqueued_users"], 1)
+            self.assertTrue(payload["status"]["active"])
+            self.assertEqual(payload["status"]["pending_count"], 1)
+            self.assertEqual(enqueue_mock.call_count, 1)
+            self.assertEqual(enqueue_mock.call_args.args[1].id, self.user.id)
+
+            # Re-entrant call while active does NOT duplicate enqueue_task
+            dup_resp = self.client.post(run_now_url)
+            self.assertEqual(dup_resp.status_code, 200)
+            dup_payload = dup_resp.json()
+            self.assertFalse(dup_payload["started"])
+            self.assertTrue(dup_payload["already_running"])
+            self.assertEqual(dup_payload["enqueued_users"], 0)
+            self.assertEqual(enqueue_mock.call_count, 1)
+
+        # Clear state -> admin triggers system queue (both users with pending items)
+        idle_scheduler.clear_idle_recognition_state()
+        self.client.force_authenticate(user=self.admin)
+        with mock.patch("api.jobs.queue.enqueue_task") as enqueue_mock:
+            admin_resp = self.client.post(run_now_url)
+            self.assertEqual(admin_resp.status_code, 200)
+            admin_payload = admin_resp.json()
+            self.assertTrue(admin_payload["started"])
+            self.assertEqual(admin_payload["enqueued_users"], 2)
+            self.assertEqual(admin_payload["status"]["pending_count"], 2)
+            self.assertEqual(enqueue_mock.call_count, 2)

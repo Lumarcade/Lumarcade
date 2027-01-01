@@ -3,13 +3,10 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import i18n from "../../i18n";
-import { STORAGE_KEYS } from "../../util/storage";
 import { setUpMantineDom } from "../modals/confirmModal.test-utils";
 import { AccessCard } from "./AccessCard";
 import { AccessLimitSetting } from "./AccessLimitSetting";
 import { AdvancedSettingsGroup } from "./AdvancedSettingsGroup";
-import { SettingsModeSwitch } from "./SettingsModeSwitch";
-import { useSettingsMode } from "./useSettingsMode";
 
 vi.mock("../../api_client/admin/hooks/useOptionalComponents", () => ({
   useOptionalComponentsQuery: () => ({ data: undefined }),
@@ -46,25 +43,6 @@ vi.mock("../common/GuideLink", () => ({
   GuideLink: () => null,
 }));
 
-function ModeHarness() {
-  const { mode, setMode } = useSettingsMode();
-  return (
-    <>
-      <SettingsModeSwitch mode={mode} onChange={setMode} />
-      <ModeContent />
-    </>
-  );
-}
-
-function ModeContent() {
-  const { isFull } = useSettingsMode();
-  return (
-    <AdvancedSettingsGroup isFull={isFull}>
-      <div data-testid="adv-child">Advanced content</div>
-    </AdvancedSettingsGroup>
-  );
-}
-
 let root: Root | undefined;
 let container: HTMLDivElement;
 
@@ -92,11 +70,13 @@ afterEach(async () => {
 });
 
 describe("Beginner-friendly settings, LAN QR, and remote isolation", () => {
-  it("defaults to simple mode with collapsed advanced group and persists full mode toggle", async () => {
+  it("collapses low-level ops drawer by default, toggles on click, and expands with forceOpen", async () => {
     await act(async () => {
       root?.render(
         <MantineProvider env="test">
-          <ModeHarness />
+          <AdvancedSettingsGroup>
+            <div data-testid="adv-child">Advanced content</div>
+          </AdvancedSettingsGroup>
         </MantineProvider>
       );
     });
@@ -104,30 +84,20 @@ describe("Beginner-friendly settings, LAN QR, and remote isolation", () => {
     const toggleBtn = container.querySelector<HTMLButtonElement>("button[aria-expanded]");
     expect(toggleBtn?.getAttribute("aria-expanded")).toBe("false");
 
-    const fullRadio = Array.from(container.querySelectorAll("label")).find(l => l.textContent === "Full");
-    expect(fullRadio).toBeDefined();
-    await act(async () => fullRadio?.click());
-
-    expect(JSON.parse(localStorage.getItem(STORAGE_KEYS.settingsMode) ?? "null")).toBe("full");
-    expect(container.querySelector("button[aria-expanded]")).toBeNull();
+    await act(async () => toggleBtn?.click());
+    expect(toggleBtn?.getAttribute("aria-expanded")).toBe("true");
     expect(container.querySelector('[data-testid="adv-child"]')).not.toBeNull();
 
-    await act(async () => root?.unmount());
-    root = createRoot(container);
-    await act(async () =>
+    await act(async () => {
       root?.render(
         <MantineProvider env="test">
-          <ModeHarness />
+          <AdvancedSettingsGroup forceOpen>
+            <div data-testid="adv-child">Advanced content</div>
+          </AdvancedSettingsGroup>
         </MantineProvider>
-      )
-    );
-    expect(container.querySelector("button[aria-expanded]")).toBeNull();
-
-    const simpleRadio = Array.from(container.querySelectorAll("label")).find(l => l.textContent === "Simple (Default)");
-    expect(simpleRadio).toBeDefined();
-    await act(async () => simpleRadio?.click());
-    expect(JSON.parse(localStorage.getItem(STORAGE_KEYS.settingsMode) ?? "null")).toBe("simple");
-    expect(container.querySelector("button[aria-expanded]")?.getAttribute("aria-expanded")).toBe("false");
+      );
+    });
+    expect(container.querySelector("button[aria-expanded]")?.getAttribute("aria-expanded")).toBe("true");
   });
 
   it("renders a LAN QR code and allows switching between multiple LAN URLs", async () => {

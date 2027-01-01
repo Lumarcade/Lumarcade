@@ -35,8 +35,6 @@ import { ProcessingStatusCard } from "./ProcessingStatusCard";
 import { SaveChangesDialog } from "./SaveChangesDialog";
 import { ScanLibraryRow } from "./ScanLibraryRow";
 import { SettingsCard } from "./SettingsCard";
-import { SettingsModeSwitch } from "./SettingsModeSwitch";
-import { useSettingsMode } from "./useSettingsMode";
 import { useUserSettingsDraft } from "./useUserSettingsDraft";
 
 export function Library({ embedded = false }: Readonly<{ embedded?: boolean }> = {}) {
@@ -65,7 +63,6 @@ export function Library({ embedded = false }: Readonly<{ embedded?: boolean }> =
   const scanPhotos = useScanPhotosMutation();
   const rescanPhotos = useRescanPhotosMutation();
   const watch = useLibraryWatch();
-  const { mode, setMode, isFull } = useSettingsMode();
 
   const isAdmin = !!auth?.access?.is_admin;
   // Without a scan directory an admin can still set one up from the Scan button; anyone else has
@@ -97,12 +94,11 @@ export function Library({ embedded = false }: Readonly<{ embedded?: boolean }> =
 
   const content = (
     <Stack>
-      {!embedded && <SettingsModeSwitch mode={mode} onChange={setMode} />}
       <CountStats />
       <LibraryFoldersCard user={userSelfDetails} isAdmin={isAdmin} />
       {!embedded && isAdmin && <AccessCard />}
       {!embedded && isAdmin && <AccessLimitSetting />}
-      {isAdmin && <DatabaseBackupCard />}
+      {!embedded && isAdmin && <DatabaseBackupCard />}
       <SettingsCard>
         <Stack>
           <Title order={4}>
@@ -127,31 +123,34 @@ export function Library({ embedded = false }: Readonly<{ embedded?: boolean }> =
 
       <IngestModeCard />
 
-      <AdvancedSettingsGroup isFull={isFull} description={t("settingsMode.libraryAdvancedHint")}>
-        <ProcessingStatusCard busyReason={busyReason} uploadOnly={!hasScanDirectory} />
-        <SettingsCard>
-          <Stack>
-            <LibraryActions
+      <ProcessingStatusCard busyReason={busyReason} uploadOnly={!hasScanDirectory} />
+      <SettingsCard>
+        <Stack>
+          <LibraryActions
+            busyReason={busyReason}
+            isAdmin={isAdmin}
+            isOcrEnabled={isOcrEnabled}
+            isCaptioningAvailable={isCaptioningAvailable}
+            isThingsAvailable={isThingsAvailable}
+          />
+        </Stack>
+      </SettingsCard>
+
+      {isNextcloudEnabled && (
+        <AdvancedSettingsGroup description={t("settingsMode.libraryAdvancedHint")}>
+          <SettingsCard>
+            <NextcloudSettings
+              userSelfDetails={userSelfDetails}
+              editedUser={draft.user}
+              onEdit={draft.edit}
               busyReason={busyReason}
-              isAdmin={isAdmin}
-              isOcrEnabled={isOcrEnabled}
-              isCaptioningAvailable={isCaptioningAvailable}
-              isThingsAvailable={isThingsAvailable}
+              isNextcloudFetching={isNextcloudFetching}
+              isNextcloudSuccess={isNextcloudSuccess}
+              isNextcloudError={isNextcloudError}
             />
-            {isNextcloudEnabled && (
-              <NextcloudSettings
-                userSelfDetails={userSelfDetails}
-                editedUser={draft.user}
-                onEdit={draft.edit}
-                busyReason={busyReason}
-                isNextcloudFetching={isNextcloudFetching}
-                isNextcloudSuccess={isNextcloudSuccess}
-                isNextcloudError={isNextcloudError}
-              />
-            )}
-          </Stack>
-        </SettingsCard>
-      </AdvancedSettingsGroup>
+          </SettingsCard>
+        </AdvancedSettingsGroup>
+      )}
 
       <PhotoFolderModal opened={scanDirectorySetupOpen} onClose={closeScanDirectorySetup} />
 

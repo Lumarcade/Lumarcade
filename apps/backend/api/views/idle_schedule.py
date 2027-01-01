@@ -39,3 +39,17 @@ class IdleRecognitionStatusView(APIView):
                 status=status.HTTP_403_FORBIDDEN,
             )
         return Response(idle_scheduler.get_idle_recognition_status_for_user(request_user(request)))
+
+
+class IdleRecognitionRunNowView(APIView):
+    permission_classes = (IsAuthenticated,)
+
+    @extend_schema(responses=contracts.IdleRecognitionRunNowResponseSerializer)
+    def post(self, request: Request) -> Response:
+        if private_door_open():
+            return Response(
+                {"detail": "Not available in private space."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        result = idle_scheduler.trigger_idle_recognition_now(request_user(request))
+        return Response(result)

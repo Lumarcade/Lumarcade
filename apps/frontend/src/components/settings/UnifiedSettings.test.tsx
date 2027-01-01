@@ -21,6 +21,24 @@ const stubs = vi.hoisted(() => ({
   busy: false,
   pauseMutate: vi.fn<(id: number) => void>(),
   resumeMutate: vi.fn<(id: number) => void>(),
+  runNowMutateAsync: vi
+    .fn<() => Promise<{ started: boolean; already_running: boolean; enqueued_users: number; status: unknown }>>()
+    .mockResolvedValue({
+      started: true,
+      already_running: false,
+      enqueued_users: 1,
+      status: {
+        active: true,
+        stage: "aigc",
+        processed: 0,
+        total: 5,
+        remaining: 5,
+        updated_at: null,
+        pending_count: 5,
+        last_auto_run_at: null,
+        last_auto_run_summary: "aigc_nsfw_scan",
+      },
+    }),
   idleRecognition: {
     active: false,
     stage: null as "aigc" | "nsfw" | "video_frames" | null,
@@ -28,6 +46,9 @@ const stubs = vi.hoisted(() => ({
     total: 0,
     remaining: 0,
     updated_at: null as string | null,
+    pending_count: 0,
+    last_auto_run_at: null as string | null,
+    last_auto_run_summary: "",
   },
   job: null as {
     id: number;
@@ -69,6 +90,15 @@ vi.mock("../../api_client/jobs/hooks", () => ({
   useResumeJobMutation: () => ({ mutate: stubs.resumeMutate, isPending: false }),
 }));
 
+vi.mock("../../api_client/jobs/hooks/useIdleRecognitionStatus", () => ({
+  useIdleRecognitionStatusQuery: () => ({ data: stubs.idleRecognition }),
+  useRunIdleRecognitionNowMutation: () => ({ mutateAsync: stubs.runNowMutateAsync, isPending: false }),
+}));
+
+vi.mock("../../service/notifications", () => ({
+  notification: { success: vi.fn<() => void>(), error: vi.fn<() => void>() },
+}));
+
 vi.mock("../upload", () => ({
   useOptionalUploadProcessing: () => ({ openImports: [] }),
 }));
@@ -78,12 +108,30 @@ vi.mock("./FaceQuickActionsCard", () => ({
   FaceQuickActionsCard: () => <div data-testid="mock-face-quick-actions" />,
 }));
 vi.mock("./Library", () => ({ Library: () => <div data-testid="mock-library" /> }));
-vi.mock("./AdminPage", () => ({ AdminPage: () => <div data-testid="mock-admin" /> }));
 vi.mock("./AccessCard", () => ({ AccessCard: () => <div data-testid="mock-access" /> }));
 vi.mock("./AccessLimitSetting", () => ({ AccessLimitSetting: () => null }));
-vi.mock("./PrivateSpaceSettingsCard", () => ({ PrivateSpaceSettingsCard: () => null }));
+vi.mock("../devices/OtherDevicesCard", () => ({ OtherDevicesCard: () => <div data-testid="mock-devices" /> }));
+vi.mock("./DatabaseBackupCard", () => ({ DatabaseBackupCard: () => <div data-testid="mock-backup" /> }));
+vi.mock("./PrivateSpaceSettingsCard", () => ({
+  PrivateSpaceSettingsCard: () => <div data-testid="mock-private-space" />,
+}));
 vi.mock("./PrivacyVeilSettingsCard", () => ({ PrivacyVeilSettingsCard: () => null }));
-vi.mock("./OptionalComponentsCard", () => ({ OptionalComponentsCard: () => null }));
+vi.mock("./OptionalComponentsCard", () => ({
+  OptionalComponentsCard: () => <div data-testid="mock-optional-components" />,
+}));
+vi.mock("./AIRestoreCard", () => ({ AIRestoreCard: () => <div data-testid="mock-comfyui" /> }));
+vi.mock("./ContentReviewSettingsCard", () => ({ ContentReviewSettingsCard: () => <div data-testid="mock-review" /> }));
+vi.mock("./IdleScheduleCard", () => ({ IdleScheduleCard: () => <div data-testid="mock-idle-schedule" /> }));
+vi.mock("./MovieLibrarySettingsCard", () => ({ MovieLibrarySettingsCard: () => null }));
+vi.mock("./FeaturesCard", () => ({ FeaturesCard: () => <div data-testid="mock-features" /> }));
+vi.mock("./DiagnosticsCard", () => ({ DiagnosticsCard: () => <div data-testid="mock-diagnostics" /> }));
+vi.mock("./ServerLogsCard", () => ({ ServerLogsCard: () => null }));
+vi.mock("./ServiceList", () => ({ ServiceList: () => null }));
+vi.mock("./AdminUserTable", () => ({ AdminUserTable: () => null }));
+vi.mock("./SiteSettings", () => ({ SiteSettings: () => null }));
+vi.mock("./PublicGallerySetting", () => ({ PublicGallerySetting: () => null }));
+vi.mock("../errorReports/ErrorReportingCard", () => ({ ErrorReportingCard: () => null }));
+vi.mock("./EmailSettings", () => ({ EmailSettings: () => null }));
 vi.mock("../job/JobList", () => ({ JobList: () => <div data-testid="mock-jobs" /> }));
 
 let container: HTMLDivElement | null = null;
@@ -119,33 +167,127 @@ afterEach(async () => {
     total: 0,
     remaining: 0,
     updated_at: null,
+    pending_count: 0,
+    last_auto_run_at: null,
+    last_auto_run_summary: "",
   };
   navigateMock.mockReset();
   stubs.pauseMutate.mockReset();
   stubs.resumeMutate.mockReset();
+  stubs.runNowMutateAsync.mockClear();
 });
 
 describe("UnifiedSettings & TopBarJobPill (#14)", () => {
-  it("hides system & advanced tab for regular users and shows it for admins", async () => {
+  it("renders sidebar navigation without Simple/Full switch, gates admin cards, and supports legacy sections", async () => {
     stubs.isAdmin = false;
     await act(async () => {
       mount(
         <MantineProvider>
-          <UnifiedSettings />
+          <UnifiedSettings section="system" />
         </MantineProvider>
       );
     });
-    expect(container?.querySelector('[data-testid="settings-tab-system"]')).toBeNull();
+    expect(container?.querySelector('[data-testid="settings-nav-general"]')).not.toBeNull();
+    expect(container?.querySelector('[data-testid="settings-nav-ai"]')).not.toBeNull();
+    expect(container?.querySelector('[data-testid="settings-nav-access-backup"]')).not.toBeNull();
+    // Legacy section="system" maps to "ai"
+    expect(container?.querySelector('[data-testid="settings-panel-ai"]')).not.toBeNull();
+    expect(container?.querySelector('[data-testid="mock-optional-components"]')).toBeNull();
+    expect(container?.querySelector('[data-testid="mock-comfyui"]')).toBeNull();
 
+    // Admin sees optional components & ComfyUI directly without any Simple/Full switch
     stubs.isAdmin = true;
     await act(async () => {
       mount(
         <MantineProvider>
-          <UnifiedSettings />
+          <UnifiedSettings section="system" />
         </MantineProvider>
       );
     });
-    expect(container?.querySelector('[data-testid="settings-tab-system"]')).not.toBeNull();
+    expect(container?.querySelector('[data-testid="mock-optional-components"]')).not.toBeNull();
+    expect(container?.querySelector('[data-testid="mock-comfyui"]')).not.toBeNull();
+
+    // Legacy section="access" maps to "access-backup"
+    await act(async () => {
+      mount(
+        <MantineProvider>
+          <UnifiedSettings section="access" />
+        </MantineProvider>
+      );
+    });
+    expect(container?.querySelector('[data-testid="settings-panel-access-backup"]')).not.toBeNull();
+    expect(container?.querySelector('[data-testid="mock-backup"]')).not.toBeNull();
+  });
+
+  it("filters Chinese and English settings keywords via instant search and jumps to target section", async () => {
+    await i18n.changeLanguage("zh_Hans");
+    stubs.isAdmin = true;
+    const onSectionChange = vi.fn<(next: string) => void>();
+
+    await act(async () => {
+      mount(
+        <MantineProvider>
+          <UnifiedSettings section="general" onSectionChange={onSectionChange} />
+        </MantineProvider>
+      );
+    });
+
+    const input = container?.querySelector<HTMLInputElement>('[data-testid="settings-search-input"]');
+    if (!input) throw new Error("missing search input");
+
+    const setInputValue = async (val: string) => {
+      const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")?.set;
+      await act(async () => {
+        setter?.call(input, val);
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+    };
+
+    await setInputValue("人脸");
+    expect(container?.querySelector('[data-testid="settings-search-hit-setting-faces"]')).not.toBeNull();
+
+    await setInputValue("ComfyUI");
+    const comfyHit = container?.querySelector<HTMLButtonElement>('[data-testid="settings-search-hit-setting-comfyui"]');
+    expect(comfyHit).not.toBeNull();
+    await act(async () => {
+      comfyHit?.click();
+    });
+    expect(onSectionChange).toHaveBeenCalledWith("ai");
+
+    await setInputValue("8001");
+    expect(container?.querySelector('[data-testid="settings-search-hit-setting-private-space"]')).not.toBeNull();
+    expect(container?.querySelector('[data-testid="settings-search-hit-setting-access"]')).not.toBeNull();
+  });
+
+  it("shows pending_count and triggers idle recognition run-now on click", async () => {
+    await i18n.changeLanguage("zh_Hans");
+    stubs.idleRecognition = {
+      active: false,
+      stage: null,
+      processed: 0,
+      total: 0,
+      remaining: 0,
+      updated_at: null,
+      pending_count: 5,
+      last_auto_run_at: null,
+      last_auto_run_summary: "",
+    };
+
+    await act(async () => {
+      mount(
+        <MantineProvider>
+          <UnifiedSettings section="ai" />
+        </MantineProvider>
+      );
+    });
+
+    expect(container?.querySelector('[data-testid="idle-recognition-pending-count"]')?.textContent).toContain("5");
+    const runBtn = container?.querySelector<HTMLButtonElement>('[data-testid="idle-recognition-run-now-btn"]');
+    expect(runBtn?.disabled).toBe(false);
+    await act(async () => {
+      runBtn?.click();
+    });
+    expect(stubs.runNowMutateAsync).toHaveBeenCalledTimes(1);
   });
 
   it("shows TopBarJobPill only when a background job is running and hides when idle", async () => {
@@ -259,6 +401,9 @@ describe("UnifiedSettings & TopBarJobPill (#14)", () => {
       total: 20,
       remaining: 15,
       updated_at: "2027-01-01T16:00:00Z",
+      pending_count: 15,
+      last_auto_run_at: null,
+      last_auto_run_summary: "",
     };
     await act(async () => {
       mount(

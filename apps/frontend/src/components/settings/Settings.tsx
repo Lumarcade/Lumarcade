@@ -9,9 +9,7 @@ import { useUserSettingDefaultsQuery } from "../../api_client/settings/hooks/use
 import { useFetchUserSelfDetailsQuery } from "../../api_client/user/hooks";
 import { PageHeader } from "../PageHeader";
 import { SettingsPageFrame } from "../SettingsPageFrame";
-import { useShowsSharing } from "../sharing/useShowsSharing";
 import { AccountCard } from "./AccountCard";
-import { AdvancedSettingsGroup } from "./AdvancedSettingsGroup";
 import { changedSettings } from "./changedSettings";
 import { InterfaceCard } from "./InterfaceCard";
 import { PhotosArea } from "./PhotosArea";
@@ -21,9 +19,7 @@ import { SaveChangesDialog } from "./SaveChangesDialog";
 import { SETTINGS_SECTIONS } from "./sectionIds";
 import { SectionNav } from "./SectionNav";
 import { SettingsCard } from "./SettingsCard";
-import { SettingsModeSwitch } from "./SettingsModeSwitch";
 import { SharingArea } from "./SharingArea";
-import { useSettingsMode } from "./useSettingsMode";
 import { useUserSettingsDraft } from "./useUserSettingsDraft";
 import { VideoPlaybackCard } from "./VideoPlaybackCard";
 
@@ -31,7 +27,6 @@ export function Settings({ embedded = false }: Readonly<{ embedded?: boolean }> 
   const { data: auth } = useAccessToken();
   const { data: userSelfDetails } = useFetchUserSelfDetailsQuery(auth?.access?.user_id.toString() ?? "");
   const draft = useUserSettingsDraft(userSelfDetails);
-  const showsSharing = useShowsSharing();
   const editedUserDetails = draft.user;
   const { t } = useTranslation();
   const queryClient = useQueryClient();
@@ -39,7 +34,6 @@ export function Settings({ embedded = false }: Readonly<{ embedded?: boolean }> 
   // Saved date rules only apply to new scans: offer to apply them to the library too (#437).
   const [dateRulesSaved, setDateRulesSaved] = useState(false);
   const applyDateRules = useApplyDateRules();
-  const { mode, setMode, isFull } = useSettingsMode();
 
   useEffect(() => {
     if (auth?.access?.user_id) {
@@ -69,7 +63,6 @@ export function Settings({ embedded = false }: Readonly<{ embedded?: boolean }> 
   const body = (
     <>
       <Stack>
-        {!embedded && <SettingsModeSwitch mode={mode} onChange={setMode} />}
         <InterfaceCard {...cardProps} />
         <AccountCard user={userSelfDetails} />
         <PhotosArea
@@ -83,30 +76,17 @@ export function Settings({ embedded = false }: Readonly<{ embedded?: boolean }> 
           }}
         />
         {!embedded && <PrivateSpaceSettingsCard />}
-        <AdvancedSettingsGroup
-          isFull={isFull}
-          sectionIds={[
-            SETTINGS_SECTIONS.recognition,
-            SETTINGS_SECTIONS.scan,
-            SETTINGS_SECTIONS.faces,
-            SETTINGS_SECTIONS.captions,
-            SETTINGS_SECTIONS.sharing,
-            SETTINGS_SECTIONS.links,
-            SETTINGS_SECTIONS.video,
-          ]}
-        >
-          <RecognitionArea {...cardProps} changed={changedLabels("recognition")} />
-          <SharingArea {...cardProps} changed={changedLabels("sharing")} />
-          <SettingsCard id={SETTINGS_SECTIONS.video}>
-            <Stack gap="xs">
-              <Title order={4}>{t("settings.videoCacheTitle")}</Title>
-              <Text size="sm" c="dimmed">
-                {t("settingsMode.videoCacheHint")}
-              </Text>
-              <VideoPlaybackCard user={editedUserDetails} onChange={edit} />
-            </Stack>
-          </SettingsCard>
-        </AdvancedSettingsGroup>
+        <RecognitionArea {...cardProps} changed={changedLabels("recognition")} />
+        <SharingArea {...cardProps} changed={changedLabels("sharing")} />
+        <SettingsCard id={SETTINGS_SECTIONS.video}>
+          <Stack gap="xs">
+            <Title order={4}>{t("settings.videoCacheTitle")}</Title>
+            <Text size="sm" c="dimmed">
+              {t("settingsMode.videoCacheHint")}
+            </Text>
+            <VideoPlaybackCard user={editedUserDetails} onChange={edit} />
+          </Stack>
+        </SettingsCard>
       </Stack>
       {/* A refused save keeps the edits and the prompt, so the edits can be fixed. */}
       <SaveChangesDialog

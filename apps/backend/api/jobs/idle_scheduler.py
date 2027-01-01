@@ -26,6 +26,7 @@ AUTO_RUN_COOLDOWN_SEC = 6 * 3600.0
 DAILY_DECAY = 0.90
 
 _lock = threading.Lock()
+_run_now_lock = threading.Lock()
 _last_record_mono = 0.0
 
 IGNORED_PREFIXES = (
@@ -65,7 +66,13 @@ def _inactive_recognition_state() -> dict[str, Any]:
     }
 
 
-def _public_recognition_payload(state: dict[str, Any] | None = None) -> dict[str, Any]:
+def _public_recognition_payload(
+    state: dict[str, Any] | None = None,
+    *,
+    pending_count: int = 0,
+    last_auto_run_at: str | None = None,
+    last_auto_run_summary: str = "",
+) -> dict[str, Any]:
     if not state or not state.get("active"):
         return {
             "active": False,
@@ -74,6 +81,9 @@ def _public_recognition_payload(state: dict[str, Any] | None = None) -> dict[str
             "total": 0,
             "remaining": 0,
             "updated_at": None,
+            "pending_count": max(0, int(pending_count)),
+            "last_auto_run_at": last_auto_run_at,
+            "last_auto_run_summary": last_auto_run_summary,
         }
     return {
         "active": True,
@@ -82,6 +92,9 @@ def _public_recognition_payload(state: dict[str, Any] | None = None) -> dict[str
         "total": int(state.get("total") or 0),
         "remaining": int(state.get("remaining") or 0),
         "updated_at": state.get("updated_at"),
+        "pending_count": max(0, int(pending_count)),
+        "last_auto_run_at": last_auto_run_at,
+        "last_auto_run_summary": last_auto_run_summary,
     }
 
 
@@ -184,20 +197,129 @@ def read_idle_recognition_state(
         return _inactive_recognition_state()
 
 
+def count_pending_idle_recognition(user: Any) -> int:
+    """Count in-library items pending idle recognition visible to ``user``."""
+    if user is None or not getattr(user, "is_authenticated", False):
+        return 0
+    from api.review import scanner
+
+    is_admin = bool(getattr(user, "is_staff", False) or getattr(user, "is_superuser", False))
+    try:
+        if is_admin:
+            return int(scanner.pending_review_photos_all().count())
+        return int(scanner.pending_review_photos(user).count())
+    except Exception:
+        logger.debug("idle_scheduler: could not count pending review items", exc_info=True)
+        return 0
+
+
+def _last_auto_run_meta() -> tuple[str | None, str]:
+    sched = load_state()
+    ts = float(sched.get("last_auto_run_ts") or 0.0)
+    last_at = (
+        datetime.datetime.fromtimestamp(ts, tz=datetime.UTC).isoformat()
+        if ts > 0
+        else None
+    )
+    summary = str(sched.get("last_auto_run_summary") or "")
+    return last_at, summary
+
+
 def get_idle_recognition_status_for_user(
     user: Any,
     now_ts: float | None = None,
 ) -> dict[str, Any]:
     """Return non-sensitive idle recognition progress visible to ``user``."""
+    pending_count = count_pending_idle_recognition(user)
+    last_auto_run_at, last_auto_run_summary = _last_auto_run_meta()
     state = read_idle_recognition_state(now_ts=now_ts)
     if not state.get("active"):
-        return _public_recognition_payload()
+        return _public_recognition_payload(
+            pending_count=pending_count,
+            last_auto_run_at=last_auto_run_at,
+            last_auto_run_summary=last_auto_run_summary,
+        )
     is_admin = bool(getattr(user, "is_staff", False) or getattr(user, "is_superuser", False))
     owner_id = state.get("user_id")
     user_id = getattr(user, "id", None)
     if not is_admin and (owner_id is None or user_id != owner_id):
-        return _public_recognition_payload()
-    return _public_recognition_payload(state)
+        return _public_recognition_payload(
+            pending_count=pending_count,
+            last_auto_run_at=last_auto_run_at,
+            last_auto_run_summary=last_auto_run_summary,
+        )
+    return _public_recognition_payload(
+        state,
+        pending_count=pending_count,
+        last_auto_run_at=last_auto_run_at,
+        last_auto_run_summary=last_auto_run_summary,
+    )
+
+
+def trigger_idle_recognition_now(
+    user: Any,
+    *,
+    limit: int = 30,
+    now_ts: float | None = None,
+) -> dict[str, Any]:
+    """Enqueue an immediate incremental idle recognition round if not already active."""
+    from api.jobs.queue import enqueue_task
+    from api.models.user import User
+    from api.review.scanner import pending_review_photos, run_idle_review_batch
+
+    now = float(now_ts if now_ts is not None else time.time())
+    with _run_now_lock:
+        if read_idle_recognition_state(now_ts=now).get("active"):
+            return {
+                "started": False,
+                "already_running": True,
+                "enqueued_users": 0,
+                "status": get_idle_recognition_status_for_user(user, now_ts=now),
+            }
+
+        is_admin = bool(getattr(user, "is_staff", False) or getattr(user, "is_superuser", False))
+        candidates = list(User.objects.filter(is_active=True)) if is_admin else [user]
+        target_users: list[tuple[Any, int]] = []
+        total_pending = 0
+        for candidate in candidates:
+            pending = int(pending_review_photos(candidate).count())
+            if pending > 0:
+                target_users.append((candidate, pending))
+                total_pending += pending
+
+        if not target_users:
+            return {
+                "started": False,
+                "already_running": False,
+                "enqueued_users": 0,
+                "status": get_idle_recognition_status_for_user(user, now_ts=now),
+            }
+
+        safe_limit = max(1, min(100, int(limit)))
+        for target_user, _count in target_users:
+            enqueue_task(run_idle_review_batch, target_user, safe_limit)
+
+        write_idle_recognition_state(
+            active=True,
+            stage="aigc",
+            user_id=target_users[0][0].id,
+            processed=0,
+            total=total_pending,
+            remaining=total_pending,
+            now_ts=now,
+        )
+        with _lock:
+            fresh = load_state()
+            fresh["last_auto_run_ts"] = now
+            fresh["last_auto_run_summary"] = "aigc_nsfw_scan"
+            save_state(fresh)
+
+        return {
+            "started": True,
+            "already_running": False,
+            "enqueued_users": len(target_users),
+            "status": get_idle_recognition_status_for_user(user, now_ts=now),
+        }
 
 
 def _default_state() -> dict[str, Any]:

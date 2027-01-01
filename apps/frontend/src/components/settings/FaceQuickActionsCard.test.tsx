@@ -8,7 +8,6 @@ import { FaceQuickActionsCard } from "./FaceQuickActionsCard";
 const stubs = vi.hoisted(() => ({
   trainMutate: vi.fn<() => void>(),
   rebuildMutateAsync: vi.fn<() => Promise<void>>().mockResolvedValue(undefined),
-  setMode: vi.fn<(mode: string) => void>(),
   notifySuccess: vi.fn<(msg: string) => void>(),
 }));
 
@@ -31,10 +30,6 @@ vi.mock("../../hooks/useJobQueue", () => ({
   useJobQueue: () => ({ busy: false, job: null }),
 }));
 
-vi.mock("./useSettingsMode", () => ({
-  useSettingsMode: () => ({ mode: "simple", setMode: stubs.setMode, isFull: false }),
-}));
-
 vi.mock("../../service/notifications", () => ({
   notification: { success: stubs.notifySuccess, error: vi.fn<() => void>() },
 }));
@@ -51,7 +46,6 @@ afterEach(() => {
   container = null;
   stubs.trainMutate.mockClear();
   stubs.rebuildMutateAsync.mockClear();
-  stubs.setMode.mockClear();
   stubs.notifySuccess.mockClear();
 });
 
@@ -99,7 +93,7 @@ describe("FaceQuickActionsCard", () => {
     await act(async () => {
       modelBtn?.click();
     });
-    expect(onOpenSection).toHaveBeenCalledWith("system");
+    expect(onOpenSection).toHaveBeenCalledWith("ai");
 
     const rebuildBtn = container.querySelector<HTMLButtonElement>('[data-testid="face-quick-rebuild-btn"]');
     expect(rebuildBtn).not.toBeNull();

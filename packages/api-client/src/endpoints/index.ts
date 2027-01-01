@@ -6209,3 +6209,13 @@ export async function fetchIdleRecognitionStatus(
     "idle recognition status",
   );
 }
+
+export async function triggerIdleRecognitionRunNow(
+  client: ApiClient,
+): Promise<S.IdleRecognitionRunNowResponse> {
+  return parseResponse(
+    S.IdleRecognitionRunNowResponse,
+    await client.post<unknown>("/windows/idle-recognition/run-now/", {}),
+    "idle recognition run now",
+  );
+}

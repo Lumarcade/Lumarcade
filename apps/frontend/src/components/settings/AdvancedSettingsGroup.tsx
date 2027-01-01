@@ -6,7 +6,9 @@ import { useTranslation } from "react-i18next";
 import { SettingsCard } from "./SettingsCard";
 
 type Props = Readonly<{
-  isFull: boolean;
+  isFull?: boolean;
+  defaultOpen?: boolean;
+  forceOpen?: boolean;
   title?: string;
   description?: string;
   /** Optional hash IDs contained inside this group so direct anchor links auto-expand it. */
@@ -15,12 +17,25 @@ type Props = Readonly<{
 }>;
 
 /**
- * Collapsible container for low-frequency / professional settings.
- * Collapsed by default in "simple" mode and automatically expanded in "full" mode.
+ * Collapsible container for low-frequency / low-level ops parameters at the bottom of a settings section.
  */
-export function AdvancedSettingsGroup({ isFull, title, description, sectionIds, children }: Props) {
+export function AdvancedSettingsGroup({
+  isFull = false,
+  defaultOpen = false,
+  forceOpen = false,
+  title,
+  description,
+  sectionIds,
+  children,
+}: Props) {
   const { t } = useTranslation();
-  const [manualOpen, { open: openManual, toggle: toggleManual }] = useDisclosure(false);
+  const [manualOpen, { open: openManual, toggle: toggleManual }] = useDisclosure(defaultOpen);
+
+  useEffect(() => {
+    if (forceOpen) {
+      openManual();
+    }
+  }, [forceOpen, openManual]);
 
   useEffect(() => {
     if (!sectionIds?.length || typeof window === "undefined") return;
@@ -37,9 +52,9 @@ export function AdvancedSettingsGroup({ isFull, title, description, sectionIds, 
       <SettingsCard>
         <Group justify="space-between" align="center" gap="md" wrap="wrap">
           <Stack gap={2} flex="1 1 260px">
-            <Title order={4}>{title ?? t("settingsMode.advancedTitle")}</Title>
+            <Title order={4}>{title ?? t("unifiedSettings.opsDrawer.title")}</Title>
             <Text size="sm" c="dimmed">
-              {description ?? t("settingsMode.advancedHint")}
+              {description ?? t("unifiedSettings.opsDrawer.desc")}
             </Text>
           </Stack>
           {!isFull && (
