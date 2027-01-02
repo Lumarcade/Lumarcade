@@ -12,7 +12,7 @@ from functools import partial
 from urllib.parse import quote
 
 from django.conf import settings
-from django.db.models import QuerySet
+from django.db.models import Exists, OuterRef, Q, QuerySet
 from django.db.models.fields.files import FieldFile
 from django.http import (
     HttpResponse,
@@ -39,6 +39,8 @@ from api.mime import mime_type, still_content_type
 from api.models import AlbumUser, AlbumUserPhoto, Photo
 from api.models.album_user_share import AlbumUserShare
 from api.models.photo import HEAVY_PHOTO_COLUMNS
+from api.models.scopes import private_door_open
+from api.vault.models import VaultItem
 from api.models.thumbnail import (
     ANIMATED_THUMBNAIL_DIRS,
     GRID_SQUARE_DIR,
@@ -994,6 +996,13 @@ class MediaServingView(APIView):
         the share alone kept the files served (GHSA-57r4-v566-3rcw)."""
         return Photo.objects.shown().shared_with(user).filter(pk=photo.pk).exists()
 
+    @staticmethod
+    def _photo_allowed_in_door(photo: Photo) -> bool:
+        is_vault_linked = VaultItem.objects.filter(photo_id=photo.pk).exists()
+        if private_door_open():
+            return bool(photo.out_of_library or is_vault_linked)
+        return not photo.out_of_library and not is_vault_linked
+
     def _may_access(
         self, photo: Photo, user: User | None, original: bool = False
     ) -> bool:
@@ -1011,6 +1020,10 @@ class MediaServingView(APIView):
         """
         if user is None:
             return False
+        if not self._photo_allowed_in_door(photo):
+            return False
+        if private_door_open():
+            return photo.owner_id == user.id
         if photo.owner_id == user.id or self._shared_directly(photo, user):
             return True
         grant = indirect_grants(user, [photo.pk]).get(photo.pk)
@@ -1206,6 +1219,17 @@ class MediaServingView(APIView):
         # The thumbnail row comes along (every derived path reads it); the
         # embedding and EXIF blobs are never read here.
         photos = Photo.objects.select_related("thumbnail").defer(*HEAVY_PHOTO_COLUMNS)
+        if private_door_open():
+            if user is None:
+                return None
+            photos = photos.owned_by(user).filter(
+                Q(out_of_library=True)
+                | Exists(VaultItem.objects.filter(photo_id=OuterRef("pk")))
+            )
+        else:
+            photos = photos.filter(out_of_library=False).exclude(
+                Exists(VaultItem.objects.filter(photo_id=OuterRef("pk")))
+            )
         try:
             if allow_uuid and self._is_uuid_format(image_hash):
                 return photos.get(pk=image_hash)
@@ -1296,6 +1320,8 @@ class MediaServingView(APIView):
         fname: str,
         use_proxy: bool,
     ) -> HttpResponseBase:
+        if private_door_open():
+            return HttpResponse(status=status.HTTP_404_NOT_FOUND)
         album = (
             AlbumUser.objects.filter(id=album_id)
             .filter(AlbumUserShare.active_q("share__"))
@@ -1310,6 +1336,8 @@ class MediaServingView(APIView):
         try:
             photo = (
                 Photo.objects.filter(pk__in=own_links.values("photo_id"))
+                .filter(out_of_library=False)
+                .exclude(Exists(VaultItem.objects.filter(photo_id=OuterRef("pk"))))
                 .only(
                     "image_hash",
                     "owner",
@@ -1349,7 +1377,14 @@ class MediaServingView(APIView):
         # Photo rows can be resolved in their favour.
         user = self._requester(request)
         photo = self._lookup_photo(image_hash, user, allow_uuid=True)
-        if photo is None:
+        if photo is None or not self._photo_allowed_in_door(photo):
+            return self._refuse(user)
+
+        if private_door_open():
+            if user is not None and photo.owner_id == user.id:
+                return self._generate_response(
+                    photo, path, fname, user.transcode_videos, use_proxy
+                )
             return self._refuse(user)
 
         # The owner's own thumbnails, the bulk of all media requests: the
@@ -1410,7 +1445,15 @@ class MediaServingView(APIView):
         # By id too, as the derived media: clients that read a photo's id from
         # its summary ask for /media/photos/<id> (UhuruPhotos).
         photo = self._lookup_photo(image_hash, user, allow_uuid=True)
-        if photo is None:
+        if photo is None or not self._photo_allowed_in_door(photo):
+            return self._refuse(user)
+
+        if private_door_open():
+            if user is not None and photo.owner_id == user.id:
+                transcode = self._transcode_for(user, request)
+                return self._generate_response_original(
+                    photo, use_proxy, transcode, inline=True
+                )
             return self._refuse(user)
 
         # The requester's own access first, as on the derived-media route: a

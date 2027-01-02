@@ -15,12 +15,14 @@ fetching the whole file.
 
 from __future__ import annotations
 
+import hashlib
+import hmac
 from urllib.parse import quote
 
 from django.core import signing
 from django.core.signing import BadSignature
 
-from api.vault.models import VaultItem
+from api.vault.models import VaultItem, VaultSpace
 
 #: Signs one item's media address; changing it invalidates every link handed out.
 SALT = "vault-media"
@@ -32,16 +34,35 @@ FILE = "file"
 THUMB = "thumb"
 
 
-def signature(item: VaultItem, kind: str) -> str:
+def grant_fingerprint(grant_hash: str) -> str:
+    return hashlib.sha256(f"{SALT}:{grant_hash}".encode()).hexdigest()[:16]
+
+
+def _active_grant_hash(owner_id: int) -> str:
+    space = (
+        VaultSpace.objects.filter(user_id=owner_id)
+        .only("grant_hash", "grant_expires_at")
+        .first()
+    )
+    if space is None or not space.grant_active():
+        return ""
+    return space.grant_hash
+
+
+def signature(item: VaultItem, kind: str, *, grant_hash: str | None = None) -> str:
+    resolved_grant = (
+        _active_grant_hash(item.owner_id) if grant_hash is None else grant_hash
+    )
+    grant_fp = grant_fingerprint(resolved_grant) if resolved_grant else ""
     return signing.dumps(
-        {"item": item.pk, "user": item.owner_id, "kind": kind},
+        {"item": item.pk, "user": item.owner_id, "kind": kind, "g": grant_fp},
         salt=SALT,
         compress=True,
     )
 
 
 def verify(value: str, kind: str) -> tuple[int, int] | None:
-    """``(item id, owner id)`` for a valid signature of ``kind``, else None."""
+    """``(item id, owner id)`` for a valid signature of ``kind`` bound to an active grant, else None."""
     try:
         data = signing.loads(value, salt=SALT, max_age=MAX_AGE_SECONDS)
     except BadSignature:
@@ -50,14 +71,26 @@ def verify(value: str, kind: str) -> tuple[int, int] | None:
         return None
     item_id = data.get("item")
     owner_id = data.get("user")
+    grant_fp = data.get("g")
     if data.get("kind") != kind:
         return None
     if not isinstance(item_id, int) or not isinstance(owner_id, int):
         return None
+    if not isinstance(grant_fp, str) or not grant_fp:
+        return None
+    space = (
+        VaultSpace.objects.filter(user_id=owner_id)
+        .only("grant_hash", "grant_expires_at")
+        .first()
+    )
+    if space is None or not space.grant_active():
+        return None
+    if not hmac.compare_digest(grant_fingerprint(space.grant_hash), grant_fp):
+        return None
     return item_id, owner_id
 
 
-def media_url(item: VaultItem, kind: str) -> str:
+def media_url(item: VaultItem, kind: str, *, grant_hash: str | None = None) -> str:
     """The address of ``item``'s file or thumbnail, relative to the server."""
     suffix = "file" if kind == FILE else "thumb"
-    return f"/api/vault/items/{item.pk}/{suffix}/?sig={quote(signature(item, kind))}"
+    return f"/api/vault/items/{item.pk}/{suffix}/?sig={quote(signature(item, kind, grant_hash=grant_hash))}"

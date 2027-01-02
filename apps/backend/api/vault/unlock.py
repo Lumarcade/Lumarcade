@@ -76,12 +76,20 @@ def issue_grant(space: VaultSpace) -> str:
     return token
 
 
-def grant_valid(space: VaultSpace, token: str | None, *, touch: bool = True) -> bool:
+def grant_valid(
+    space: VaultSpace,
+    token: str | None,
+    *,
+    touch: bool = True,
+    user: User | None = None,
+) -> bool:
     """Whether ``token`` is this space's live grant, renewing it by default.
 
     ``touch=False`` asks without renewing: the status endpoint reports, and a
     report is not use.
     """
+    if user is not None and space.user_id != user.pk:
+        return False
     if not token or not space.grant_active():
         return False
     if not hmac.compare_digest(space.grant_hash, digest(token)):
@@ -94,10 +102,12 @@ def grant_valid(space: VaultSpace, token: str | None, *, touch: bool = True) -> 
 
 def require_unlocked(user: User, token: str | None) -> VaultSpace:
     """The user's space, or a 403 that does not say whether it exists."""
+    if not isinstance(user, User) or not user.is_authenticated:
+        raise PermissionDenied("The private space is locked.", code="vault_locked")
     space = VaultSpace.objects.for_user(user).first()
     if space is None or not space.has_passphrase:
         raise PermissionDenied("The private space is locked.", code="vault_locked")
-    if not grant_valid(space, token):
+    if not grant_valid(space, token, user=user):
         raise PermissionDenied("The private space is locked.", code="vault_locked")
     return space
 

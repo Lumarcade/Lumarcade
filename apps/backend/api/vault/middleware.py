@@ -5,11 +5,14 @@ from collections.abc import Callable
 from datetime import timedelta
 
 from django.conf import settings
+from django.contrib.auth import get_user
 from django.http import HttpRequest, HttpResponse, JsonResponse
 from django.utils import timezone
 
+from api.accounts.authentication import JWTCookieAuthentication
 from api.accounts.cookies import VAULT_GRANT_COOKIE_NAME
 from api.models.scopes import private_door_open, set_private_door
+from api.models.user import User
 from api.vault import unlock
 from api.vault.lock_page import locked_page
 from api.vault.models import VaultSpace
@@ -49,15 +52,55 @@ def _token_of(request: HttpRequest) -> str | None:
     )
 
 
-def _grant_valid(token: str | None) -> bool:
+def _request_user(request: HttpRequest) -> User | None:
+    """Resolve the signed-in user before AuthenticationMiddleware / DRF run."""
+    forced = getattr(request, "_force_auth_user", None)
+    if isinstance(forced, User) and forced.is_authenticated:
+        return forced
+    existing = getattr(request, "user", None)
+    if isinstance(existing, User) and existing.is_authenticated:
+        return existing
+    auth = JWTCookieAuthentication()
+    try:
+        raw_token = auth.header_token(request)
+    except Exception:
+        return None
+    if raw_token is not None:
+        try:
+            authenticated, _ = auth.authenticate_token(raw_token)
+        except Exception:
+            return None
+        if isinstance(authenticated, User) and authenticated.is_authenticated:
+            return authenticated
+        return None
+    cookie_token = auth.cookie_token(request)
+    if cookie_token is not None:
+        try:
+            authenticated, _ = auth.authenticate_token(cookie_token)
+            if isinstance(authenticated, User) and authenticated.is_authenticated:
+                return authenticated
+        except Exception:
+            pass
+    if hasattr(request, "session"):
+        session_user = get_user(request)
+        if isinstance(session_user, User) and session_user.is_authenticated:
+            return session_user
+    return None
+
+
+def _grant_valid(token: str | None, user: User | None = None) -> bool:
     if not token:
         return False
     space = VaultSpace.objects.filter(grant_hash=unlock.digest(token)).first()
-    if space is None or not unlock.grant_valid(space, token, touch=False):
+    if space is None:
+        return False
+    if user is not None and space.user_id != user.pk:
+        return False
+    if not unlock.grant_valid(space, token, touch=False, user=user):
         return False
     expires_at = space.grant_expires_at
     if expires_at is not None and expires_at - timezone.now() < RENEW_WINDOW:
-        return unlock.grant_valid(space, token, touch=True)
+        return unlock.grant_valid(space, token, touch=True, user=user)
     return True
 
 
@@ -110,8 +153,9 @@ class PrivateDoorMiddleware:
             )
         if _is_api_allowed(request.path):
             return _no_store(self.get_response(request))
-        if request.path.startswith("/api/"):
-            if _grant_valid(_token_of(request)):
+        user = _request_user(request)
+        if request.path.startswith(("/api/", "/media/")):
+            if _grant_valid(_token_of(request), user=user):
                 return _no_store(self.get_response(request))
             return _no_store(
                 JsonResponse(
@@ -129,6 +173,6 @@ class PrivateDoorMiddleware:
             )
         if _is_asset(request.path):
             return self.get_response(request)
-        if _grant_valid(_token_of(request)):
+        if _grant_valid(_token_of(request), user=user):
             return _no_store(self.get_response(request))
         return _no_store(locked_page(request))

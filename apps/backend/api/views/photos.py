@@ -4,7 +4,7 @@ import uuid
 from typing import Any
 
 from django.db import IntegrityError, transaction
-from django.db.models import F, Prefetch, Q, QuerySet
+from django.db.models import Exists, F, OuterRef, Prefetch, Q, QuerySet
 from django.http import FileResponse
 from django.utils import timezone
 from drf_spectacular.utils import (
@@ -69,6 +69,7 @@ from api.models.photo import (
 from api.models.photo_caption import PhotoCaption
 from api.models.scopes import private_door_open
 from api.models.tag import refresh_tag_photo_counts, tag_ids_for_photos
+from api.vault.models import VaultItem
 from api.photos.files import free_for_main, remove_photos
 from api.photos.photo_keys import PhotoKeys
 from api.photos.trash_snapshot import digest_of, one_read, snapshot_of, trashed_by
@@ -146,14 +147,18 @@ def _get_photo_filter_kwargs(lookup_value: str) -> dict[str, str]:
     return {"image_hash": lookup_value}
 
 
+def _vault_linked_photo_q() -> Exists:
+    return Exists(VaultItem.objects.filter(photo_id=OuterRef("pk")))
+
+
 def _get_owned_photo(image_hash: str, user: User) -> Photo | None:
-    """Return the user's photo for ``image_hash``, or None if there is none."""
-    try:
-        return Photo.objects.owned_by(user).get(image_hash=image_hash)
-    except Photo.DoesNotExist:
-        return None
-    except Photo.MultipleObjectsReturned:
-        return Photo.objects.owned_by(user).filter(image_hash=image_hash).first()
+    """Return the user's photo for ``image_hash`` within the active door scope."""
+    photos = Photo.objects.owned_by(user).filter(
+        image_hash=image_hash, out_of_library=private_door_open()
+    )
+    if not private_door_open():
+        photos = photos.exclude(_vault_linked_photo_q())
+    return photos.first()
 
 
 def _detect_content_type(path: str) -> str:
@@ -398,12 +403,19 @@ class BulkPhotoMutationView(APIView):
         """Hook: raise ``ValidationError`` if ``value`` may not be applied by
         select_all."""
 
+    def scope_queryset(self, photos: QuerySet[Photo], value: object) -> QuerySet[Photo]:
+        if self.scope_out_of_library:
+            photos = photos.filter(out_of_library=private_door_open())
+            if not private_door_open():
+                photos = photos.exclude(_vault_linked_photo_q())
+        return photos
+
     def _post_select_all(
         self, user: User, data: dict[str, Any], value: object
     ) -> Response:
         from api.photos.selection import build_photo_queryset
 
-        photos = build_photo_queryset(user, data["query"])
+        photos = self.scope_queryset(build_photo_queryset(user, data["query"]), value)
         excluded_hashes = data["excluded_hashes"]
         if excluded_hashes:
             photos = photos.exclude(image_hash__in=excluded_hashes)
@@ -424,9 +436,9 @@ class BulkPhotoMutationView(APIView):
     ) -> Response:
         # A key is a photo's image_hash, or its id (PhotoKeys).
         keys = PhotoKeys(image_hashes)
-        owned = Photo.objects.owned_by(user).filter(keys.q())
-        if self.scope_out_of_library:
-            owned = owned.filter(out_of_library=private_door_open())
+        owned = self.scope_queryset(
+            Photo.objects.owned_by(user).filter(keys.q()), value
+        )
         found = keys.keys_of(owned.values_list("pk", "image_hash"))
         differing = owned.filter(self.differs(user, value))
         changing = keys.keys_of(differing.values_list("pk", "image_hash"))
@@ -435,7 +447,7 @@ class BulkPhotoMutationView(APIView):
         not_updated_hashes = [h for h in requested if h in found - changing]
         ratings = self.change(
             user,
-            Photo.objects.owned_by(user).filter(PhotoKeys(updated_hashes).q()),
+            owned.filter(PhotoKeys(updated_hashes).q()),
             value,
             keys,
         )
@@ -877,8 +889,12 @@ class PhotoViewSet(
         # Others see only what the library lists; the owner also opens their
         # own hidden and trashed photos, from the Hidden and Trash pages.
         own = Photo.objects.owned_by(user).filter(
-            removed=False, thumbnail__aspect_ratio__isnull=False
+            removed=False,
+            thumbnail__aspect_ratio__isnull=False,
+            out_of_library=private_door_open(),
         )
+        if not private_door_open():
+            own = own.exclude(_vault_linked_photo_q())
         if self.action == "list":
             # Its search runs over file paths, tags, people's names, captions
             # and places: of the requester's own photos only, never of a
@@ -888,6 +904,8 @@ class PhotoViewSet(
                 .prefetch_related("stacks")
                 .order_by("-exif_timestamp")
             )
+        if private_door_open():
+            return own.prefetch_related("stacks").order_by("-exif_timestamp")
         # The photos of the albums the requester owns or is a member of
         # (#464) and of the people shared with them (#668); PhotoSerializer
         # redacts them by those rules.
@@ -896,6 +914,7 @@ class PhotoViewSet(
         )
         return (
             (Photo.visible.visible_to(user) | own | in_albums)
+            .exclude(_vault_linked_photo_q())
             .distinct()
             .prefetch_related("stacks")
             .order_by("-exif_timestamp")
@@ -967,7 +986,12 @@ class PhotoEditViewSet(
 
     def get_queryset(self) -> QuerySet[Photo]:
         # Hidden and trashed photos keep an editable date and location.
-        return Photo.objects.owned_by(scope_user(self.request)).filter(removed=False)
+        qs = Photo.objects.owned_by(scope_user(self.request)).filter(
+            removed=False, out_of_library=private_door_open()
+        )
+        if not private_door_open():
+            qs = qs.exclude(_vault_linked_photo_q())
+        return qs
 
     def get_object(self) -> Photo:
         """
@@ -1148,11 +1172,12 @@ class SavePhotoCaption(APIView):
         image_hash = data["image_hash"]
         caption = data["caption"]
 
-        photo = (
-            Photo.objects.owned_by(request_user(request))
-            .filter(image_hash=image_hash)
-            .first()
+        photos = Photo.objects.owned_by(request_user(request)).filter(
+            image_hash=image_hash, out_of_library=private_door_open()
         )
+        if not private_door_open():
+            photos = photos.exclude(_vault_linked_photo_q())
+        photo = photos.first()
         if photo is None:
             raise NotFound("photo not found")
 
@@ -1460,12 +1485,14 @@ def _get_rotatable_photo(image_hash: str, user: User) -> Photo:
     """The photo that may be rotated; 404 when unknown, 400 for a video."""
     # first(), as in _get_owned_photo: byte-identical files can give one user
     # two photos with the same hash, and get() turned that into a 500.
-    photo = (
+    photos = (
         Photo.objects.owned_by(user)
         .select_related("thumbnail", "main_file", "owner")
-        .filter(image_hash=image_hash)
-        .first()
+        .filter(image_hash=image_hash, out_of_library=private_door_open())
     )
+    if not private_door_open():
+        photos = photos.exclude(_vault_linked_photo_q())
+    photo = photos.first()
     if photo is None:
         raise NotFound("photo not found")
 
@@ -1591,6 +1618,16 @@ class SetPhotosOutOfLibrary(BulkPhotoMutationView):
     refreshes_tag_counts = True
     scope_out_of_library = False
 
+    def scope_queryset(self, photos: QuerySet[Photo], value: object) -> QuerySet[Photo]:
+        # Vault-referenced private photos can only be moved/restored via /api/vault/
+        # so VaultItem records are never orphaned.
+        scoped = photos.exclude(_vault_linked_photo_q())
+        if private_door_open():
+            return scoped.filter(out_of_library=True)
+        if bool(value):
+            return scoped.filter(out_of_library=False)
+        return scoped.filter(out_of_library=True)
+
     def differs(self, user: User, value: object) -> Q:
         return ~Q(out_of_library=value)
 
@@ -1654,6 +1691,8 @@ class OutOfLibraryListView(PaginatedViewMixin, APIView):
             .annotate(size_bytes=F("main_file__size"))
             .order_by("-out_of_library_at", "-added_on")
         )
+        if not private_door_open():
+            photos = photos.exclude(_vault_linked_photo_q())
         page = self.paginate_queryset(photos)
         rows = [
             {

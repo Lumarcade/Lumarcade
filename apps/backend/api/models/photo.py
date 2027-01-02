@@ -53,8 +53,17 @@ class PhotoQuerySet(SharedOwnedQuerySet["Photo"]):
                 return self.filter(self.owner_q(user) & visible_photo_q())
             return self.none()
         if isinstance(user, User) and user.is_authenticated:
+            from api.vault.models import VaultItem
+
             q |= Q(shared_to=user) | shared_library_q(user)
-            return self.filter((q & shown_photo_q()) | self.owner_q(user))
+            own_library = (
+                self.owner_q(user)
+                & Q(out_of_library=False)
+                & ~models.Exists(
+                    VaultItem.objects.filter(photo_id=models.OuterRef("pk"))
+                )
+            )
+            return self.filter((q & shown_photo_q()) | own_library)
         return self.filter(q & shown_photo_q())
 
     def shown(self) -> Self:

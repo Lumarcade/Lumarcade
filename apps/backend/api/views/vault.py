@@ -233,7 +233,10 @@ def _filter_and_sort_vault_items(qs: Any, request: Request, *, trashed: bool) ->
 
 
 def item_payload(
-    item: VaultItem, thumb_names: set[str] | None = None
+    item: VaultItem,
+    thumb_names: set[str] | None = None,
+    *,
+    grant_hash: str | None = None,
 ) -> dict[str, Any]:
     # The addresses the grid and the viewer use: signed, so an <img>/<video> can
     # load them without a header, and short-lived, so a copied URL is not a key.
@@ -251,8 +254,10 @@ def item_payload(
         "trashed_at": item.trashed_at,
         "has_library_photo": bool(item.photo_id or item.source_path),
         "has_thumb": has_thumb,
-        "thumb_url": media.media_url(item, media.THUMB) if has_thumb else None,
-        "file_url": media.media_url(item, media.FILE),
+        "thumb_url": media.media_url(item, media.THUMB, grant_hash=grant_hash)
+        if has_thumb
+        else None,
+        "file_url": media.media_url(item, media.FILE, grant_hash=grant_hash),
         "duration_seconds": sandbox_tools._item_duration_seconds(item),
     }
 
@@ -425,7 +430,7 @@ class VaultRoamView(APIView):
     )
     def get(self, request: Request) -> Response:
         user = request_user(request)
-        unlock.require_unlocked(user, token_of(request))
+        space = unlock.require_unlocked(user, token_of(request))
         query = parse_query(request, VaultRoamQuery)
         items = VaultItem.objects.owned_by(user).filter(trashed_at__isnull=True)
         album_id = query.get("album_id")
@@ -450,7 +455,8 @@ class VaultRoamView(APIView):
         thumb_names = storage.existing_thumb_names(user.pk)
         return Response(
             VaultItemResponse(
-                [item_payload(item, thumb_names) for item in drawn], many=True
+                [item_payload(item, thumb_names, grant_hash=space.grant_hash) for item in drawn],
+                many=True,
             ).data
         )
 
@@ -578,7 +584,7 @@ class VaultAlbumItemsView(PaginatedViewMixin, APIView):
     )
     def get(self, request: Request, album_id: int) -> Response:
         user = request_user(request)
-        unlock.require_unlocked(user, token_of(request))
+        space = unlock.require_unlocked(user, token_of(request))
         album = album_of(user, album_id)
         items = _filter_and_sort_vault_items(
             VaultItem.objects.owned_by(user).filter(album=album, trashed_at__isnull=True),
@@ -588,7 +594,8 @@ class VaultAlbumItemsView(PaginatedViewMixin, APIView):
         page = self.paginate_queryset(items)
         thumb_names = storage.existing_thumb_names(user.pk)
         serialized = VaultItemResponse(
-            [item_payload(item, thumb_names) for item in page], many=True
+            [item_payload(item, thumb_names, grant_hash=space.grant_hash) for item in page],
+            many=True,
         ).data
         return self.get_paginated_response(serialized)
 
@@ -601,10 +608,13 @@ class VaultAlbumItemsView(PaginatedViewMixin, APIView):
     )
     def post(self, request: Request, album_id: int) -> Response:
         user = request_user(request)
-        unlock.require_unlocked(user, token_of(request))
+        space = unlock.require_unlocked(user, token_of(request))
         album = album_of(user, album_id)
         item = _store_upload(user, album, request)
-        return Response({"item": item_payload(item)}, status=status.HTTP_201_CREATED)
+        return Response(
+            {"item": item_payload(item, grant_hash=space.grant_hash)},
+            status=status.HTTP_201_CREATED,
+        )
 
 
 class VaultItemFileView(APIView):
@@ -662,8 +672,8 @@ class VaultItemThumbView(APIView):
         if not path.exists():
             raise NotFound("no thumbnail")
         response = FileResponse(open(path, "rb"), content_type="image/jpeg")
-        # Signed, short-lived addresses: a browser may keep it for a few minutes.
-        response["Cache-Control"] = "private, max-age=300"
+        response["Cache-Control"] = "no-store, private"
+        response["Pragma"] = "no-cache"
         return response
 
 
@@ -738,7 +748,7 @@ class VaultItemsView(PaginatedViewMixin, APIView):
     )
     def get(self, request: Request) -> Response:
         user = request_user(request)
-        unlock.require_unlocked(user, token_of(request))
+        space = unlock.require_unlocked(user, token_of(request))
         trashed = str(request.query_params.get("trashed", "")).lower() in (
             "1",
             "true",
@@ -752,7 +762,8 @@ class VaultItemsView(PaginatedViewMixin, APIView):
         page = self.paginate_queryset(items)
         thumb_names = storage.existing_thumb_names(user.pk)
         serialized = VaultItemResponse(
-            [item_payload(item, thumb_names) for item in page], many=True
+            [item_payload(item, thumb_names, grant_hash=space.grant_hash) for item in page],
+            many=True,
         ).data
         return self.get_paginated_response(serialized)
 
@@ -765,9 +776,12 @@ class VaultItemsView(PaginatedViewMixin, APIView):
     )
     def post(self, request: Request) -> Response:
         user = request_user(request)
-        unlock.require_unlocked(user, token_of(request))
+        space = unlock.require_unlocked(user, token_of(request))
         item = _store_upload(user, None, request)
-        return Response({"item": item_payload(item)}, status=status.HTTP_201_CREATED)
+        return Response(
+            {"item": item_payload(item, grant_hash=space.grant_hash)},
+            status=status.HTTP_201_CREATED,
+        )
 
 
 class VaultItemsTrashView(APIView):
@@ -977,7 +991,7 @@ class VaultItemPullView(APIView):
     @extend_schema(parameters=[VAULT_TOKEN], responses=VaultItemResponse)
     def get(self, request: Request, item_id: int) -> Response:
         user = request_user(request)
-        unlock.require_unlocked(user, token_of(request))
+        space = unlock.require_unlocked(user, token_of(request))
         item = (
             VaultItem.objects.owned_by(user)
             .filter(pk=item_id, trashed_at__isnull=True)
@@ -997,7 +1011,7 @@ class VaultItemPullView(APIView):
             "has_library_photo": bool(item.photo_id or item.source_path),
             "has_thumb": False,
             "thumb_url": None,
-            "file_url": media.media_url(item, media.FILE),
+            "file_url": media.media_url(item, media.FILE, grant_hash=space.grant_hash),
             "duration_seconds": sandbox_tools._item_duration_seconds(item),
         }
         response = Response(VaultItemResponse(payload).data)
@@ -1025,13 +1039,17 @@ class VaultDuplicatesView(VaultSandboxAPIView):
             user, threshold=threshold, include_visual=include_visual
         )
         thumb_names = storage.existing_thumb_names(user.pk)
+        grant_hash = unlock.space_for(user).grant_hash
         serialized_groups = [
             VaultDuplicateGroupResponse(
                 {
                     "group_id": group["group_id"],
                     "match_type": group["match_type"],
                     "recommended_keep_id": group["recommended_keep_id"],
-                    "items": [item_payload(item, thumb_names) for item in group["items"]],
+                    "items": [
+                        item_payload(item, thumb_names, grant_hash=grant_hash)
+                        for item in group["items"]
+                    ],
                     "total_size": group["total_size"],
                     "reclaimable_size": group["reclaimable_size"],
                 }
@@ -1134,7 +1152,9 @@ class VaultItemWatermarkRemoveView(VaultSandboxAPIView):
         if save:
             new_item = sandbox_tools.save_vault_cleaned_image(user, item, cleaned_rgb)
             saved = True
-            new_item_payload = VaultItemResponse(item_payload(new_item)).data
+            new_item_payload = VaultItemResponse(
+                item_payload(new_item, grant_hash=unlock.space_for(user).grant_hash)
+            ).data
 
         return Response(
             {
@@ -1226,10 +1246,11 @@ class VaultOcrView(VaultSandboxAPIView):
             page_size=page_size,
         )
         thumb_names = storage.existing_thumb_names(user.pk)
+        grant_hash = unlock.space_for(user).grant_hash
         items = [
             VaultOcrEntryResponse(
                 {
-                    "item": item_payload(row["item"], thumb_names),
+                    "item": item_payload(row["item"], thumb_names, grant_hash=grant_hash),
                     "snippet": row["snippet"],
                     "scanned_at": row["scanned_at"],
                 }
@@ -1306,10 +1327,11 @@ class VaultReviewListView(VaultSandboxAPIView):
             page_size=page_size,
         )
         thumb_names = storage.existing_thumb_names(user.pk)
+        grant_hash = unlock.space_for(user).grant_hash
         items = [
             VaultReviewEntryResponse(
                 {
-                    "item": item_payload(row["item"], thumb_names),
+                    "item": item_payload(row["item"], thumb_names, grant_hash=grant_hash),
                     "aigc_score": row["aigc_score"],
                     "aigc_source": row["aigc_source"],
                     "aigc_status": row["aigc_status"],

@@ -484,6 +484,14 @@ class MovieConfigPatchSerializer(s.Serializer):
     tmdb_api_key = s.CharField(max_length=256, allow_blank=True, required=False)
     tmdb_enabled = s.BooleanField(required=False)
 
+    def validate_root_path(self, value: str) -> str:
+        from api.movies.scanner import validate_movie_root_path
+
+        try:
+            return validate_movie_root_path(value)
+        except ValueError as exc:
+            raise s.ValidationError(str(exc)) from exc
+
 
 class MovieProgressPatchSerializer(s.Serializer):
     position_sec = s.FloatField(min_value=0.0)

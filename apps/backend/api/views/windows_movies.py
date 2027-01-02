@@ -11,7 +11,7 @@ from django.http import FileResponse, HttpResponse, HttpResponseBase
 from django.utils import timezone
 from drf_spectacular.utils import extend_schema
 from rest_framework import status
-from rest_framework.exceptions import NotFound
+from rest_framework.exceptions import NotFound, PermissionDenied
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
@@ -21,7 +21,13 @@ from api.drf.params import parse_body
 from api.drf.request_user import request_user
 from api.models.movie_library import MovieItem, MovieLibraryConfig
 from api.models.scopes import private_door_open
-from api.movies.scanner import ensure_generated_poster, scan_movie_library
+from api.movies.scanner import (
+    ensure_generated_poster,
+    is_private_movie_path,
+    private_movie_paths,
+    scan_movie_library,
+    validate_movie_root_path,
+)
 from api.movies.subtitles import load_subtitle_as_vtt
 from api.movies.tmdb import scrape_movie_library
 from api.photos.paths import is_valid_path, resolves_inside
@@ -43,6 +49,13 @@ def _door_blocked() -> Response | None:
             status=status.HTTP_403_FORBIDDEN,
         )
     return None
+
+
+def _require_movie_admin(user: Any) -> None:
+    if not (getattr(user, "is_staff", False) or getattr(user, "is_superuser", False)):
+        raise PermissionDenied(
+            "Administrator privileges are required to modify movie library settings or scan."
+        )
 
 
 def _serialize_movie(movie: MovieItem) -> dict[str, Any]:
@@ -99,7 +112,9 @@ class MovieConfigView(APIView):
     def patch(self, request: Request) -> Response:
         if blocked := _door_blocked():
             return blocked
-        config, _ = MovieLibraryConfig.objects.get_or_create(owner=request_user(request))
+        user = request_user(request)
+        _require_movie_admin(user)
+        config, _ = MovieLibraryConfig.objects.get_or_create(owner=user)
         body = parse_body(request, MovieConfigPatchSerializer)
         if "root_path" in body:
             config.root_path = str(body["root_path"]).strip()
@@ -117,7 +132,9 @@ class MovieScanView(APIView):
     def post(self, request: Request) -> Response:
         if blocked := _door_blocked():
             return blocked
-        return Response(scan_movie_library(request_user(request)))
+        user = request_user(request)
+        _require_movie_admin(user)
+        return Response(scan_movie_library(user))
 
 
 class MovieScrapeView(APIView):
@@ -126,9 +143,11 @@ class MovieScrapeView(APIView):
     def post(self, request: Request) -> Response:
         if blocked := _door_blocked():
             return blocked
+        user = request_user(request)
+        _require_movie_admin(user)
         body = parse_body(request, MovieScrapeRequestSerializer) if request.data else {}
         movie_id = body.get("movie_id")
-        return Response(scrape_movie_library(request_user(request), movie_id=movie_id))
+        return Response(scrape_movie_library(user, movie_id=movie_id))
 
 
 class MovieListView(APIView):
@@ -147,7 +166,13 @@ class MovieListView(APIView):
         genre = str(request.query_params.get("genre") or "").strip()
         continue_only = str(request.query_params.get("continue_watching") or "").lower() in ("1", "true")
 
-        qs = base_qs
+        blocked_paths = private_movie_paths()
+        public_items = [
+            r for r in base_qs if not is_private_movie_path(r.file_path, blocked_paths)
+        ]
+        public_ids = [r.pk for r in public_items]
+
+        qs = base_qs.filter(pk__in=public_ids)
         if q:
             qs = qs.filter(Q(title__icontains=q) | Q(file_path__icontains=q))
         if folder:
@@ -163,15 +188,20 @@ class MovieListView(APIView):
         if genre:
             rows = [r for r in rows if genre in (r.genres_json or [])]
 
-        folders = sorted({d for d in base_qs.values_list("rel_dir", flat=True) if d})
-        years = sorted({y for y in base_qs.values_list("release_year", flat=True) if y is not None}, reverse=True)
+        folders = sorted({r.rel_dir for r in public_items if r.rel_dir})
+        years = sorted(
+            {r.release_year for r in public_items if r.release_year is not None},
+            reverse=True,
+        )
         genres_set: set[str] = set()
-        for g_list in base_qs.values_list("genres_json", flat=True):
-            if isinstance(g_list, list):
-                genres_set.update(str(x) for x in g_list if x)
+        for r in public_items:
+            if isinstance(r.genres_json, list):
+                genres_set.update(str(x) for x in r.genres_json if x)
 
         continue_rows = list(
-            base_qs.filter(position_sec__gt=0).order_by("-last_watched_at")[:12]
+            base_qs.filter(pk__in=public_ids, position_sec__gt=0).order_by(
+                "-last_watched_at"
+            )[:12]
         )
         return Response(
             {
@@ -193,7 +223,7 @@ class MovieDetailView(APIView):
         if blocked := _door_blocked():
             return blocked
         movie = MovieItem.objects.filter(owner=request_user(request), pk=movie_id).first()
-        if movie is None:
+        if movie is None or is_private_movie_path(movie.file_path):
             raise NotFound("Movie not found.")
         return Response(_serialize_movie(movie))
 
@@ -205,7 +235,7 @@ class MovieProgressView(APIView):
         if blocked := _door_blocked():
             return blocked
         movie = MovieItem.objects.filter(owner=request_user(request), pk=movie_id).first()
-        if movie is None:
+        if movie is None or is_private_movie_path(movie.file_path):
             raise NotFound("Movie not found.")
         body = parse_body(request, MovieProgressPatchSerializer)
         movie.position_sec = max(0.0, float(body["position_sec"]))
@@ -228,7 +258,12 @@ class MovieStreamView(APIView):
         if movie is None or config is None or not config.root_path:
             raise NotFound("Movie not found.")
 
-        root = os.path.realpath(config.root_path)
+        if is_private_movie_path(movie.file_path):
+            return Response({"detail": "Access denied."}, status=status.HTTP_403_FORBIDDEN)
+        try:
+            root = validate_movie_root_path(config.root_path)
+        except ValueError:
+            return Response({"detail": "Access denied."}, status=status.HTTP_403_FORBIDDEN)
         if not is_valid_path(movie.file_path, root) or not resolves_inside(movie.file_path, root):
             return Response({"detail": "Access denied."}, status=status.HTTP_403_FORBIDDEN)
         if not os.path.isfile(movie.file_path):
@@ -256,8 +291,13 @@ class MoviePosterView(APIView):
         movie = MovieItem.objects.filter(owner=user, pk=movie_id).first()
         if movie is None or config is None:
             raise NotFound("Movie not found.")
+        if is_private_movie_path(movie.file_path):
+            return Response({"detail": "Access denied."}, status=status.HTTP_403_FORBIDDEN)
 
-        root = os.path.realpath(config.root_path) if config.root_path else ""
+        try:
+            root = validate_movie_root_path(config.root_path) if config.root_path else ""
+        except ValueError:
+            return Response({"detail": "Access denied."}, status=status.HTTP_403_FORBIDDEN)
         poster = ensure_generated_poster(movie, root) if root else (movie.tmdb_poster_path or movie.poster_path)
         if not poster or not os.path.isfile(poster):
             raise NotFound("Poster not available.")
@@ -276,13 +316,19 @@ class MovieSubtitleView(APIView):
         movie = MovieItem.objects.filter(owner=user, pk=movie_id).first()
         if movie is None or config is None or not config.root_path:
             raise NotFound("Subtitle not found.")
+        if is_private_movie_path(movie.file_path):
+            return Response({"detail": "Access denied."}, status=status.HTTP_403_FORBIDDEN)
+        try:
+            root = validate_movie_root_path(config.root_path)
+        except ValueError:
+            return Response({"detail": "Access denied."}, status=status.HTTP_403_FORBIDDEN)
 
         subs = movie.subtitles_json or []
         if sub_index < 0 or sub_index >= len(subs):
             raise NotFound("Subtitle index out of range.")
         entry = subs[sub_index]
         sub_path = str(entry.get("path") or "") if isinstance(entry, dict) else ""
-        vtt = load_subtitle_as_vtt(sub_path, os.path.realpath(config.root_path))
+        vtt = load_subtitle_as_vtt(sub_path, root)
         if vtt is None:
             raise NotFound("Subtitle unreadable.")
         return HttpResponse(vtt, content_type="text/vtt; charset=utf-8")

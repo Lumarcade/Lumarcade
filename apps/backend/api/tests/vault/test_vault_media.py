@@ -14,7 +14,7 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from PIL import Image
 
 from api.tests.vault.test_vault_security import VaultTestCase
-from api.vault import media, storage
+from api.vault import media, storage, thumbnails as vault_thumbnails
 from api.vault.models import VaultItem
 
 
@@ -37,8 +37,21 @@ class VaultMediaTestCase(VaultTestCase):
             HTTP_X_VAULT_TOKEN=self.token,
         )
         self.assertEqual(response.status_code, 201, response.content)
-        self.item = response.json()["item"]
-        self.item_id = int(self.item["id"])
+        self.item_id = int(response.json()["item"]["id"])
+        row = VaultItem.objects.get(pk=self.item_id)
+        vault_thumbnails.make(
+            row, str(storage.item_path(row.owner_id, row.stored_name))
+        )
+        listed = self.client.get(
+            f"/api/vault/albums/{self.album_id}/items/",
+            HTTP_X_VAULT_TOKEN=self.token,
+        )
+        self.assertEqual(listed.status_code, 200, listed.content)
+        self.item = next(
+            entry
+            for entry in listed.json()["results"]
+            if int(entry["id"]) == self.item_id
+        )
 
 
 class VaultThumbnailTest(VaultMediaTestCase):
