@@ -21,41 +21,262 @@
     </script>
     <style type="text/css">
       /* Dark canvas until Mantine's stylesheet (loaded by the app) takes over. */
+      html,
+      body {
+        margin: 0;
+        background-color: #121214;
+        color: #f4f4f5;
+      }
       :root[data-mantine-color-scheme="dark"] {
         color-scheme: dark;
         background-color: #121214;
       }
+      #lumarcade-boot-splash {
+        min-height: 100vh;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        padding: 24px;
+        box-sizing: border-box;
+        background-color: #121214;
+        color: #f4f4f5;
+        font-family: "Microsoft YaHei", "PingFang SC", "Hiragino Sans GB", -apple-system, BlinkMacSystemFont, sans-serif;
+        text-align: center;
+      }
+      .lumarcade-boot-spinner {
+        width: 28px;
+        height: 28px;
+        border-radius: 50%;
+        border: 3px solid rgba(244, 244, 245, 0.2);
+        border-top-color: #f4f4f5;
+        margin-bottom: 14px;
+        animation: lumarcade-boot-spin 0.8s linear infinite;
+      }
+      .lumarcade-boot-title {
+        font-size: 16px;
+        font-weight: 600;
+        letter-spacing: 0.01em;
+        color: #f4f4f5;
+      }
+      .lumarcade-boot-sub {
+        margin-top: 6px;
+        font-size: 12px;
+        color: #a1a1aa;
+      }
+      @keyframes lumarcade-boot-spin {
+        to {
+          transform: rotate(360deg);
+        }
+      }
     </style>
     <script>
       (function () {
-        function showBootDiag(title, detail) {
-          var root = document.getElementById("root");
-          if (!root || root.childNodes.length > 0) return;
-          var box = document.createElement("div");
-          box.style.cssText =
-            "margin:24px;padding:16px;border-radius:12px;background:#1e1e22;color:#f4f4f5;font:13px/1.5 -apple-system,sans-serif;word-break:break-word;";
-          var h = document.createElement("div");
-          h.style.cssText = "font-weight:700;margin-bottom:8px;color:#fca5a5;";
-          h.textContent = title;
-          var p = document.createElement("pre");
-          p.style.cssText = "margin:0;white-space:pre-wrap;font-size:12px;color:#d4d4d8;";
-          p.textContent = detail + "\nUA: " + navigator.userAgent;
-          box.appendChild(h);
-          box.appendChild(p);
-          root.appendChild(box);
+        var boot = {
+          stage: "html_parsed",
+          mounted: false,
+          errors: [],
+          setStage: function (s) {
+            if (s) {
+              boot.stage = String(s);
+            }
+          },
+          markMounted: function () {
+            boot.mounted = true;
+            var el = document.getElementById("lumarcade-boot-diag");
+            if (el && el.parentNode && el.getAttribute("data-diag-kind") === "timeout") {
+              el.parentNode.removeChild(el);
+            }
+          },
+        };
+        window.__LUMARCADE_BOOT__ = boot;
+
+        function recordError(entry) {
+          if (boot.errors.length >= 10) {
+            return;
+          }
+          boot.errors.push(String(entry));
         }
-        window.addEventListener("error", function (e) {
-          var msg = (e && (e.message || (e.error && e.error.message))) || "Unknown script error";
-          var stack = e && e.error && e.error.stack ? "\n" + e.error.stack : "";
-          showBootDiag("Lumarcade 启动失败", msg + stack);
-        });
+
+        function hasRenderedApp() {
+          if (boot.mounted) {
+            return true;
+          }
+          var root = document.getElementById("root");
+          if (!root) {
+            return false;
+          }
+          if (root.querySelector("[data-boot-placeholder]")) {
+            return false;
+          }
+          if (root.querySelector("input, button, a, img, svg, canvas, video, main, nav, form")) {
+            return true;
+          }
+          var txt = (root.textContent || "").replace(/\s+/g, "");
+          return txt.length > 0;
+        }
+
+        function getNetworkState() {
+          if (typeof navigator !== "undefined" && typeof navigator.onLine === "boolean") {
+            return navigator.onLine ? "online" : "offline";
+          }
+          return "unknown";
+        }
+
+        function buildDiagText(title, detail) {
+          var lines = [
+            title,
+            "Stage: " + boot.stage,
+            "Network: " + getNetworkState(),
+            "URL: " + (window.location ? window.location.href : ""),
+            "Detail: " + detail,
+          ];
+          if (boot.errors.length > 0) {
+            lines.push("Recorded errors:");
+            for (var i = 0; i < boot.errors.length; i++) {
+              lines.push("  " + (i + 1) + ". " + boot.errors[i]);
+            }
+          }
+          lines.push("UA: " + (typeof navigator !== "undefined" ? navigator.userAgent : "unknown"));
+          return lines.join("\n");
+        }
+
+        function fallbackCopy(text, onDone) {
+          try {
+            var ta = document.createElement("textarea");
+            ta.value = text;
+            ta.setAttribute("readonly", "");
+            ta.style.cssText = "position:fixed;left:-9999px;top:0;";
+            (document.body || document.documentElement).appendChild(ta);
+            ta.select();
+            document.execCommand("copy");
+            if (ta.parentNode) {
+              ta.parentNode.removeChild(ta);
+            }
+            onDone();
+          } catch (err) {}
+        }
+
+        function showBootDiag(title, detail, kind) {
+          var host = document.body || document.documentElement;
+          if (!host) {
+            return;
+          }
+          var diagText = buildDiagText(title, detail);
+          var overlay = document.getElementById("lumarcade-boot-diag");
+          if (!overlay) {
+            overlay = document.createElement("div");
+            overlay.id = "lumarcade-boot-diag";
+            overlay.setAttribute("role", "alert");
+            overlay.style.cssText =
+              "position:fixed;inset:0;z-index:2147483647;background:rgba(18,18,20,0.96);padding:20px;overflow:auto;box-sizing:border-box;display:flex;align-items:center;justify-content:center;";
+            host.appendChild(overlay);
+          }
+          overlay.setAttribute("data-diag-kind", kind || "error");
+          while (overlay.firstChild) {
+            overlay.removeChild(overlay.firstChild);
+          }
+
+          var card = document.createElement("div");
+          card.style.cssText =
+            "width:100%;max-width:560px;padding:20px;border-radius:14px;background:#1e1e22;border:1px solid #3f3f46;color:#f4f4f5;font:13px/1.5 -apple-system,BlinkMacSystemFont,'Microsoft YaHei',sans-serif;word-break:break-word;box-sizing:border-box;";
+
+          var h = document.createElement("div");
+          h.style.cssText = "font-size:16px;font-weight:700;margin-bottom:10px;color:#fca5a5;";
+          h.textContent = title;
+
+          var p = document.createElement("pre");
+          p.style.cssText =
+            "margin:0 0 16px 0;padding:12px;border-radius:8px;background:#121214;border:1px solid #27272a;white-space:pre-wrap;font-size:12px;color:#d4d4d8;max-height:48vh;overflow:auto;";
+          p.textContent = diagText;
+
+          var actions = document.createElement("div");
+          actions.style.cssText = "display:flex;flex-wrap:wrap;gap:10px;";
+
+          var reloadBtn = document.createElement("button");
+          reloadBtn.type = "button";
+          reloadBtn.textContent = "刷新重试 / Reload";
+          reloadBtn.style.cssText =
+            "padding:9px 14px;border-radius:8px;border:0;background:#f4f4f5;color:#121214;font-size:13px;font-weight:600;cursor:pointer;";
+          reloadBtn.onclick = function () {
+            window.location.reload();
+          };
+
+          var copyBtn = document.createElement("button");
+          copyBtn.type = "button";
+          copyBtn.textContent = "复制诊断信息 / Copy Diagnostics";
+          copyBtn.style.cssText =
+            "padding:9px 14px;border-radius:8px;border:1px solid #52525b;background:#27272a;color:#f4f4f5;font-size:13px;font-weight:600;cursor:pointer;";
+          copyBtn.onclick = function () {
+            var markCopied = function () {
+              copyBtn.textContent = "已复制 / Copied";
+            };
+            if (typeof navigator !== "undefined" && navigator.clipboard && navigator.clipboard.writeText) {
+              navigator.clipboard.writeText(diagText).then(markCopied, function () {
+                fallbackCopy(diagText, markCopied);
+              });
+            } else {
+              fallbackCopy(diagText, markCopied);
+            }
+          };
+
+          actions.appendChild(reloadBtn);
+          actions.appendChild(copyBtn);
+          card.appendChild(h);
+          card.appendChild(p);
+          card.appendChild(actions);
+          overlay.appendChild(card);
+        }
+
+        window.addEventListener(
+          "error",
+          function (e) {
+            var target = e && e.target;
+            if (target && target !== window) {
+              var tag = target.tagName ? String(target.tagName).toUpperCase() : "";
+              if (tag === "SCRIPT" || tag === "LINK") {
+                var assetUrl = target.src || target.href || "(unknown)";
+                var assetEntry = "[ASSET " + tag + "] " + assetUrl;
+                recordError(assetEntry);
+                if (!hasRenderedApp()) {
+                  showBootDiag(
+                    "Lumarcade 静态资源加载失败 / Asset Load Failed",
+                    "Resource: <" + tag + "> " + assetUrl,
+                    "asset"
+                  );
+                }
+              }
+              return;
+            }
+            var msg = (e && (e.message || (e.error && e.error.message))) || "Unknown script error";
+            var loc = e && e.filename ? " (" + e.filename + (e.lineno ? ":" + e.lineno : "") + ")" : "";
+            var stack = e && e.error && e.error.stack ? "\n" + e.error.stack : "";
+            recordError("[ERROR] " + msg + loc);
+            if (!hasRenderedApp()) {
+              showBootDiag("Lumarcade 启动失败 / Boot Failed", msg + loc + stack, "error");
+            }
+          },
+          true
+        );
+
         window.addEventListener("unhandledrejection", function (e) {
           var r = e && e.reason;
           var msg = r && r.message ? r.message : String(r || "Unhandled rejection");
-          showBootDiag("Lumarcade 初始化异常", msg);
+          var stack = r && r.stack ? "\n" + r.stack : "";
+          recordError("[REJECTION] " + msg);
+          if (!hasRenderedApp()) {
+            showBootDiag("Lumarcade 初始化异常 / Init Error", msg + stack, "rejection");
+          }
         });
+
         setTimeout(function () {
-          showBootDiag("Lumarcade 页面初始化超时 (10s)", "URL: " + location.href);
+          if (!hasRenderedApp()) {
+            showBootDiag(
+              "Lumarcade 页面初始化超时 (10s) / Boot Timeout",
+              "界面在 10 秒内未完成渲染，可能存在资源加载缓慢或脚本执行异常。",
+              "timeout"
+            );
+          }
         }, 10000);
       })();
     </script>
@@ -80,7 +301,13 @@
 
   <body>
     <noscript> You need to enable JavaScript to run this app. </noscript>
-    <div id="root"></div>
+    <div id="root">
+      <div id="lumarcade-boot-splash" data-boot-placeholder="1" role="status" aria-live="polite">
+        <div class="lumarcade-boot-spinner" aria-hidden="true"></div>
+        <div class="lumarcade-boot-title">正在加载 Lumarcade…</div>
+        <div class="lumarcade-boot-sub">Loading Lumarcade...</div>
+      </div>
+    </div>
     <script>
       if (global === undefined) {
         var global = window;

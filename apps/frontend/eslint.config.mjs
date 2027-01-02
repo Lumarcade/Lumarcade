@@ -354,7 +354,7 @@ export const syntaxBans = [
     selector: "MethodDefinition[key.name='componentDidCatch']",
     message:
       "Wrap the feature in <FeatureBoundary> (components/common/FeatureBoundary) instead of a new error boundary.",
-    allowIn: ["src/components/common/FeatureBoundary.tsx"],
+    allowIn: ["src/components/common/FeatureBoundary.tsx", "src/components/common/RootErrorBoundary.tsx"],
   },
   {
     // Hover and focus effects are CSS (:hover, :focus-visible in a CSS module), not an event handler

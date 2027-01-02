@@ -264,7 +264,7 @@ class FrontendView(TemplateView):
                 os.path.dirname(settings.BASE_DIR), "frontend_build", "index.html"
             )
             with open(frontend_path, encoding="utf-8") as f:
-                response = HttpResponse(_door_meta(f.read(), request), content_type="text/html")
+                response = HttpResponse(_door_meta(f.read(), request), content_type="text/html; charset=utf-8")
         except FileNotFoundError:
             return HttpResponse(
                 "Frontend build not found. Please build the frontend first.", status=500

@@ -32,6 +32,7 @@ class WindowsContracts(SimpleTestCase):
             ), patch("librephotos.urls.gallery_indexable", return_value=True):
                 response = FrontendView.as_view()(RequestFactory().get("/"))
             self.assertEqual(response.status_code, 200)
+            self.assertEqual(response["Content-Type"], "text/html; charset=utf-8")
             self.assertIn("中文 🏔", response.content.decode("utf-8"))
 
     def test_static_routes(self):
