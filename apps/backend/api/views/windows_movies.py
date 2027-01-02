@@ -42,6 +42,20 @@ from api.serializers.windows import (
 from api.serving.http_range import file_size, ranged_response
 
 
+DEFAULT_MOVIE_PAGE_SIZE = 50
+MAX_MOVIE_PAGE_SIZE = 200
+MAX_MOVIE_PAGE = 10000
+
+
+def _parse_int(raw: str | None, default: int, lo: int, hi: int) -> int:
+    if raw is None or raw == "":
+        return default
+    try:
+        return max(lo, min(hi, int(raw)))
+    except ValueError:
+        return default
+
+
 def _door_blocked() -> Response | None:
     if private_door_open():
         return Response(
@@ -167,12 +181,25 @@ class MovieListView(APIView):
         continue_only = str(request.query_params.get("continue_watching") or "").lower() in ("1", "true")
 
         blocked_paths = private_movie_paths()
-        public_items = [
-            r for r in base_qs if not is_private_movie_path(r.file_path, blocked_paths)
-        ]
-        public_ids = [r.pk for r in public_items]
+        blocked_ids: list[int] = []
+        folders_set: set[str] = set()
+        years_set: set[int] = set()
+        genres_set: set[str] = set()
+        for pk, file_path, rel_dir, release_year, genres_json in base_qs.values_list(
+            "pk", "file_path", "rel_dir", "release_year", "genres_json"
+        ):
+            if is_private_movie_path(file_path, blocked_paths):
+                blocked_ids.append(pk)
+                continue
+            if rel_dir:
+                folders_set.add(rel_dir)
+            if release_year is not None:
+                years_set.add(release_year)
+            if isinstance(genres_json, list):
+                genres_set.update(str(x) for x in genres_json if x)
 
-        qs = base_qs.filter(pk__in=public_ids)
+        public_qs = base_qs.exclude(pk__in=blocked_ids) if blocked_ids else base_qs
+        qs = public_qs
         if q:
             qs = qs.filter(Q(title__icontains=q) | Q(file_path__icontains=q))
         if folder:
@@ -180,37 +207,59 @@ class MovieListView(APIView):
         if year.isdigit():
             qs = qs.filter(release_year=int(year))
         if continue_only:
-            qs = qs.filter(position_sec__gt=0).order_by("-last_watched_at")
+            qs = qs.filter(position_sec__gt=0).order_by("-last_watched_at", "id")
         else:
             qs = qs.order_by("title", "id")
 
-        rows = list(qs)
-        if genre:
-            rows = [r for r in rows if genre in (r.genres_json or [])]
-
-        folders = sorted({r.rel_dir for r in public_items if r.rel_dir})
-        years = sorted(
-            {r.release_year for r in public_items if r.release_year is not None},
-            reverse=True,
+        raw_page = request.query_params.get("page")
+        raw_page_size = request.query_params.get("page_size")
+        paginated = (raw_page is not None and raw_page != "") or (
+            raw_page_size is not None and raw_page_size != ""
         )
-        genres_set: set[str] = set()
-        for r in public_items:
-            if isinstance(r.genres_json, list):
-                genres_set.update(str(x) for x in r.genres_json if x)
+        if paginated:
+            page = _parse_int(raw_page, 1, 1, MAX_MOVIE_PAGE)
+            page_size = _parse_int(
+                raw_page_size, DEFAULT_MOVIE_PAGE_SIZE, 1, MAX_MOVIE_PAGE_SIZE
+            )
+            offset = (page - 1) * page_size
+            if genre:
+                filtered = [
+                    r for r in qs if isinstance(r.genres_json, list) and genre in r.genres_json
+                ]
+                total = len(filtered)
+                page_rows = filtered[offset : offset + page_size]
+            else:
+                total = qs.count()
+                page_rows = list(qs[offset : offset + page_size])
+            has_more = (offset + len(page_rows)) < total
+        else:
+            if genre:
+                page_rows = [
+                    r for r in qs if isinstance(r.genres_json, list) and genre in r.genres_json
+                ]
+            else:
+                page_rows = list(qs)
+            total = len(page_rows)
+            page = 1
+            page_size = total
+            has_more = False
 
+        folders = sorted(folders_set)
+        years = sorted(years_set, reverse=True)
         continue_rows = list(
-            base_qs.filter(pk__in=public_ids, position_sec__gt=0).order_by(
-                "-last_watched_at"
-            )[:12]
+            public_qs.filter(position_sec__gt=0).order_by("-last_watched_at", "id")[:12]
         )
         return Response(
             {
-                "items": [_serialize_movie(r) for r in rows],
+                "items": [_serialize_movie(r) for r in page_rows],
                 "continue_watching": [_serialize_movie(r) for r in continue_rows],
                 "folders": folders,
                 "years": years,
                 "genres": sorted(genres_set),
-                "total": len(rows),
+                "total": total,
+                "page": page,
+                "page_size": page_size,
+                "has_more": has_more,
             }
         )
 

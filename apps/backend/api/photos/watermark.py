@@ -10,12 +10,15 @@ IRON RULE: ``save_cleaned_copy`` NEVER overwrites or deletes the source file.
 from __future__ import annotations
 
 import base64
+import gc
 import io
 import logging
 import os
 import threading
 import time
 import uuid
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
@@ -24,6 +27,7 @@ from PIL import Image
 
 from api.optional_components.manager import component_dir
 from api.optional_components.registry import COMPONENTS
+from api.runtime import heap
 
 logger = logging.getLogger(__name__)
 
@@ -37,6 +41,12 @@ _SUPPORTED_SAVE_EXTS = {".jpg", ".jpeg", ".png", ".webp"}
 _lock = threading.Lock()
 _session: Any | None = None
 _last_used: float = 0.0
+_active_inferences: int = 0
+
+
+def last_used_at() -> float:
+    with _lock:
+        return _last_used
 
 
 def model_path() -> Path | None:
@@ -53,28 +63,56 @@ def is_lama_installed() -> bool:
     return model_path() is not None
 
 
-def unload_idle_sessions(now_mono: float | None = None) -> int:
-    """Release cached LaMa ONNX session if idle for >= IDLE_UNLOAD_SECONDS."""
+def unload_idle_sessions(
+    now_mono: float | None = None,
+    *,
+    idle_seconds: float = IDLE_UNLOAD_SECONDS,
+) -> int:
+    """Release cached LaMa ONNX session if idle for >= idle_seconds and not in use."""
     global _session, _last_used
     now = now_mono if now_mono is not None else time.monotonic()
+    threshold = max(0.0, float(idle_seconds))
+    dropped: Any | None = None
     with _lock:
-        if _session is not None and (now - _last_used) >= IDLE_UNLOAD_SECONDS:
+        if _session is None or _active_inferences > 0:
+            return 0
+        if (now - _last_used) >= threshold:
+            dropped = _session
             _session = None
             _last_used = 0.0
-            logger.info("watermark: unloaded idle LaMa ONNX session")
-            return 1
+    if dropped is not None:
+        del dropped
+        gc.collect()
+        heap.release_free_memory()
+        logger.info("watermark: unloaded idle LaMa ONNX session")
+        return 1
     return 0
 
 
+def unload_idle_models(
+    idle_seconds: float = IDLE_UNLOAD_SECONDS,
+    *,
+    now_mono: float | None = None,
+) -> int:
+    """Release cached LaMa ONNX model when idle for >= idle_seconds."""
+    return unload_idle_sessions(now_mono=now_mono, idle_seconds=idle_seconds)
+
+
 def unload_all_sessions() -> None:
-    global _session, _last_used
+    global _session, _last_used, _active_inferences
+    dropped: Any | None = None
     with _lock:
+        dropped = _session
         _session = None
         _last_used = 0.0
+        _active_inferences = 0
+    if dropped is not None:
+        del dropped
+        gc.collect()
 
 
-def _get_session() -> Any | None:
-    global _session, _last_used
+def _get_session(*, _mark_active: bool = False) -> Any | None:
+    global _session, _last_used, _active_inferences
     path = model_path()
     if path is None:
         return None
@@ -82,6 +120,8 @@ def _get_session() -> Any | None:
     with _lock:
         if _session is not None:
             _last_used = now
+            if _mark_active:
+                _active_inferences += 1
             return _session
     try:
         import onnxruntime as ort
@@ -91,9 +131,29 @@ def _get_session() -> Any | None:
         logger.warning("watermark: failed to load LaMa ONNX from %s", path, exc_info=True)
         return None
     with _lock:
-        _session = sess
+        if _session is None:
+            _session = sess
+        else:
+            sess = _session
         _last_used = time.monotonic()
+        if _mark_active:
+            _active_inferences += 1
     return sess
+
+
+@contextmanager
+def _use_session() -> Iterator[Any | None]:
+    global _last_used, _active_inferences
+    session = _get_session(_mark_active=True)
+    if session is None:
+        yield None
+        return
+    try:
+        yield session
+    finally:
+        with _lock:
+            _active_inferences = max(0, _active_inferences - 1)
+            _last_used = time.monotonic()
 
 
 def detect_watermark_regions(image_path: str) -> dict[str, Any]:
@@ -292,16 +352,16 @@ def inpaint_image(
         mask_u8 = cv2.resize(mask_u8, (rgb.shape[1], rgb.shape[0]), interpolation=cv2.INTER_NEAREST)
 
     if mode in ("auto", "lama"):
-        session = _get_session()
-        if session is not None:
-            try:
-                out_rgb = _run_lama_onnx(rgb, mask_u8, session)
-                return Image.fromarray(out_rgb, mode="RGB"), "lama_onnx", None
-            except Exception as exc:
-                logger.warning("watermark: LaMa inference failed, falling back to OpenCV", exc_info=True)
-                bgr = cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR)
-                repaired = cv2.inpaint(bgr, mask_u8, 5, cv2.INPAINT_TELEA)
-                return Image.fromarray(cv2.cvtColor(repaired, cv2.COLOR_BGR2RGB), mode="RGB"), "opencv_fast", str(exc)
+        with _use_session() as session:
+            if session is not None:
+                try:
+                    out_rgb = _run_lama_onnx(rgb, mask_u8, session)
+                    return Image.fromarray(out_rgb, mode="RGB"), "lama_onnx", None
+                except Exception as exc:
+                    logger.warning("watermark: LaMa inference failed, falling back to OpenCV", exc_info=True)
+                    bgr = cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR)
+                    repaired = cv2.inpaint(bgr, mask_u8, 5, cv2.INPAINT_TELEA)
+                    return Image.fromarray(cv2.cvtColor(repaired, cv2.COLOR_BGR2RGB), mode="RGB"), "opencv_fast", str(exc)
         reason = "model_not_installed"
     else:
         reason = None

@@ -12,7 +12,7 @@ import hashlib
 import hmac
 import secrets
 from collections.abc import Sequence
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 from django.utils import timezone
 from rest_framework.exceptions import PermissionDenied
@@ -25,6 +25,9 @@ from api.vault.models import VaultSpace
 # left on a table needs (2026-12-02). A status check does not renew it, so a
 # page sitting open in another tab cannot hold the door.
 GRANT_TTL = timedelta(minutes=3)
+# Renew at most once per minute (or half TTL if GRANT_TTL is shorter) so bursts
+# of authenticated vault reads do not contend on SQLite write locks.
+GRANT_RENEW_INTERVAL = timedelta(seconds=60)
 MAX_FAILED_ATTEMPTS = 5
 LOCKOUT = timedelta(minutes=5)
 MIN_PASSPHRASE_LENGTH = 8
@@ -76,17 +79,26 @@ def issue_grant(space: VaultSpace) -> str:
     return token
 
 
+def _should_renew_grant(expires_at: datetime | None, now: datetime) -> bool:
+    if expires_at is None:
+        return True
+    min_elapsed = min(GRANT_RENEW_INTERVAL, GRANT_TTL / 2)
+    return (now + GRANT_TTL - expires_at) >= min_elapsed
+
+
 def grant_valid(
     space: VaultSpace,
     token: str | None,
     *,
     touch: bool = True,
+    force_touch: bool = False,
     user: User | None = None,
 ) -> bool:
-    """Whether ``token`` is this space's live grant, renewing it by default.
+    """Whether ``token`` is this space's live grant, rate-limited renewing by default.
 
     ``touch=False`` asks without renewing: the status endpoint reports, and a
-    report is not use.
+    report is not use. ``force_touch=True`` bypasses the renewal throttle for
+    explicit refresh callers.
     """
     if user is not None and space.user_id != user.pk:
         return False
@@ -95,8 +107,10 @@ def grant_valid(
     if not hmac.compare_digest(space.grant_hash, digest(token)):
         return False
     if touch:
-        space.grant_expires_at = timezone.now() + GRANT_TTL
-        space.save(update_fields=["grant_expires_at"])
+        now = timezone.now()
+        if force_touch or _should_renew_grant(space.grant_expires_at, now):
+            space.grant_expires_at = now + GRANT_TTL
+            space.save(update_fields=["grant_expires_at"])
     return True
 
 

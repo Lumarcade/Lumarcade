@@ -356,6 +356,7 @@ class PendingFolderItemSerializer(s.Serializer):
 class PendingFolderResponseSerializer(s.Serializer):
     folder = s.CharField()
     items = PendingFolderItemSerializer(many=True)
+    total = s.IntegerField()
     truncated = s.BooleanField()
 
 
@@ -470,6 +471,9 @@ class MovieListResponseSerializer(s.Serializer):
     years = s.ListField(child=s.IntegerField())
     genres = s.ListField(child=s.CharField())
     total = s.IntegerField()
+    page = s.IntegerField()
+    page_size = s.IntegerField()
+    has_more = s.BooleanField()
 
 
 class MovieConfigSerializer(s.Serializer):

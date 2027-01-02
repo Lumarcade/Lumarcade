@@ -25,6 +25,7 @@ logger = logging.getLogger(__name__)
 
 SUBTITLE_EXTENSIONS = {".srt", ".vtt", ".ass"}
 FOLDER_POSTER_STEMS = ("poster", "cover", "folder")
+MAX_REPORTED_WALK_ERRORS = 20
 
 
 def posters_cache_dir() -> Path:
@@ -217,13 +218,93 @@ def scan_movie_library(user: User) -> dict[str, Any]:
     """Recursively scan the user's configured movie root and sync MovieItem rows."""
     config, _ = MovieLibraryConfig.objects.get_or_create(owner=user)
     raw_root = (config.root_path or "").strip()
-    if not raw_root or not os.path.isdir(raw_root):
-        return {"scanned": 0, "added": 0, "updated": 0, "removed": 0, "error": "root_not_configured"}
+    if not raw_root:
+        return {
+            "scanned": 0,
+            "added": 0,
+            "updated": 0,
+            "removed": 0,
+            "incomplete": True,
+            "skipped_prune": True,
+            "walk_error_count": 0,
+            "walk_errors": [],
+            "error": "root_not_configured",
+        }
+    if not os.path.isdir(raw_root):
+        return {
+            "scanned": 0,
+            "added": 0,
+            "updated": 0,
+            "removed": 0,
+            "incomplete": True,
+            "skipped_prune": True,
+            "walk_error_count": 1,
+            "walk_errors": [
+                {
+                    "path": "",
+                    "error": "Root directory does not exist or is not accessible.",
+                }
+            ],
+            "error": "root_not_accessible",
+        }
 
     try:
         real_root = validate_movie_root_path(raw_root)
     except ValueError:
-        return {"scanned": 0, "added": 0, "updated": 0, "removed": 0, "error": "invalid_root"}
+        return {
+            "scanned": 0,
+            "added": 0,
+            "updated": 0,
+            "removed": 0,
+            "incomplete": True,
+            "skipped_prune": True,
+            "walk_error_count": 0,
+            "walk_errors": [],
+            "error": "invalid_root",
+        }
+
+    walk_error_count = 0
+    walk_errors: list[dict[str, str]] = []
+
+    def _record_walk_error(exc: OSError, fallback_path: str = "") -> None:
+        nonlocal walk_error_count
+        walk_error_count += 1
+        err_path = str(getattr(exc, "filename", None) or fallback_path or "")
+        rel = ""
+        if err_path:
+            try:
+                rel = os.path.relpath(err_path, real_root).replace("\\", "/")
+                if rel == ".":
+                    rel = ""
+                elif rel.startswith(".."):
+                    rel = os.path.basename(err_path)
+            except ValueError:
+                rel = os.path.basename(err_path)
+        if len(walk_errors) < MAX_REPORTED_WALK_ERRORS:
+            walk_errors.append(
+                {
+                    "path": rel,
+                    "error": f"{type(exc).__name__}: {exc.strerror or exc}",
+                }
+            )
+        logger.warning("movies: scan error under root (%s): %s", rel or "<root>", exc)
+
+    try:
+        with os.scandir(real_root):
+            pass
+    except OSError as exc:
+        _record_walk_error(exc, real_root)
+        return {
+            "scanned": 0,
+            "added": 0,
+            "updated": 0,
+            "removed": 0,
+            "incomplete": True,
+            "skipped_prune": True,
+            "walk_error_count": walk_error_count,
+            "walk_errors": walk_errors,
+            "error": "root_unreadable",
+        }
 
     blocked_paths = private_movie_paths()
     forbidden_dirs = _forbidden_movie_roots()
@@ -231,77 +312,85 @@ def scan_movie_library(user: User) -> dict[str, Any]:
     added = 0
     updated = 0
 
-    for dirpath, dirnames, filenames in os.walk(real_root):
-        dirnames[:] = [
-            d
-            for d in dirnames
-            if not any(
-                resolves_inside(os.path.join(dirpath, d), forbidden)
-                for forbidden in forbidden_dirs
-            )
-        ]
-        if not _is_safe_child(dirpath, real_root) and os.path.realpath(dirpath) != real_root:
-            continue
-        for fname in filenames:
-            if extension(fname) not in VIDEO_EXTENSIONS:
+    try:
+        for dirpath, dirnames, filenames in os.walk(real_root, onerror=_record_walk_error):
+            dirnames[:] = [
+                d
+                for d in dirnames
+                if not any(
+                    resolves_inside(os.path.join(dirpath, d), forbidden)
+                    for forbidden in forbidden_dirs
+                )
+            ]
+            if not _is_safe_child(dirpath, real_root) and os.path.realpath(dirpath) != real_root:
                 continue
-            full_path = os.path.join(dirpath, fname)
-            if not _is_safe_child(full_path, real_root):
-                continue
-            real_file = os.path.realpath(full_path)
-            if is_private_movie_path(real_file, blocked_paths):
-                continue
-            seen_paths.add(real_file)
+            for fname in filenames:
+                if extension(fname) not in VIDEO_EXTENSIONS:
+                    continue
+                full_path = os.path.join(dirpath, fname)
+                if not _is_safe_child(full_path, real_root):
+                    continue
+                real_file = os.path.realpath(full_path)
+                if is_private_movie_path(real_file, blocked_paths):
+                    continue
+                seen_paths.add(real_file)
 
-            try:
-                size = os.path.getsize(real_file)
-            except OSError:
-                size = 0
+                try:
+                    size = os.path.getsize(real_file)
+                except OSError as exc:
+                    _record_walk_error(exc, real_file)
+                    size = 0
 
-            rel_dir = os.path.relpath(os.path.dirname(real_file), real_root)
-            if rel_dir == ".":
-                rel_dir = ""
-            parsed_title, parsed_year = parse_title_and_year(fname)
-            poster = _find_local_poster(real_file, real_root)
-            subtitles = _discover_subtitles(real_file, real_root)
+                rel_dir = os.path.relpath(os.path.dirname(real_file), real_root)
+                if rel_dir == ".":
+                    rel_dir = ""
+                parsed_title, parsed_year = parse_title_and_year(fname)
+                poster = _find_local_poster(real_file, real_root)
+                subtitles = _discover_subtitles(real_file, real_root)
 
-            item, created = MovieItem.objects.get_or_create(
-                owner=user,
-                file_path=real_file,
-                defaults={
-                    "rel_dir": rel_dir.replace("\\", "/"),
-                    "title": parsed_title,
-                    "release_year": parsed_year,
-                    "file_size": size,
-                    "poster_path": poster,
-                    "subtitles_json": subtitles,
-                },
-            )
-            if created:
-                added += 1
-            else:
-                changed_fields: list[str] = []
-                norm_rel = rel_dir.replace("\\", "/")
-                if item.rel_dir != norm_rel:
-                    item.rel_dir = norm_rel
-                    changed_fields.append("rel_dir")
-                if item.file_size != size:
-                    item.file_size = size
-                    changed_fields.append("file_size")
-                if poster and item.poster_path != poster:
-                    item.poster_path = poster
-                    changed_fields.append("poster_path")
-                if item.subtitles_json != subtitles:
-                    item.subtitles_json = subtitles
-                    changed_fields.append("subtitles_json")
-                if changed_fields:
-                    item.save(update_fields=changed_fields)
-                    updated += 1
+                item, created = MovieItem.objects.get_or_create(
+                    owner=user,
+                    file_path=real_file,
+                    defaults={
+                        "rel_dir": rel_dir.replace("\\", "/"),
+                        "title": parsed_title,
+                        "release_year": parsed_year,
+                        "file_size": size,
+                        "poster_path": poster,
+                        "subtitles_json": subtitles,
+                    },
+                )
+                if created:
+                    added += 1
+                else:
+                    changed_fields: list[str] = []
+                    norm_rel = rel_dir.replace("\\", "/")
+                    if item.rel_dir != norm_rel:
+                        item.rel_dir = norm_rel
+                        changed_fields.append("rel_dir")
+                    if item.file_size != size:
+                        item.file_size = size
+                        changed_fields.append("file_size")
+                    if poster and item.poster_path != poster:
+                        item.poster_path = poster
+                        changed_fields.append("poster_path")
+                    if item.subtitles_json != subtitles:
+                        item.subtitles_json = subtitles
+                        changed_fields.append("subtitles_json")
+                    if changed_fields:
+                        item.save(update_fields=changed_fields)
+                        updated += 1
+    except OSError as exc:
+        _record_walk_error(exc, real_root)
 
-    removed_qs = MovieItem.objects.filter(owner=user).exclude(file_path__in=seen_paths)
-    removed = removed_qs.count()
-    if removed:
-        removed_qs.delete()
+    incomplete = walk_error_count > 0
+    skipped_prune = incomplete
+    removed = 0
+    if not incomplete:
+        removed_qs = MovieItem.objects.filter(owner=user).exclude(file_path__in=seen_paths)
+        removed = removed_qs.count()
+        if removed:
+            removed_qs.delete()
 
     config.last_scanned_at = timezone.now()
     config.save(update_fields=["last_scanned_at"])
@@ -311,4 +400,8 @@ def scan_movie_library(user: User) -> dict[str, Any]:
         "added": added,
         "updated": updated,
         "removed": removed,
+        "incomplete": incomplete,
+        "skipped_prune": skipped_prune,
+        "walk_error_count": walk_error_count,
+        "walk_errors": walk_errors,
     }

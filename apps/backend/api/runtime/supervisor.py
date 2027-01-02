@@ -249,6 +249,7 @@ def check_services() -> None:
     as well.
     """
     _reap_exited()
+    unload_all_idle_inprocess_models(IDLE_UNLOAD_SECONDS)
     holder = uuid.uuid4().hex
     for service in SERVICES.keys():
         if not _take_watch(service, holder):
@@ -475,6 +476,38 @@ def port_conflict(service: str) -> str | None:
 def start_error(service: str) -> str | None:
     """Why the last start of *service* in this process failed, if it did."""
     return _start_errors.get(service)
+
+
+def unload_all_idle_inprocess_models(
+    idle_seconds: float = IDLE_UNLOAD_SECONDS,
+    *,
+    now_mono: float | None = None,
+) -> dict[str, int]:
+    """Unload idle in-process ONNX models (visual detectors and watermark remover)."""
+    from api.photos import watermark
+    from api.review import visual_detectors
+
+    visual_unloaded = 0
+    watermark_unloaded = 0
+    try:
+        visual_unloaded = visual_detectors.unload_idle_models(
+            idle_seconds=idle_seconds,
+            now_mono=now_mono,
+        )
+    except Exception:
+        logger.warning("Failed to unload idle visual detector models", exc_info=True)
+    try:
+        watermark_unloaded = watermark.unload_idle_models(
+            idle_seconds=idle_seconds,
+            now_mono=now_mono,
+        )
+    except Exception:
+        logger.warning("Failed to unload idle watermark model", exc_info=True)
+    return {
+        "visual_detectors": visual_unloaded,
+        "watermark": watermark_unloaded,
+        "total": visual_unloaded + watermark_unloaded,
+    }
 
 
 def unload_idle_model(service: str, health: dict[str, Any]) -> bool:

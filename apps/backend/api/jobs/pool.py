@@ -127,6 +127,7 @@ class Pool:
             Every(30, self.requeue_expired),
             Every(60, legacy_import.import_waiting_tasks),
             Every(60, self._tick_idle_scheduler),
+            Every(60, self._unload_idle_inprocess_models),
             Every(3600, store.delete_old_ended),
         ]
         if settings.sizer is not None:
@@ -203,6 +204,14 @@ class Pool:
             idle_scheduler.tick_idle_scheduler()
         except Exception:
             logger.exception("idle scheduler tick failed")
+
+    def _unload_idle_inprocess_models(self) -> None:
+        try:
+            from api.runtime.supervisor import unload_all_idle_inprocess_models
+
+            unload_all_idle_inprocess_models()
+        except Exception:
+            logger.exception("in-process model idle unload failed")
 
     def request_stop(
         self, signum: int | None = None, frame: FrameType | None = None

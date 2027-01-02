@@ -178,6 +178,7 @@ class Worker:
         self.database_failures = 0
         self.idle_since = time.monotonic()
         self.heap_released_at = time.monotonic()
+        self.models_checked_at = time.monotonic()
         self.heap_dirty = False
 
     def run(self) -> int:
@@ -204,6 +205,7 @@ class Worker:
                 self.release_heap(force=False)
             else:
                 self.release_heap(force=True)
+                self.unload_idle_models()
                 if self.slot >= self.limits[0]:
                     self._park(f"outside the {self.limits[0]} parallel workers")
                     return EXIT_PARKED
@@ -229,6 +231,18 @@ class Worker:
         heap.release_free_memory()
         self.heap_released_at = now
         self.heap_dirty = False
+
+    def unload_idle_models(self) -> None:
+        now = time.monotonic()
+        if now - self.models_checked_at < 30.0:
+            return
+        self.models_checked_at = now
+        try:
+            from api.runtime.supervisor import unload_all_idle_inprocess_models
+
+            unload_all_idle_inprocess_models()
+        except Exception:
+            logger.exception("worker %s could not unload idle in-process models", self.name)
 
     def idle_too_long(self) -> bool:
         limit = self.settings.idle_exit_seconds

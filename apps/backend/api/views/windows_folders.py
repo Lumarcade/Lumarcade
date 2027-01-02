@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import datetime
+import functools
 import hashlib
+import heapq
 import mimetypes
 import os
 import threading
@@ -47,9 +49,34 @@ _CACHE_TTL_SECONDS = 2.0
 _CACHE_MAX_ENTRIES = 128
 
 _cache_lock = threading.Lock()
-_pending_cache: OrderedDict[tuple[int, str, int], tuple[float, dict[str, Any]]] = (
+_pending_cache: OrderedDict[tuple[int, str, int, int], tuple[float, dict[str, Any]]] = (
     OrderedDict()
 )
+
+
+@functools.total_ordering
+class _ReverseText:
+    __slots__ = ("value",)
+
+    def __init__(self, value: str) -> None:
+        self.value = value
+
+    def __lt__(self, other: _ReverseText) -> bool:
+        return self.value > other.value
+
+    def __eq__(self, other: object) -> bool:
+        if not isinstance(other, _ReverseText):
+            return NotImplemented
+        return self.value == other.value
+
+
+def _parse_pending_limit(raw: str | None) -> int:
+    if raw is None or raw == "":
+        return MAX_PENDING_ITEMS
+    try:
+        return max(1, min(MAX_PENDING_ITEMS, int(raw)))
+    except ValueError:
+        return MAX_PENDING_ITEMS
 
 
 def clear_pending_folder_cache() -> None:
@@ -156,10 +183,17 @@ def _pending_item_id(real_path: str, size: int, mtime_ns: int) -> str:
     return f"pending-{digest}"
 
 
-def _scan_pending_folder(user: User, real_folder: str, roots: list[str]) -> dict[str, Any]:
+def _scan_pending_folder(
+    user: User,
+    real_folder: str,
+    roots: list[str],
+    *,
+    limit: int | None = None,
+) -> dict[str, Any]:
+    effective_limit = max(1, MAX_PENDING_ITEMS if limit is None else int(limit))
     known = _known_folder_paths(user, real_folder)
-    raw_items: list[tuple[int, str, dict[str, Any]]] = []
-    truncated = False
+    total = 0
+    top_heap: list[tuple[int, _ReverseText, str, str, str, str, int, float]] = []
 
     with os.scandir(real_folder) as entries:
         for entry in entries:
@@ -182,28 +216,44 @@ def _scan_pending_folder(user: User, real_folder: str, roots: list[str]) -> dict
             except OSError:
                 continue
 
-            kind = "video" if ext in VIDEO_EXTENSIONS else "image"
-            mtime_dt = datetime.datetime.fromtimestamp(st.st_mtime, tz=datetime.UTC)
-            item = {
-                "id": _pending_item_id(entry_real, st.st_size, st.st_mtime_ns),
+            total += 1
+            cand = (
+                st.st_mtime_ns,
+                _ReverseText(name.lower()),
+                entry_real,
+                entry.path,
+                name,
+                ext,
+                st.st_size,
+                st.st_mtime,
+            )
+            if len(top_heap) < effective_limit:
+                heapq.heappush(top_heap, cand)
+            elif top_heap[0] < cand:
+                heapq.heapreplace(top_heap, cand)
+
+    top_heap.sort(key=lambda row: (-row[0], row[1].value))
+    items: list[dict[str, Any]] = []
+    for mtime_ns, _rev_name, entry_real, entry_path, name, ext, size, mtime in top_heap:
+        kind = "video" if ext in VIDEO_EXTENSIONS else "image"
+        mtime_dt = datetime.datetime.fromtimestamp(mtime, tz=datetime.UTC)
+        items.append(
+            {
+                "id": _pending_item_id(entry_real, size, mtime_ns),
                 "name": name,
                 "path": entry_real,
                 "kind": kind,
-                "size": st.st_size,
+                "size": size,
                 "mtime": mtime_dt.isoformat(),
-                "is_writing": being_written(entry.path),
+                "is_writing": being_written(entry_path),
             }
-            raw_items.append((st.st_mtime_ns, name.lower(), item))
-
-    raw_items.sort(key=lambda row: (-row[0], row[1]))
-    if len(raw_items) > MAX_PENDING_ITEMS:
-        truncated = True
-        raw_items = raw_items[:MAX_PENDING_ITEMS]
+        )
 
     return {
         "folder": real_folder,
-        "items": [row[2] for row in raw_items],
-        "truncated": truncated,
+        "items": items,
+        "total": total,
+        "truncated": total > effective_limit,
     }
 
 
@@ -237,7 +287,8 @@ class PendingFolderItemsView(APIView):
         except OSError as exc:
             raise ValidationError("Directory is not readable.") from exc
 
-        cache_key = (int(user.pk), real_folder, dir_mtime_ns)
+        effective_limit = _parse_pending_limit(request.query_params.get("limit"))
+        cache_key = (int(user.pk), real_folder, dir_mtime_ns, effective_limit)
         now = time.monotonic()
         with _cache_lock:
             cached = _pending_cache.get(cache_key)
@@ -245,7 +296,7 @@ class PendingFolderItemsView(APIView):
                 _pending_cache.move_to_end(cache_key)
                 return _no_store_response(cached[1], status.HTTP_200_OK)
 
-        payload = _scan_pending_folder(user, real_folder, roots)
+        payload = _scan_pending_folder(user, real_folder, roots, limit=effective_limit)
         with _cache_lock:
             _pending_cache[cache_key] = (now, payload)
             _pending_cache.move_to_end(cache_key)
