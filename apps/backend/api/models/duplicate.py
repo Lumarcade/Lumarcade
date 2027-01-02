@@ -217,14 +217,15 @@ class Duplicate(models.Model):
         Returns:
             The best Photo instance or None
         """
-        from api.vault.models import VaultItem
+        from api.vault import access_policy
 
-        photos = self.photos.filter(
-            in_trashcan=False,
-            removed=False,
-            out_of_library=False,
-            hidden=False,
-        ).exclude(models.Exists(VaultItem.objects.filter(photo_id=models.OuterRef("pk"))))
+        photos = access_policy.exclude_private_photos(
+            self.photos.filter(
+                in_trashcan=False,
+                removed=False,
+                hidden=False,
+            )
+        )
         if not photos.exists():
             return None
 

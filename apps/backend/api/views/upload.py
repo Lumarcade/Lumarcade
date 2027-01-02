@@ -352,11 +352,9 @@ class UploadPhotoExists(viewsets.ViewSet):
         # hashes would tell anyone which files someone else has uploaded.
         photos = Photo.objects.owned_by(request_user(request)).holding_content(pk)
         if not private_door_open():
-            from api.vault.models import VaultItem
+            from api.vault import access_policy
 
-            photos = photos.filter(out_of_library=False).exclude(
-                Exists(VaultItem.objects.filter(photo_id=OuterRef("pk")))
-            )
+            photos = access_policy.exclude_private_photos(photos)
         photo_id = photos.values_list("id", flat=True).first()
         # The id lets a client file a file it already has into an album (#612).
         return Response({"exists": photo_id is not None, "photo_id": photo_id})

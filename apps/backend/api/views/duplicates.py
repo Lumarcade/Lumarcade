@@ -50,13 +50,13 @@ from api.serializers.duplicate import (
     RevertDuplicateResponseSerializer,
 )
 from api.serializers.photo_groups import UnlinkGroupResponseSerializer
-from api.vault.models import VaultItem
+from api.vault import access_policy
 
 logger = logging.getLogger(__name__)
 
 
 def _vault_linked_photo_q(photo_ref: str = "pk") -> Exists:
-    return Exists(VaultItem.objects.filter(photo_id=OuterRef(photo_ref)))
+    return access_policy.vault_linked_photo_exists(photo_ref)
 
 
 def _visible_kept_photo(
@@ -64,12 +64,9 @@ def _visible_kept_photo(
 ) -> Photo | None:
     if photo is None:
         return None
-    if photo.out_of_library or photo.removed or photo.hidden:
+    if photo.removed or photo.hidden:
         return None
-    if vault_linked_ids is not None:
-        if photo.pk in vault_linked_ids:
-            return None
-    elif VaultItem.objects.filter(photo_id=photo.pk).exists():
+    if access_policy.is_photo_private(photo, vault_linked_ids=vault_linked_ids):
         return None
     return photo
 
@@ -81,9 +78,8 @@ def _shown_photo_count() -> Count:
     return Count(
         "photos",
         filter=Q(photos__removed=False)
-        & Q(photos__out_of_library=False)
         & Q(photos__hidden=False)
-        & ~_vault_linked_photo_q("photos")
+        & access_policy.library_only_photo_q(prefix="photos__", photo_ref="photos")
         & (Q(photos__in_trashcan=False) | Q(Exists(trashed_by_the_group))),
     )
 
@@ -133,23 +129,12 @@ class DuplicateListView(PaginatedViewMixin, APIView):
         # Serialize manually to include nested photo data
         page = list(self.paginate_queryset(duplicates))
         kept_ids = [d.kept_photo_id for d in page if d.kept_photo_id is not None]
-        vault_linked_kept_ids = (
-            set(
-                VaultItem.objects.filter(photo_id__in=kept_ids).values_list(
-                    "photo_id", flat=True
-                )
-            )
-            if kept_ids
-            else set()
-        )
+        vault_linked_kept_ids = access_policy.vault_linked_photo_ids(kept_ids)
         results: list[dict[str, object]] = []
         for duplicate in page:
-            photos = (
-                duplicate.photos.filter(
-                    out_of_library=False, removed=False, hidden=False
-                )
-                .exclude(_vault_linked_photo_q())[:4]
-            )  # Preview first 4 photos
+            photos = access_policy.exclude_private_photos(
+                duplicate.photos.filter(removed=False, hidden=False)
+            )[:4]  # Preview first 4 photos
             kept = _visible_kept_photo(duplicate.kept_photo, vault_linked_kept_ids)
             # photos_count is the Count() annotated in the queryset above; the
             # type checker does not see annotated attributes.
@@ -213,11 +198,11 @@ class DuplicateDetailView(APIView):
             pk__in=duplicate.trashed_photos.values("pk")
         )
         photos = (
-            duplicate.photos.exclude(trashed_elsewhere)
-            .exclude(removed=True)
-            .exclude(out_of_library=True)
-            .exclude(hidden=True)
-            .exclude(_vault_linked_photo_q())
+            access_policy.exclude_private_photos(
+                duplicate.photos.exclude(trashed_elsewhere)
+                .exclude(removed=True)
+                .exclude(hidden=True)
+            )
             .select_related("thumbnail", "main_file", "metadata")
         )
         kept = _visible_kept_photo(duplicate.kept_photo)
@@ -300,8 +285,9 @@ def _photo_to_keep(
     duplicate: Duplicate, keep_photo_id: UUID | None, keep_photo_hash: str | None
 ) -> Photo:
     photos = (
-        duplicate.photos.filter(out_of_library=False, removed=False, hidden=False)
-        .exclude(_vault_linked_photo_q())
+        access_policy.exclude_private_photos(
+            duplicate.photos.filter(removed=False, hidden=False)
+        )
         .order_by("in_trashcan", "removed", "pk")
     )
     if keep_photo_id is not None:
@@ -583,25 +569,25 @@ class DuplicateStatsView(APIView):
 
         # Count photos in duplicate groups
         photos_in_duplicates = (
-            Photo.objects.owned_by(user)
-            .filter(
-                duplicates__in=duplicates,
-                hidden=False,
-                in_trashcan=False,
-                removed=False,
-                out_of_library=False,
+            access_policy.exclude_private_photos(
+                Photo.objects.owned_by(user).filter(
+                    duplicates__in=duplicates,
+                    hidden=False,
+                    in_trashcan=False,
+                    removed=False,
+                )
             )
             .distinct()
             .count()
         )
 
         total_photos = (
-            Photo.objects.owned_by(user)
-            .filter(
-                hidden=False,
-                in_trashcan=False,
-                removed=False,
-                out_of_library=False,
+            access_policy.exclude_private_photos(
+                Photo.objects.owned_by(user).filter(
+                    hidden=False,
+                    in_trashcan=False,
+                    removed=False,
+                )
             )
             .count()
         )

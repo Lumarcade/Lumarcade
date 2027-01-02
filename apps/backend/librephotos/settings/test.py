@@ -62,3 +62,7 @@ SENTRY_DSN = ""
 ERROR_REPORTING_MAINTAINERS_DSN = (
     "https://0123456789abcdef0123456789abcdef@errors.example.invalid/1"
 )
+
+# Keep vault import tests from probing a live local 8002 similarity sidecar;
+# tests covering invalidation opt in with override_settings and mocks.
+SIMILARITY_INDEX_INVALIDATION_ENABLED = False

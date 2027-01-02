@@ -13,12 +13,10 @@ from django.utils import timezone
 
 from api.mime import IMAGE_EXTENSIONS, VIDEO_EXTENSIONS, extension
 from api.models.movie_library import MovieItem, MovieLibraryConfig
-from api.models.photo import Photo
 from api.models.user import User
 from api.movies.tmdb import parse_title_and_year
 from api.photos.paths import is_valid_path, resolves_inside
-from api.vault import storage as vault_storage
-from api.vault.models import VaultItem
+from api.vault import access_policy
 from api.video import frames
 
 logger = logging.getLogger(__name__)
@@ -131,20 +129,7 @@ def ensure_generated_poster(movie: MovieItem, root: str) -> str:
 
 
 def _forbidden_movie_roots() -> list[str]:
-    roots = [
-        str(vault_storage.vault_root()),
-        str(Path(settings.BASE_DATA) / "db"),
-        str(Path(settings.BASE_DATA)),
-    ]
-    db_name = str(settings.DATABASES.get("default", {}).get("NAME") or "")
-    if (
-        db_name
-        and db_name != ":memory:"
-        and not db_name.startswith("file:")
-        and os.path.isabs(db_name)
-    ):
-        roots.append(str(Path(db_name).resolve().parent))
-    return roots
+    return access_policy.forbidden_media_roots()
 
 
 def validate_movie_root_path(raw_path: str) -> str:
@@ -171,47 +156,17 @@ def validate_movie_root_path(raw_path: str) -> str:
 
 
 def _norm_path_variants(path: str) -> set[str]:
-    if not path:
-        return set()
-    return {
-        os.path.normcase(os.path.realpath(path)),
-        os.path.normcase(os.path.abspath(path)),
-    }
+    return access_policy.norm_path_variants(path)
 
 
 def private_movie_paths() -> set[str]:
-    blocked: set[str] = set()
-    queries = (
-        VaultItem.objects.exclude(source_path="").values_list("source_path", flat=True),
-        VaultItem.objects.exclude(photo__main_file__isnull=True).values_list(
-            "photo__main_file__path", flat=True
-        ),
-        Photo.objects.filter(out_of_library=True)
-        .exclude(main_file__isnull=True)
-        .values_list("main_file__path", flat=True),
-        Photo.objects.filter(out_of_library=True)
-        .exclude(files__path__isnull=True)
-        .values_list("files__path", flat=True),
-    )
-    for qs in queries:
-        for path in qs:
-            if path:
-                blocked.update(_norm_path_variants(str(path)))
-    return blocked
+    return access_policy.private_media_paths()
 
 
 def is_private_movie_path(
     file_path: str, blocked_paths: set[str] | None = None
 ) -> bool:
-    if not file_path:
-        return True
-    for forbidden in _forbidden_movie_roots():
-        if forbidden == str(Path(settings.BASE_DATA)):
-            continue
-        if resolves_inside(file_path, forbidden):
-            return True
-    blocked = private_movie_paths() if blocked_paths is None else blocked_paths
-    return bool(_norm_path_variants(file_path) & blocked)
+    return access_policy.is_private_media_path(file_path, blocked_paths)
 
 
 def scan_movie_library(user: User) -> dict[str, Any]:

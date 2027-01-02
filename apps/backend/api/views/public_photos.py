@@ -27,7 +27,7 @@ from api.serializers.public_share import (
     SharedPhotoResponseSerializer,
 )
 from api.sharing.grants import public_grant
-from api.vault.models import VaultItem
+from api.vault import access_policy
 from api.video import playback
 from api.views.media import (
     MEDIA_FILE_RESPONSES,
@@ -48,13 +48,16 @@ def shared_photo_media_url(slug: str, kind: str) -> str:
 
 
 def _shown_photo_shares(slug: str) -> QuerySet[PhotoShare]:
-    return PhotoShare.objects.filter(
-        slug=slug,
-        photo__hidden=False,
-        photo__in_trashcan=False,
-        photo__removed=False,
-        photo__out_of_library=False,
-    ).exclude(Exists(VaultItem.objects.filter(photo_id=OuterRef("photo_id"))))
+    return access_policy.exclude_private_photos(
+        PhotoShare.objects.filter(
+            slug=slug,
+            photo__hidden=False,
+            photo__in_trashcan=False,
+            photo__removed=False,
+        ),
+        prefix="photo__",
+        photo_ref="photo_id",
+    )
 
 
 def active_photo_share(slug: str | None) -> PhotoShare | None:
@@ -186,13 +189,15 @@ class PhotoShareList(APIView):
     @extend_schema(responses=PhotoShareListSerializer)
     def get(self, request: Request, format: str | None = None) -> Response:
         shares = (
-            PhotoShare.objects.filter(
-                photo__in=Photo.objects.owned_by(request_user(request)),
-                photo__out_of_library=False,
-                enabled=True,
-                slug__isnull=False,
+            access_policy.exclude_private_photos(
+                PhotoShare.objects.filter(
+                    photo__in=Photo.objects.owned_by(request_user(request)),
+                    enabled=True,
+                    slug__isnull=False,
+                ),
+                prefix="photo__",
+                photo_ref="photo_id",
             )
-            .exclude(Exists(VaultItem.objects.filter(photo_id=OuterRef("photo_id"))))
             .select_related("photo")
             .order_by("-created_at")
         )
