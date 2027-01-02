@@ -1,22 +1,48 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { endpoints, useApiClient, type PigPhoto } from "@librephotos/api-client";
+import { computeTrimCount, REELS_KEEP_BEHIND, REELS_MAX_WINDOW } from "../reels/reelsPlayback";
 
 export type RoamFetcher = (exclude: readonly string[]) => Promise<PigPhoto[]>;
 
 const ROAM_BATCH_SIZE = 5;
 const MAX_EXCLUDE = 200;
 
+export const ROAM_MAX_WINDOW = REELS_MAX_WINDOW;
+export const ROAM_KEEP_BEHIND = REELS_KEEP_BEHIND;
+
+export type RoamQueueState = {
+  items: PigPhoto[];
+  index: number;
+};
+
+export function trimRoamQueue(items: PigPhoto[], index: number): RoamQueueState {
+  const drop = computeTrimCount(items.length, index);
+  if (drop <= 0) {
+    return { items, index };
+  }
+  const nextItems = items.slice(drop);
+  const nextIndex = nextItems.length === 0 ? 0 : Math.max(0, Math.min(nextItems.length - 1, index - drop));
+  return { items: nextItems, index: nextIndex };
+}
+
 export function useRoamQueue(enabled: boolean, customFetcher?: RoamFetcher) {
   const client = useApiClient();
-  const [items, setItems] = useState<PigPhoto[]>([]);
-  const [index, setIndex] = useState(0);
+  const [queue, setQueue] = useState<RoamQueueState>({ items: [], index: 0 });
   const [isLoading, setIsLoading] = useState(true);
   const [isFetchingMore, setIsFetchingMore] = useState(false);
   const [error, setError] = useState<unknown>(null);
 
+  const queueRef = useRef<RoamQueueState>(queue);
   const seenIdsRef = useRef<string[]>([]);
   const inFlightRef = useRef(false);
   const exhaustedRef = useRef(false);
+
+  const commitQueue = useCallback((updater: (prev: RoamQueueState) => RoamQueueState) => {
+    const nextState = updater(queueRef.current);
+    queueRef.current = nextState;
+    setQueue(nextState);
+    return nextState;
+  }, []);
 
   const defaultFetcher = useCallback<RoamFetcher>(
     (exclude) =>
@@ -59,7 +85,7 @@ export function useRoamQueue(enabled: boolean, customFetcher?: RoamFetcher) {
         const fresh = wrapped ? batch : batch.filter((p) => !seen.has(p.id));
         seenIdsRef.current = [...seenIdsRef.current, ...fresh.map((p) => p.id)].slice(-MAX_EXCLUDE);
         if (fresh.length > 0) {
-          setItems((prev) => [...prev, ...fresh]);
+          commitQueue((prev) => trimRoamQueue([...prev.items, ...fresh], prev.index));
         }
       } catch (err) {
         setError(err ?? true);
@@ -69,54 +95,62 @@ export function useRoamQueue(enabled: boolean, customFetcher?: RoamFetcher) {
         setIsFetchingMore(false);
       }
     },
-    [enabled]
+    [commitQueue, enabled]
   );
 
   useEffect(() => {
     seenIdsRef.current = [];
     exhaustedRef.current = false;
-    setItems([]);
-    setIndex(0);
+    commitQueue(() => ({ items: [], index: 0 }));
     setError(null);
     if (enabled) {
       void drawBatch(true);
     } else {
       setIsLoading(false);
     }
-  }, [enabled, drawBatch]);
+  }, [commitQueue, enabled, drawBatch]);
 
   const next = useCallback(() => {
-    setIndex((prev) => {
-      const target = prev + 1;
-      if (items.length - 1 - target <= 1) {
-        void drawBatch(false);
+    let shouldFetch = false;
+    commitQueue((prev) => {
+      if (prev.items.length === 0) return prev;
+      const target = prev.index + 1;
+      const nextIndex = target < prev.items.length ? target : prev.index;
+      if (prev.items.length - 1 - nextIndex <= 1) {
+        shouldFetch = true;
       }
-      return target < items.length ? target : prev;
+      return trimRoamQueue(prev.items, nextIndex);
     });
-  }, [drawBatch, items.length]);
+    if (shouldFetch) {
+      void drawBatch(false);
+    }
+  }, [commitQueue, drawBatch]);
 
   const prev = useCallback(() => {
-    setIndex((i) => Math.max(0, i - 1));
-  }, []);
+    commitQueue((cur) => ({ ...cur, index: Math.max(0, cur.index - 1) }));
+  }, [commitQueue]);
 
   const refresh = useCallback(() => {
     exhaustedRef.current = false;
     seenIdsRef.current = [];
-    setItems([]);
-    setIndex(0);
+    commitQueue(() => ({ items: [], index: 0 }));
     void drawBatch(true);
-  }, [drawBatch]);
+  }, [commitQueue, drawBatch]);
 
-  const updateRating = useCallback((hash: string, rating: number) => {
-    setItems((list) =>
-      list.map((p) => ((p.image_hash || p.id) === hash ? { ...p, rating } : p))
-    );
-  }, []);
+  const updateRating = useCallback(
+    (hash: string, rating: number) => {
+      commitQueue((cur) => ({
+        ...cur,
+        items: cur.items.map((p) => ((p.image_hash || p.id) === hash ? { ...p, rating } : p)),
+      }));
+    },
+    [commitQueue]
+  );
 
   return {
-    current: items[index] ?? null,
-    index,
-    total: items.length,
+    current: queue.items[queue.index] ?? null,
+    index: queue.index,
+    total: queue.items.length,
     isLoading,
     isFetchingMore,
     error,

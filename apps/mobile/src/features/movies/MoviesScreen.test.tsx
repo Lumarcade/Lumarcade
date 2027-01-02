@@ -1,4 +1,4 @@
-import { fireEvent, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, waitFor } from "@testing-library/react-native";
 import type { MovieConfig, MovieItem, MovieListResponse } from "@librephotos/api-client";
 import { MoviesScreen } from "./MoviesScreen";
 import { jsonResponse, makeMockClient, mockRouter, renderWithProviders } from "@/test/test-utils";
@@ -110,7 +110,7 @@ describe("MoviesScreen", () => {
     await waitFor(() => expect(calls.some((c) => c.includes("folder=Sci-Fi"))).toBe(true));
 
     fireEvent.changeText(getByTestId("movies-search"), "Totoro");
-    await waitFor(() => expect(calls.some((c) => c.includes("q=Totoro"))).toBe(true));
+    await waitFor(() => expect(calls.some((c) => c.includes("q=Totoro"))).toBe(true), { timeout: 1500 });
 
     fireEvent.press(getByTestId("movies-scan-btn"));
     await waitFor(() => expect(getByTestId("movies-scan-notice")).toBeTruthy());
@@ -118,5 +118,147 @@ describe("MoviesScreen", () => {
     expect(calls.some((c) => c.startsWith("POST ") && c.includes("/windows/movies/scan/"))).toBe(true);
     // Verify strictly isolated from private space endpoints
     expect(calls.some((c) => c.includes("/vault/"))).toBe(false);
+  });
+
+  it("debounces search input by 300ms and requests page 1", async () => {
+    const movieCalls: string[] = [];
+    const config: MovieConfig = {
+      root_path: "D:/Movies",
+      has_tmdb_key: false,
+      tmdb_enabled: false,
+      last_scanned_at: "2026-12-30T10:00:00Z",
+    };
+
+    const client = makeMockClient(async (url) => {
+      if (url.includes("/windows/movies/config/")) return jsonResponse(config);
+      if (url.includes("/windows/movies/")) {
+        movieCalls.push(url);
+        return jsonResponse({ ...makeListResponse(), page: 1, page_size: 48, has_more: false });
+      }
+      return jsonResponse({}, 404);
+    });
+
+    const { getByTestId } = renderWithProviders(<MoviesScreen />, client);
+    await waitFor(() => expect(getByTestId("movies-list")).toBeTruthy());
+    await waitFor(() => expect(movieCalls.length).toBeGreaterThan(0));
+    movieCalls.length = 0;
+
+    jest.useFakeTimers();
+    try {
+      fireEvent.changeText(getByTestId("movies-search"), "T");
+      act(() => {
+        jest.advanceTimersByTime(100);
+      });
+      fireEvent.changeText(getByTestId("movies-search"), "To");
+      act(() => {
+        jest.advanceTimersByTime(100);
+      });
+      fireEvent.changeText(getByTestId("movies-search"), "Totoro");
+      act(() => {
+        jest.advanceTimersByTime(250);
+      });
+      expect(movieCalls).toHaveLength(0);
+
+      act(() => {
+        jest.advanceTimersByTime(60);
+      });
+    } finally {
+      jest.useRealTimers();
+    }
+
+    await waitFor(() => expect(movieCalls.length).toBe(1));
+    expect(movieCalls[0]).toContain("q=Totoro");
+    expect(movieCalls[0]).toContain("page=1");
+    expect(movieCalls[0]).toContain("page_size=48");
+  });
+
+  it("loads page 1 initially and fetches page 2 on FlashList endReached", async () => {
+    const movieCalls: string[] = [];
+    const page1Items = Array.from({ length: 48 }, (_, i) => ({
+      ...SAMPLE_MOVIE,
+      id: i + 1,
+      title: `Movie ${i + 1}`,
+    }));
+    const page2Items = [
+      { ...SAMPLE_MOVIE, id: 49, title: "Movie 49" },
+      { ...SAMPLE_MOVIE, id: 50, title: "Movie 50" },
+    ];
+    const config: MovieConfig = {
+      root_path: "D:/Movies",
+      has_tmdb_key: false,
+      tmdb_enabled: false,
+      last_scanned_at: "2026-12-30T10:00:00Z",
+    };
+
+    const client = makeMockClient(async (url) => {
+      if (url.includes("/windows/movies/config/")) return jsonResponse(config);
+      if (url.includes("/windows/movies/")) {
+        movieCalls.push(url);
+        if (url.includes("page=2")) {
+          return jsonResponse({
+            ...makeListResponse(page2Items),
+            total: 50,
+            page: 2,
+            page_size: 48,
+            has_more: false,
+          });
+        }
+        return jsonResponse({
+          ...makeListResponse(page1Items),
+          total: 50,
+          page: 1,
+          page_size: 48,
+          has_more: true,
+        });
+      }
+      return jsonResponse({}, 404);
+    });
+
+    const { getByTestId, queryByTestId } = renderWithProviders(<MoviesScreen />, client);
+    await waitFor(() => expect(getByTestId("movies-card-1")).toBeTruthy());
+    expect(queryByTestId("movies-card-49")).toBeNull();
+    expect(movieCalls).toHaveLength(1);
+    expect(movieCalls[0]).toContain("page=1");
+    expect(movieCalls[0]).toContain("page_size=48");
+
+    fireEvent(getByTestId("movies-list"), "endReached");
+    await waitFor(() => expect(getByTestId("movies-card-49")).toBeTruthy());
+    expect(getByTestId("movies-card-50")).toBeTruthy();
+    expect(getByTestId("movies-card-1")).toBeTruthy();
+    expect(movieCalls.some((c) => c.includes("page=2") && c.includes("page_size=48"))).toBe(true);
+  });
+
+  it("shows preserved-index notice when scan reports incomplete or skipped_prune", async () => {
+    const config: MovieConfig = {
+      root_path: "D:/Movies",
+      has_tmdb_key: false,
+      tmdb_enabled: false,
+      last_scanned_at: "2026-12-30T10:00:00Z",
+    };
+
+    const client = makeMockClient(async (url) => {
+      if (url.includes("/windows/movies/config/")) return jsonResponse(config);
+      if (url.includes("/windows/movies/scan/")) {
+        return jsonResponse({
+          scanned: 5,
+          added: 1,
+          updated: 0,
+          removed: 0,
+          incomplete: true,
+          skipped_prune: true,
+        });
+      }
+      if (url.includes("/windows/movies/")) {
+        return jsonResponse({ ...makeListResponse(), page: 1, page_size: 48, has_more: false });
+      }
+      return jsonResponse({}, 404);
+    });
+
+    const { getByTestId, getByText } = renderWithProviders(<MoviesScreen />, client);
+    await waitFor(() => expect(getByTestId("movies-card-1")).toBeTruthy());
+
+    fireEvent.press(getByTestId("movies-scan-btn"));
+    await waitFor(() => expect(getByTestId("movies-scan-notice")).toBeTruthy());
+    expect(getByText(/existing movie index and watch progress were kept/i)).toBeTruthy();
   });
 });

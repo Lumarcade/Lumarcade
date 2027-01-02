@@ -1,7 +1,8 @@
-import { useMemo, useState } from "react";
-import { ActivityIndicator, Pressable, ScrollView, Text, View, useWindowDimensions } from "react-native";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { ActivityIndicator, Pressable, RefreshControl, ScrollView, Text, View, useWindowDimensions } from "react-native";
+import { FlashList } from "@shopify/flash-list";
 import { Image } from "expo-image";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { useRouter, type Href } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -22,6 +23,13 @@ import { formatMovieDuration, formatTimestamp, moviePosterUrl, movieProgressRati
 
 type ViewMode = "all" | "folders";
 
+type MovieListRow =
+  | { type: "folder-header"; key: string; folder: string; count: number }
+  | { type: "movie-row"; key: string; movies: MovieItem[] };
+
+const MOVIES_PAGE_SIZE = 48;
+const SEARCH_DEBOUNCE_MS = 300;
+
 /**
  * Standalone Movie Library screen.
  *
@@ -39,26 +47,46 @@ export function MoviesScreen() {
   const { width: screenWidth } = useWindowDimensions();
 
   const [searchQuery, setSearchQuery] = useState("");
+  const [debouncedQuery, setDebouncedQuery] = useState("");
   const [viewMode, setViewMode] = useState<ViewMode>("all");
   const [selectedFolder, setSelectedFolder] = useState<string>("");
   const [scanNotice, setScanNotice] = useState<string | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
 
   const serverUrl = serverAddress();
   const headers = useMemo(() => mediaHeaders(accessToken), [accessToken]);
-  const trimmedQuery = searchQuery.trim();
+
+  useEffect(() => {
+    const next = searchQuery.trim();
+    const timer = setTimeout(() => setDebouncedQuery(next), SEARCH_DEBOUNCE_MS);
+    return () => clearTimeout(timer);
+  }, [searchQuery]);
 
   const configQuery = useQuery({
     queryKey: ["movies-config"],
     queryFn: () => endpoints.fetchMovieConfig(client),
   });
 
-  const moviesQuery = useQuery({
-    queryKey: ["movies", trimmedQuery, selectedFolder],
-    queryFn: () =>
+  const moviesQuery = useInfiniteQuery({
+    queryKey: ["movies", debouncedQuery, selectedFolder],
+    initialPageParam: 1,
+    queryFn: ({ pageParam }) =>
       endpoints.fetchMovies(client, {
-        q: trimmedQuery || undefined,
+        q: debouncedQuery || undefined,
         folder: selectedFolder || undefined,
+        page: pageParam,
+        page_size: MOVIES_PAGE_SIZE,
       }),
+    getNextPageParam: (lastPage, allPages) => {
+      if (lastPage.has_more === true) {
+        return (lastPage.page ?? allPages.length) + 1;
+      }
+      if (lastPage.has_more === false) {
+        return undefined;
+      }
+      const loaded = allPages.reduce((sum, page) => sum + page.items.length, 0);
+      return loaded < lastPage.total ? allPages.length + 1 : undefined;
+    },
     enabled: Boolean(configQuery.data?.root_path),
   });
 
@@ -67,6 +95,8 @@ export function MoviesScreen() {
     onSuccess: async (res) => {
       if (res.error) {
         setScanNotice(res.error);
+      } else if (res.incomplete || res.skipped_prune) {
+        setScanNotice(t("movies.scanIncomplete", { scanned: res.scanned, added: res.added }));
       } else {
         setScanNotice(t("movies.scanDone", { scanned: res.scanned, added: res.added }));
       }
@@ -80,34 +110,263 @@ export function MoviesScreen() {
     },
   });
 
-  const config = configQuery.data;
-  const movieData = moviesQuery.data;
-  const isUnconfigured = Boolean(config && !config.root_path.trim());
-  const continueWatching = movieData?.continue_watching ?? [];
-  const items = useMemo(() => movieData?.items ?? [], [movieData]);
-  const folders = movieData?.folders ?? [];
+  const handleRefresh = useCallback(async () => {
+    setRefreshing(true);
+    try {
+      await Promise.all([
+        queryClient.resetQueries({ queryKey: ["movies", debouncedQuery, selectedFolder] }),
+        configQuery.refetch(),
+      ]);
+    } finally {
+      setRefreshing(false);
+    }
+  }, [configQuery, debouncedQuery, queryClient, selectedFolder]);
 
-  const showContinueWatching = continueWatching.length > 0 && !trimmedQuery && !selectedFolder;
+  const config = configQuery.data;
+  const firstPage = moviesQuery.data?.pages[0];
+  const isUnconfigured = Boolean(config && !config.root_path.trim());
+  const continueWatching = useMemo(() => firstPage?.continue_watching ?? [], [firstPage]);
+  const folders = useMemo(() => firstPage?.folders ?? [], [firstPage]);
+  const total = firstPage?.total ?? 0;
+
+  const items = useMemo(() => {
+    const seen = new Set<number>();
+    const out: MovieItem[] = [];
+    for (const page of moviesQuery.data?.pages ?? []) {
+      for (const item of page.items) {
+        if (!seen.has(item.id)) {
+          seen.add(item.id);
+          out.push(item);
+        }
+      }
+    }
+    return out;
+  }, [moviesQuery.data]);
+
+  const showContinueWatching = continueWatching.length > 0 && !debouncedQuery && !selectedFolder;
   const columns = screenWidth >= 700 ? 4 : 2;
   const horizontalPad = 16;
   const gridGap = 12;
   const cardWidth = Math.max(120, Math.floor((screenWidth - horizontalPad * 2 - gridGap * (columns - 1)) / columns));
   const posterHeight = Math.round(cardWidth * 1.45);
 
-  const groupedByFolder = useMemo(() => {
-    const map = new Map<string, MovieItem[]>();
-    for (const item of items) {
-      const key = item.rel_dir || "";
-      const list = map.get(key) ?? [];
-      list.push(item);
-      map.set(key, list);
+  const listRows = useMemo<MovieListRow[]>(() => {
+    if (items.length === 0) return [];
+    const rows: MovieListRow[] = [];
+    if (viewMode === "folders" && !selectedFolder) {
+      const map = new Map<string, MovieItem[]>();
+      for (const item of items) {
+        const key = item.rel_dir || "";
+        const list = map.get(key) ?? [];
+        list.push(item);
+        map.set(key, list);
+      }
+      const grouped = [...map.entries()].sort(([a], [b]) => a.localeCompare(b));
+      for (const [folder, folderItems] of grouped) {
+        const folderKey = folder || "__root__";
+        rows.push({ type: "folder-header", key: `hdr:${folderKey}`, folder, count: folderItems.length });
+        for (let i = 0; i < folderItems.length; i += columns) {
+          rows.push({
+            type: "movie-row",
+            key: `row:${folderKey}:${i}`,
+            movies: folderItems.slice(i, i + columns),
+          });
+        }
+      }
+      return rows;
     }
-    return [...map.entries()].sort(([a], [b]) => a.localeCompare(b));
-  }, [items]);
+    for (let i = 0; i < items.length; i += columns) {
+      rows.push({
+        type: "movie-row",
+        key: `row:${i}`,
+        movies: items.slice(i, i + columns),
+      });
+    }
+    return rows;
+  }, [columns, items, selectedFolder, viewMode]);
 
-  const openMovie = (movieId: number) => {
-    router.push(`/movie/${movieId}` as Href);
-  };
+  const openMovie = useCallback(
+    (movieId: number) => {
+      router.push(`/movie/${movieId}` as Href);
+    },
+    [router]
+  );
+
+  const { hasNextPage, isFetchingNextPage, isLoading: isMoviesLoading, fetchNextPage } = moviesQuery;
+  const handleEndReached = useCallback(() => {
+    if (hasNextPage && !isFetchingNextPage && !isMoviesLoading) {
+      void fetchNextPage();
+    }
+  }, [fetchNextPage, hasNextPage, isFetchingNextPage, isMoviesLoading]);
+
+  const listHeader = useMemo(
+    () => (
+      <View>
+        {showContinueWatching ? (
+          <View testID="movies-continue-watching" style={{ marginTop: 18 }}>
+            <Text
+              style={{
+                color: theme.text,
+                fontSize: 16,
+                fontWeight: "700",
+                paddingHorizontal: 16,
+                marginBottom: 10,
+              }}
+            >
+              {t("movies.continueWatching")}
+            </Text>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={{ paddingHorizontal: 16, gap: 12 }}
+            >
+              {continueWatching.map((movie) => (
+                <ContinueWatchingCard
+                  key={movie.id}
+                  movie={movie}
+                  posterUri={movie.has_poster && serverUrl ? moviePosterUrl(serverUrl, movie.id) : null}
+                  headers={headers}
+                  theme={theme}
+                  onPress={() => openMovie(movie.id)}
+                />
+              ))}
+            </ScrollView>
+          </View>
+        ) : null}
+
+        {viewMode === "folders" && folders.length > 0 ? (
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={{ paddingHorizontal: 16, gap: 8, marginTop: 14, paddingBottom: 6 }}
+          >
+            <FolderChip
+              testID="movies-folder-chip-all"
+              label={t("movies.allFolders")}
+              active={selectedFolder === ""}
+              theme={theme}
+              onPress={() => setSelectedFolder("")}
+            />
+            {folders.map((folder) => (
+              <FolderChip
+                key={folder}
+                testID={`movies-folder-chip-${folder}`}
+                label={folder}
+                active={selectedFolder === folder}
+                theme={theme}
+                onPress={() => setSelectedFolder(folder)}
+              />
+            ))}
+          </ScrollView>
+        ) : null}
+      </View>
+    ),
+    [continueWatching, folders, headers, openMovie, selectedFolder, serverUrl, showContinueWatching, t, theme, viewMode]
+  );
+
+  const listEmpty = useMemo(() => {
+    if (moviesQuery.isLoading) {
+      return (
+        <View style={{ paddingVertical: 48, alignItems: "center" }}>
+          <ActivityIndicator size="large" color={theme.brand} />
+        </View>
+      );
+    }
+    if (moviesQuery.isError) {
+      return (
+        <View style={{ paddingVertical: 32 }}>
+          <EmptyState
+            testID="movies-list-error"
+            icon="film"
+            title={t("movies.loadFailed")}
+            body={t("movies.loadFailedHint")}
+            actionLabel={t("movies.retry")}
+            onAction={() => void moviesQuery.refetch()}
+          />
+        </View>
+      );
+    }
+    return (
+      <View testID="movies-empty" style={{ paddingVertical: 32 }}>
+        <EmptyState
+          icon="film"
+          title={debouncedQuery ? t("movies.noSearchResults") : t("movies.emptyTitle")}
+          body={debouncedQuery ? t("movies.noSearchResultsHint") : t("movies.emptyHint")}
+          actionLabel={debouncedQuery ? t("common.clear") : t("movies.rescan")}
+          onAction={() => {
+            if (debouncedQuery) {
+              setSearchQuery("");
+              setDebouncedQuery("");
+            } else {
+              scanMutation.mutate();
+            }
+          }}
+        />
+      </View>
+    );
+  }, [debouncedQuery, moviesQuery, scanMutation, t, theme.brand]);
+
+  const listFooter = useMemo(
+    () =>
+      isFetchingNextPage ? (
+        <View
+          testID="movies-loading-more"
+          style={{ paddingVertical: 18, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8 }}
+        >
+          <ActivityIndicator size="small" color={theme.brand} />
+          <Text style={{ color: theme.muted, fontSize: 13 }}>{t("movies.loadingMore")}</Text>
+        </View>
+      ) : null,
+    [isFetchingNextPage, t, theme.brand, theme.muted]
+  );
+
+  const renderRow = useCallback(
+    ({ item }: { item: MovieListRow }) => {
+      if (item.type === "folder-header") {
+        return (
+          <View style={{ paddingHorizontal: horizontalPad, marginTop: 18, marginBottom: 10 }}>
+            <Pressable
+              onPress={() => item.folder && setSelectedFolder(item.folder)}
+              style={{ flexDirection: "row", alignItems: "center", gap: 8 }}
+            >
+              <Icon name="folders" size={18} color={theme.brand} />
+              <Text style={{ color: theme.text, fontSize: 16, fontWeight: "700", flex: 1 }}>
+                {item.folder || t("movies.rootFolder")}
+              </Text>
+              <Text style={{ color: theme.muted, fontSize: 12 }}>
+                {t("movies.totalCount", { count: item.count })}
+              </Text>
+            </Pressable>
+          </View>
+        );
+      }
+      return (
+        <View
+          style={{
+            paddingHorizontal: horizontalPad,
+            paddingTop: viewMode === "folders" && !selectedFolder ? 0 : 12,
+            paddingBottom: gridGap,
+            flexDirection: "row",
+            gap: gridGap,
+          }}
+        >
+          {item.movies.map((movie) => (
+            <PosterCard
+              key={movie.id}
+              movie={movie}
+              width={cardWidth}
+              posterHeight={posterHeight}
+              posterUri={movie.has_poster && serverUrl ? moviePosterUrl(serverUrl, movie.id) : null}
+              headers={headers}
+              theme={theme}
+              onPress={() => openMovie(movie.id)}
+            />
+          ))}
+        </View>
+      );
+    },
+    [cardWidth, gridGap, headers, horizontalPad, openMovie, posterHeight, selectedFolder, serverUrl, t, theme, viewMode]
+  );
 
   return (
     <View testID="movies-screen" style={{ flex: 1, backgroundColor: theme.background }}>
@@ -145,9 +404,9 @@ export function MoviesScreen() {
 
         <View style={{ flex: 1 }}>
           <Text style={{ color: theme.text, fontSize: 19, fontWeight: "700" }}>{t("movies.title")}</Text>
-          {movieData ? (
+          {firstPage ? (
             <Text style={{ color: theme.muted, fontSize: 12 }}>
-              {t("movies.totalCount", { count: movieData.total })}
+              {t("movies.totalCount", { count: total })}
             </Text>
           ) : null}
         </View>
@@ -233,11 +492,8 @@ export function MoviesScreen() {
           />
         </View>
       ) : (
-        <ScrollView
-          contentContainerStyle={{ paddingBottom: insets.bottom + 32, paddingTop: 12 }}
-          keyboardShouldPersistTaps="handled"
-        >
-          <View style={{ paddingHorizontal: 16, gap: 10 }}>
+        <View style={{ flex: 1 }}>
+          <View style={{ paddingHorizontal: 16, paddingTop: 12, paddingBottom: 8, gap: 10 }}>
             <SearchField
               testID="movies-search"
               clearTestID="movies-search-clear"
@@ -261,149 +517,28 @@ export function MoviesScreen() {
             />
           </View>
 
-          {/* Continue watching row */}
-          {showContinueWatching ? (
-            <View testID="movies-continue-watching" style={{ marginTop: 18 }}>
-              <Text
-                style={{
-                  color: theme.text,
-                  fontSize: 16,
-                  fontWeight: "700",
-                  paddingHorizontal: 16,
-                  marginBottom: 10,
-                }}
-              >
-                {t("movies.continueWatching")}
-              </Text>
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={{ paddingHorizontal: 16, gap: 12 }}
-              >
-                {continueWatching.map((movie) => (
-                  <ContinueWatchingCard
-                    key={movie.id}
-                    movie={movie}
-                    posterUri={movie.has_poster && serverUrl ? moviePosterUrl(serverUrl, movie.id) : null}
-                    headers={headers}
-                    theme={theme}
-                    onPress={() => openMovie(movie.id)}
-                  />
-                ))}
-              </ScrollView>
-            </View>
-          ) : null}
-
-          {/* Folder filter chips in folders view */}
-          {viewMode === "folders" && folders.length > 0 ? (
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={{ paddingHorizontal: 16, gap: 8, marginTop: 14 }}
-            >
-              <FolderChip
-                testID="movies-folder-chip-all"
-                label={t("movies.allFolders")}
-                active={selectedFolder === ""}
-                theme={theme}
-                onPress={() => setSelectedFolder("")}
+          <FlashList<MovieListRow>
+            testID="movies-list"
+            data={listRows}
+            keyExtractor={(row) => row.key}
+            getItemType={(row) => row.type}
+            renderItem={renderRow}
+            ListHeaderComponent={listHeader}
+            ListEmptyComponent={listEmpty}
+            ListFooterComponent={listFooter}
+            onEndReached={handleEndReached}
+            onEndReachedThreshold={0.5}
+            keyboardShouldPersistTaps="handled"
+            contentContainerStyle={{ paddingBottom: insets.bottom + 32 }}
+            refreshControl={
+              <RefreshControl
+                refreshing={refreshing}
+                onRefresh={() => void handleRefresh()}
+                tintColor={theme.brand}
               />
-              {folders.map((folder) => (
-                <FolderChip
-                  key={folder}
-                  testID={`movies-folder-chip-${folder}`}
-                  label={folder}
-                  active={selectedFolder === folder}
-                  theme={theme}
-                  onPress={() => setSelectedFolder(folder)}
-                />
-              ))}
-            </ScrollView>
-          ) : null}
-
-          {moviesQuery.isLoading ? (
-            <View style={{ paddingVertical: 48, alignItems: "center" }}>
-              <ActivityIndicator size="large" color={theme.brand} />
-            </View>
-          ) : moviesQuery.isError ? (
-            <View style={{ paddingVertical: 32 }}>
-              <EmptyState
-                testID="movies-list-error"
-                icon="film"
-                title={t("movies.loadFailed")}
-                body={t("movies.loadFailedHint")}
-                actionLabel={t("movies.retry")}
-                onAction={() => void moviesQuery.refetch()}
-              />
-            </View>
-          ) : items.length === 0 ? (
-            <View testID="movies-empty" style={{ paddingVertical: 32 }}>
-              <EmptyState
-                icon="film"
-                title={trimmedQuery ? t("movies.noSearchResults") : t("movies.emptyTitle")}
-                body={trimmedQuery ? t("movies.noSearchResultsHint") : t("movies.emptyHint")}
-                actionLabel={trimmedQuery ? t("common.clear") : t("movies.rescan")}
-                onAction={() => {
-                  if (trimmedQuery) {
-                    setSearchQuery("");
-                  } else {
-                    scanMutation.mutate();
-                  }
-                }}
-              />
-            </View>
-          ) : viewMode === "folders" && !selectedFolder ? (
-            <View style={{ marginTop: 16, gap: 20 }}>
-              {groupedByFolder.map(([folder, folderItems]) => (
-                <View key={folder || "__root__"} style={{ paddingHorizontal: 16 }}>
-                  <Pressable
-                    onPress={() => folder && setSelectedFolder(folder)}
-                    style={{ flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 10 }}
-                  >
-                    <Icon name="folders" size={18} color={theme.brand} />
-                    <Text style={{ color: theme.text, fontSize: 16, fontWeight: "700", flex: 1 }}>
-                      {folder || t("movies.rootFolder")}
-                    </Text>
-                    <Text style={{ color: theme.muted, fontSize: 12 }}>
-                      {t("movies.totalCount", { count: folderItems.length })}
-                    </Text>
-                  </Pressable>
-                  <View style={{ flexDirection: "row", flexWrap: "wrap", gap: gridGap }}>
-                    {folderItems.map((movie) => (
-                      <PosterCard
-                        key={movie.id}
-                        movie={movie}
-                        width={cardWidth}
-                        posterHeight={posterHeight}
-                        posterUri={movie.has_poster && serverUrl ? moviePosterUrl(serverUrl, movie.id) : null}
-                        headers={headers}
-                        theme={theme}
-                        onPress={() => openMovie(movie.id)}
-                      />
-                    ))}
-                  </View>
-                </View>
-              ))}
-            </View>
-          ) : (
-            <View style={{ paddingHorizontal: 16, marginTop: 16 }}>
-              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: gridGap }}>
-                {items.map((movie) => (
-                  <PosterCard
-                    key={movie.id}
-                    movie={movie}
-                    width={cardWidth}
-                    posterHeight={posterHeight}
-                    posterUri={movie.has_poster && serverUrl ? moviePosterUrl(serverUrl, movie.id) : null}
-                    headers={headers}
-                    theme={theme}
-                    onPress={() => openMovie(movie.id)}
-                  />
-                ))}
-              </View>
-            </View>
-          )}
-        </ScrollView>
+            }
+          />
+        </View>
       )}
     </View>
   );
