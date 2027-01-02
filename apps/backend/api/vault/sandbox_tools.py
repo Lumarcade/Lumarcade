@@ -11,7 +11,10 @@ so the 8000 job history never sees private filenames or thumbnails.
 
 from __future__ import annotations
 
+import copy
+import functools
 import hashlib
+import itertools
 import json
 import logging
 import os
@@ -21,7 +24,7 @@ import tempfile
 import threading
 import uuid
 from collections import defaultdict
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -32,9 +35,11 @@ from PIL import Image
 from api.ai_restore import comfyui_client, comfyui_launcher, config, processor
 from api.duplicates.perceptual_hash import (
     DEFAULT_HAMMING_THRESHOLD,
+    HEX64_HASH,
     calculate_perceptual_hash,
     hamming_distance,
 )
+from api.jobs.queue import enqueue_task
 from api.models.photo_ocr import PhotoOcr
 from api.models.user import User
 from api.review import visual_detectors
@@ -42,19 +47,27 @@ from api.review.aigc_metadata import detect_aigc_metadata
 from api.review.visual_detectors import AIGC_COMPONENT_ID
 from api.vault import storage
 from api.vault import thumbnails as vault_thumbnails
-from api.vault.models import VaultItem
+from api.vault.models import VaultItem, VaultSpace
 from api.video.frame_pipeline import extracted_video_frames, parse_video_duration
 
 logger = logging.getLogger(__name__)
 
 META_FILENAME = "sandbox_meta.json"
+_META_SECTIONS = ("ocr", "review", "phash_cache", "duplicates_snapshot")
 _SUPPORTED_SAVE_EXTS = {".jpg", ".jpeg", ".png", ".webp"}
 _OCR_MIN_CONFIDENCE = 0.6
 _OCR_TIMEOUT_SECONDS = 120
 _MAX_OCR_TEXT = 20000
+_OCR_FALLBACK_CHUNK_SIZE = 500
+
+DUPLICATES_SYNC_ITEM_LIMIT = 150
+DUPLICATES_SYNC_UNHASHED_LIMIT = 30
 
 _META_LOCKS_GUARD = threading.Lock()
 _META_LOCKS: dict[int, threading.Lock] = {}
+
+_META_CACHE_LOCK = threading.Lock()
+_META_CACHE: dict[Path, tuple[int, int, dict[str, Any]]] = {}
 
 _RESTORE_JOBS_LOCK = threading.Lock()
 _VAULT_RESTORE_JOBS: dict[str, dict[str, Any]] = {}
@@ -77,50 +90,149 @@ def _meta_path(owner_id: int) -> Path:
     return path
 
 
-def _empty_meta() -> dict[str, dict[str, dict[str, Any]]]:
-    return {"ocr": {}, "review": {}}
+def _empty_meta() -> dict[str, dict[str, Any]]:
+    return {section: {} for section in _META_SECTIONS}
 
 
-def load_sandbox_meta(owner_id: int) -> dict[str, dict[str, dict[str, Any]]]:
-    """Read the owner's private sandbox metadata JSON without ever leaking outside vault."""
-    path = _meta_path(owner_id)
-    if not path.is_file():
+def _normalize_meta(raw: Any) -> dict[str, Any]:
+    if not isinstance(raw, dict):
         return _empty_meta()
+    result: dict[str, Any] = {}
+    for section in _META_SECTIONS:
+        val = raw.get(section)
+        result[section] = dict(val) if isinstance(val, dict) else {}
+    for key, val in raw.items():
+        if key not in result and isinstance(val, dict):
+            result[key] = dict(val)
+    return result
+
+
+def clear_sandbox_meta_cache(owner_id: int | None = None) -> None:
+    """Clear in-process sandbox metadata cache (for one owner or all owners)."""
+    with _META_CACHE_LOCK:
+        if owner_id is None:
+            _META_CACHE.clear()
+        else:
+            _META_CACHE.pop(_meta_path(owner_id), None)
+
+
+def _get_sandbox_meta_readonly(owner_id: int) -> dict[str, Any]:
+    """Return cached parsed metadata keyed by ``(path, st_mtime_ns, st_size)``.
+
+    Callers MUST treat the returned dict and its nested entries as read-only.
+    """
+    path = _meta_path(owner_id)
+    try:
+        st = os.stat(path)
+    except OSError:
+        with _META_CACHE_LOCK:
+            _META_CACHE.pop(path, None)
+        return _empty_meta()
+
+    with _META_CACHE_LOCK:
+        cached = _META_CACHE.get(path)
+        if cached is not None and cached[0] == st.st_mtime_ns and cached[1] == st.st_size:
+            return cached[2]
+
     try:
         raw = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         logger.warning("vault: unreadable sandbox_meta.json for owner %s", owner_id)
+        with _META_CACHE_LOCK:
+            _META_CACHE.pop(path, None)
         return _empty_meta()
-    if not isinstance(raw, dict):
+
+    normalized = _normalize_meta(raw)
+    with _META_CACHE_LOCK:
+        _META_CACHE[path] = (st.st_mtime_ns, st.st_size, normalized)
+    return normalized
+
+
+def _read_latest_meta_for_write(owner_id: int, target: Path) -> dict[str, Any]:
+    """Read the latest on-disk metadata into a fresh mutable deep copy (call under ``_meta_lock``)."""
+    try:
+        st = os.stat(target)
+    except OSError:
+        with _META_CACHE_LOCK:
+            _META_CACHE.pop(target, None)
         return _empty_meta()
-    ocr = raw.get("ocr") if isinstance(raw.get("ocr"), dict) else {}
-    review = raw.get("review") if isinstance(raw.get("review"), dict) else {}
-    return {"ocr": dict(ocr), "review": dict(review)}
+
+    with _META_CACHE_LOCK:
+        cached = _META_CACHE.get(target)
+        if cached is not None and cached[0] == st.st_mtime_ns and cached[1] == st.st_size:
+            return copy.deepcopy(cached[2])
+
+    try:
+        raw = json.loads(target.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        logger.warning("vault: unreadable sandbox_meta.json for owner %s", owner_id)
+        return _empty_meta()
+    return _normalize_meta(raw)
+
+
+def _write_meta_atomic(owner_id: int, target: Path, meta: dict[str, Any]) -> None:
+    root = storage.owner_root(owner_id)
+    root.mkdir(parents=True, exist_ok=True)
+    fd, tmp_name = tempfile.mkstemp(prefix=".sandbox_meta_", suffix=".tmp", dir=str(root))
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            json.dump(meta, handle, ensure_ascii=False)
+        os.replace(tmp_name, target)
+    except Exception:
+        try:
+            os.unlink(tmp_name)
+        except OSError:
+            pass
+        raise
+
+    # Refresh cache immediately so coarse NTFS mtime ticks cannot serve stale data.
+    try:
+        st = os.stat(target)
+    except OSError:
+        with _META_CACHE_LOCK:
+            _META_CACHE.pop(target, None)
+    else:
+        with _META_CACHE_LOCK:
+            _META_CACHE[target] = (st.st_mtime_ns, st.st_size, copy.deepcopy(meta))
+
+
+def load_sandbox_meta(owner_id: int) -> dict[str, Any]:
+    """Read the owner's private sandbox metadata JSON without ever leaking outside vault."""
+    data = _get_sandbox_meta_readonly(owner_id)
+    return {k: dict(v) if isinstance(v, dict) else v for k, v in data.items()}
 
 
 def update_sandbox_meta(
     owner_id: int,
-    mutator: Callable[[dict[str, dict[str, dict[str, Any]]]], None],
-) -> dict[str, dict[str, dict[str, Any]]]:
+    mutator: Callable[[dict[str, Any]], None],
+) -> dict[str, Any]:
     """Atomically mutate ``sandbox_meta.json`` under a per-owner lock."""
+    target = _meta_path(owner_id)
     with _meta_lock(owner_id):
-        meta = load_sandbox_meta(owner_id)
+        meta = _read_latest_meta_for_write(owner_id, target)
         mutator(meta)
-        root = storage.owner_root(owner_id)
-        root.mkdir(parents=True, exist_ok=True)
-        target = _meta_path(owner_id)
-        fd, tmp_name = tempfile.mkstemp(prefix=".sandbox_meta_", suffix=".tmp", dir=str(root))
-        try:
-            with os.fdopen(fd, "w", encoding="utf-8") as handle:
-                json.dump(meta, handle, ensure_ascii=False)
-            os.replace(tmp_name, target)
-        except Exception:
-            try:
-                os.unlink(tmp_name)
-            except OSError:
-                pass
-            raise
-        return meta
+        normalized = _normalize_meta(meta)
+        _write_meta_atomic(owner_id, target, normalized)
+        return normalized
+
+
+def update_sandbox_meta_section(
+    owner_id: int,
+    section: str,
+    mutator: Callable[[dict[str, Any]], None],
+) -> dict[str, Any]:
+    """Atomically read-merge-replace one top-level section of ``sandbox_meta.json``."""
+    target = _meta_path(owner_id)
+    with _meta_lock(owner_id):
+        meta = _read_latest_meta_for_write(owner_id, target)
+        section_data = meta.get(section)
+        if not isinstance(section_data, dict):
+            section_data = {}
+            meta[section] = section_data
+        mutator(section_data)
+        normalized = _normalize_meta(meta)
+        _write_meta_atomic(owner_id, target, normalized)
+        return normalized
 
 
 def _item_duration_seconds(item: VaultItem) -> float | None:
@@ -167,13 +279,190 @@ def _recommended_keep_id(items: list[VaultItem]) -> int:
     return int(best.pk)
 
 
-def find_vault_duplicates(
+@functools.lru_cache(maxsize=64)
+def _xor_masks(bit_width: int, max_radius: int) -> tuple[int, ...]:
+    """Return all ``bit_width``-bit masks with Hamming weight ``<= max_radius``."""
+    masks: list[int] = [0]
+    for radius in range(1, max_radius + 1):
+        for bits in itertools.combinations(range(bit_width), radius):
+            mask = 0
+            for bit in bits:
+                mask |= 1 << bit
+            masks.append(mask)
+    return tuple(masks)
+
+
+def cluster_visual_hashes(
+    candidates: Sequence[tuple[int, str]],
+    threshold: int,
+) -> tuple[list[list[int]], int]:
+    """Cluster visually similar hashes via exact Multi-Index Hashing (MIH).
+
+    Guarantees 100% equivalence to brute-force pairwise Union-Find for all
+    64-bit hex pHashes (by the Pigeonhole Principle, if ``hamming(a, b) <= T``
+    across ``S`` slices, at least one slice differs in at most ``T // S`` bits).
+    Returns ``(clusters_of_item_ids, comparison_count)``.
+    """
+    clamped = max(0, min(20, int(threshold)))
+    n = len(candidates)
+    if n < 2:
+        return [], 0
+
+    parent = list(range(n))
+
+    def find(i: int) -> int:
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+
+    def union(a: int, b: int) -> None:
+        ra, rb = find(a), find(b)
+        if ra != rb:
+            parent[rb] = ra
+
+    hashes64: list[tuple[int, int]] = []
+    fallback: list[tuple[int, str]] = []
+    for idx, (_item_id, phash_str) in enumerate(candidates):
+        if HEX64_HASH.fullmatch(phash_str):
+            hashes64.append((idx, int(phash_str, 16)))
+        else:
+            fallback.append((idx, phash_str))
+
+    comparisons = 0
+    if hashes64:
+        num_slices = 4
+        slice_bits = 16
+        max_radius = clamped // num_slices
+        slice_mask = (1 << slice_bits) - 1
+        shifts = (0, 16, 32, 48)
+        xor_masks = _xor_masks(slice_bits, max_radius)
+        buckets: list[dict[int, list[int]]] = [defaultdict(list) for _ in range(num_slices)]
+        ints_by_idx: dict[int, int] = {}
+
+        for idx, h_int in hashes64:
+            ints_by_idx[idx] = h_int
+            seen: set[int] = set()
+            chunks = [(h_int >> shift) & slice_mask for shift in shifts]
+            for s, chunk in enumerate(chunks):
+                slice_buckets = buckets[s]
+                for m in xor_masks:
+                    matched_indices = slice_buckets.get(chunk ^ m)
+                    if not matched_indices:
+                        continue
+                    for other_idx in matched_indices:
+                        if other_idx in seen:
+                            continue
+                        seen.add(other_idx)
+                        if find(idx) == find(other_idx):
+                            continue
+                        comparisons += 1
+                        if (h_int ^ ints_by_idx[other_idx]).bit_count() <= clamped:
+                            union(idx, other_idx)
+            for s, chunk in enumerate(chunks):
+                buckets[s][chunk].append(idx)
+
+    if fallback:
+        for f_idx, f_hash in fallback:
+            for other_idx, (_other_id, other_hash) in enumerate(candidates):
+                if other_idx == f_idx or find(f_idx) == find(other_idx):
+                    continue
+                comparisons += 1
+                if hamming_distance(f_hash, other_hash) <= clamped:
+                    union(f_idx, other_idx)
+
+    clusters_map: dict[int, list[int]] = defaultdict(list)
+    for idx, (item_id, _phash_str) in enumerate(candidates):
+        clusters_map[find(idx)].append(item_id)
+
+    clusters = [ids for ids in clusters_map.values() if len(ids) >= 2]
+    return clusters, comparisons
+
+
+def _param_key(threshold: int, include_visual: bool) -> str:
+    return f"t{threshold}_v{1 if include_visual else 0}"
+
+
+def _active_vault_fingerprint(
+    rows: Sequence[tuple[Any, ...]],
+    threshold: int,
+    include_visual: bool,
+) -> str:
+    digest = hashlib.sha256()
+    digest.update(f"{threshold}:{1 if include_visual else 0}:{len(rows)}\n".encode("utf-8"))
+    for item_id, size, media_type, stored_name, photo_id, photo_phash in rows:
+        digest.update(
+            f"{item_id}|{size}|{media_type}|{stored_name}|{photo_id or ''}|{photo_phash or ''}\n".encode(
+                "utf-8"
+            )
+        )
+    return digest.hexdigest()
+
+
+def _hydrate_snapshot_groups(
+    user: User,
+    snapshot_groups: Sequence[dict[str, Any]],
+) -> list[dict[str, Any]]:
+    needed_ids: list[int] = []
+    seen_ids: set[int] = set()
+    for group in snapshot_groups:
+        raw_ids = group.get("item_ids")
+        if not isinstance(raw_ids, list):
+            continue
+        for raw_id in raw_ids:
+            try:
+                pk = int(raw_id)
+            except (TypeError, ValueError):
+                continue
+            if pk not in seen_ids:
+                seen_ids.add(pk)
+                needed_ids.append(pk)
+    if not needed_ids:
+        return []
+
+    items_by_id = {
+        item.pk: item
+        for item in VaultItem.objects.owned_by(user)
+        .filter(pk__in=needed_ids, trashed_at__isnull=True)
+        .select_related("photo")
+    }
+    hydrated: list[dict[str, Any]] = []
+    for group in snapshot_groups:
+        raw_ids = group.get("item_ids")
+        if not isinstance(raw_ids, list):
+            continue
+        group_items = [
+            items_by_id[int(pk)]
+            for pk in raw_ids
+            if isinstance(pk, int) and pk in items_by_id
+        ]
+        if len(group_items) < 2:
+            continue
+        keep_id = group.get("recommended_keep_id")
+        if keep_id not in {i.pk for i in group_items}:
+            keep_id = _recommended_keep_id(group_items)
+        total_size = sum(_effective_size(i) for i in group_items)
+        keep_size = next((_effective_size(i) for i in group_items if i.pk == keep_id), 0)
+        hydrated.append(
+            {
+                "group_id": str(group.get("group_id") or ""),
+                "match_type": str(group.get("match_type") or "visual"),
+                "recommended_keep_id": int(keep_id),
+                "items": group_items,
+                "total_size": total_size,
+                "reclaimable_size": max(0, total_size - keep_size),
+            }
+        )
+    return hydrated
+
+
+def _compute_vault_duplicates(
     user: User,
     *,
     threshold: int = DEFAULT_HAMMING_THRESHOLD,
     include_visual: bool = True,
 ) -> dict[str, Any]:
-    """Find exact (size+MD5) and visual (pHash) duplicates strictly inside ``user``'s vault."""
+    """Compute exact & MIH visual duplicates and persist incremental cache + snapshot."""
     clamped_threshold = max(0, min(20, int(threshold)))
     items = list(
         VaultItem.objects.owned_by(user)
@@ -181,6 +470,19 @@ def find_vault_duplicates(
         .select_related("photo")
         .order_by("created_at", "id")
     )
+    rows_for_fp = [
+        (
+            item.pk,
+            item.size,
+            item.media_type,
+            item.stored_name,
+            item.photo_id,
+            getattr(item.photo, "perceptual_hash", None) if item.photo_id else None,
+        )
+        for item in items
+    ]
+    fingerprint = _active_vault_fingerprint(rows_for_fp, clamped_threshold, include_visual)
+    items_by_id = {item.pk: item for item in items}
 
     groups: list[dict[str, Any]] = []
     exact_item_ids: set[int] = set()
@@ -221,8 +523,10 @@ def find_vault_duplicates(
                 }
             )
 
+    phash_updates: dict[str, dict[str, Any]] = {}
     if include_visual:
-        visual_candidates: list[tuple[VaultItem, str]] = []
+        phash_cache = _get_sandbox_meta_readonly(user.pk).get("phash_cache") or {}
+        visual_candidates: list[tuple[int, str]] = []
         for item in items:
             if item.media_type != VaultItem.PHOTO or item.pk in exact_item_ids:
                 continue
@@ -233,41 +537,40 @@ def find_vault_duplicates(
             else:
                 try:
                     tpath = storage.thumb_path(item.owner_id, item.stored_name)
-                    candidate = tpath if tpath.is_file() else storage.item_file_path(item)
+                    if tpath.is_file():
+                        candidate = tpath
+                        source_kind = "thumb"
+                    else:
+                        candidate = storage.item_file_path(item)
+                        source_kind = "file"
                     if candidate.is_file():
-                        phash_value = calculate_perceptual_hash(str(candidate))
-                except ValueError:
+                        st = os.stat(candidate)
+                        cached = phash_cache.get(str(item.pk))
+                        if (
+                            isinstance(cached, dict)
+                            and cached.get("source") == source_kind
+                            and cached.get("size") == st.st_size
+                            and cached.get("mtime_ns") == st.st_mtime_ns
+                            and cached.get("hash")
+                        ):
+                            phash_value = str(cached["hash"])
+                        else:
+                            phash_value = calculate_perceptual_hash(str(candidate))
+                            if phash_value:
+                                phash_updates[str(item.pk)] = {
+                                    "hash": phash_value,
+                                    "size": st.st_size,
+                                    "mtime_ns": st.st_mtime_ns,
+                                    "source": source_kind,
+                                }
+                except (ValueError, OSError):
                     phash_value = None
             if phash_value:
-                visual_candidates.append((item, phash_value))
+                visual_candidates.append((item.pk, phash_value))
 
-        # Union-Find clustering on pHash Hamming distance <= clamped_threshold.
-        n = len(visual_candidates)
-        parent = list(range(n))
-
-        def find(i: int) -> int:
-            while parent[i] != i:
-                parent[i] = parent[parent[i]]
-                i = parent[i]
-            return i
-
-        def union(a: int, b: int) -> None:
-            ra, rb = find(a), find(b)
-            if ra != rb:
-                parent[rb] = ra
-
-        for i in range(n):
-            _, h1 = visual_candidates[i]
-            for j in range(i + 1, n):
-                _, h2 = visual_candidates[j]
-                if hamming_distance(h1, h2) <= clamped_threshold:
-                    union(i, j)
-
-        clusters: dict[int, list[VaultItem]] = defaultdict(list)
-        for idx, (item, _) in enumerate(visual_candidates):
-            clusters[find(idx)].append(item)
-
-        for cluster in clusters.values():
+        clusters, _comparisons = cluster_visual_hashes(visual_candidates, clamped_threshold)
+        for cluster_ids in clusters:
+            cluster = [items_by_id[pk] for pk in cluster_ids if pk in items_by_id]
             if len(cluster) < 2:
                 continue
             cluster.sort(key=lambda item: (item.created_at, item.pk))
@@ -285,11 +588,135 @@ def find_vault_duplicates(
                 }
             )
 
+    if phash_updates:
+        update_sandbox_meta_section(user.pk, "phash_cache", lambda s: s.update(phash_updates))
+
     total_reclaimable = sum(int(g["reclaimable_size"]) for g in groups)
+    now_iso = datetime.now(tz=timezone.get_current_timezone()).isoformat()
+    snapshot_entry = {
+        "fingerprint": fingerprint,
+        "groups": [
+            {
+                "group_id": g["group_id"],
+                "match_type": g["match_type"],
+                "recommended_keep_id": g["recommended_keep_id"],
+                "item_ids": [int(i.pk) for i in g["items"]],
+                "total_size": int(g["total_size"]),
+                "reclaimable_size": int(g["reclaimable_size"]),
+            }
+            for g in groups
+        ],
+        "total_groups": len(groups),
+        "total_reclaimable_size": total_reclaimable,
+        "scanned_count": len(items),
+        "total_candidates": len(items),
+        "updated_at": now_iso,
+    }
+    param_k = _param_key(clamped_threshold, include_visual)
+    update_sandbox_meta_section(
+        user.pk,
+        "duplicates_snapshot",
+        lambda s: s.__setitem__(param_k, snapshot_entry),
+    )
+
     return {
         "groups": groups,
         "total_groups": len(groups),
         "total_reclaimable_size": total_reclaimable,
+        "scanning": False,
+        "scanned_count": len(items),
+        "total_candidates": len(items),
+    }
+
+
+def run_vault_duplicates_scan_task(
+    owner_id: int,
+    threshold: int = DEFAULT_HAMMING_THRESHOLD,
+    include_visual: bool = True,
+) -> None:
+    """Background task computing vault duplicate snapshot strictly inside ``owner_id``'s vault."""
+    user = User.objects.filter(pk=owner_id).first()
+    if user is None or not VaultSpace.objects.filter(user_id=owner_id).exists():
+        return
+    _compute_vault_duplicates(
+        user,
+        threshold=threshold,
+        include_visual=include_visual,
+    )
+
+
+def find_vault_duplicates(
+    user: User,
+    *,
+    threshold: int = DEFAULT_HAMMING_THRESHOLD,
+    include_visual: bool = True,
+    async_mode: bool | None = None,
+) -> dict[str, Any]:
+    """Find exact and visual (MIH pHash) duplicates strictly inside ``user``'s vault."""
+    clamped_threshold = max(0, min(20, int(threshold)))
+    rows = list(
+        VaultItem.objects.owned_by(user)
+        .filter(trashed_at__isnull=True)
+        .order_by("created_at", "id")
+        .values_list("id", "size", "media_type", "stored_name", "photo_id", "photo__perceptual_hash")
+    )
+    total_candidates = len(rows)
+    param_k = _param_key(clamped_threshold, include_visual)
+    fingerprint = _active_vault_fingerprint(rows, clamped_threshold, include_visual)
+
+    meta = _get_sandbox_meta_readonly(user.pk)
+    snapshots = meta.get("duplicates_snapshot") or {}
+    snap = snapshots.get(param_k)
+    if isinstance(snap, dict) and snap.get("fingerprint") == fingerprint:
+        hydrated_groups = _hydrate_snapshot_groups(user, snap.get("groups") or [])
+        total_reclaimable = sum(int(g["reclaimable_size"]) for g in hydrated_groups)
+        return {
+            "groups": hydrated_groups,
+            "total_groups": len(hydrated_groups),
+            "total_reclaimable_size": total_reclaimable,
+            "scanning": False,
+            "scanned_count": total_candidates,
+            "total_candidates": total_candidates,
+        }
+
+    phash_cache = meta.get("phash_cache") or {}
+    uncached_visual_count = 0
+    if include_visual:
+        for item_id, _size, media_type, _stored_name, _photo_id, photo_phash in rows:
+            if media_type == VaultItem.PHOTO and not photo_phash and str(item_id) not in phash_cache:
+                uncached_visual_count += 1
+
+    should_async = (async_mode is True) or (
+        async_mode is None
+        and (
+            total_candidates > DUPLICATES_SYNC_ITEM_LIMIT
+            or uncached_visual_count > DUPLICATES_SYNC_UNHASHED_LIMIT
+        )
+    )
+    if not should_async:
+        return _compute_vault_duplicates(
+            user, threshold=clamped_threshold, include_visual=include_visual
+        )
+
+    enqueue_task(
+        run_vault_duplicates_scan_task,
+        user.pk,
+        clamped_threshold,
+        include_visual,
+        dedupe_key=f"vault_duplicates:{user.pk}:{param_k}",
+    )
+    fallback_groups = (
+        _hydrate_snapshot_groups(user, snap.get("groups") or [])
+        if isinstance(snap, dict)
+        else []
+    )
+    return {
+        "groups": fallback_groups,
+        "total_groups": len(fallback_groups),
+        "total_reclaimable_size": sum(int(g["reclaimable_size"]) for g in fallback_groups),
+        "scanning": True,
+        "scanned_count": max(0, total_candidates - uncached_visual_count),
+        "total_candidates": total_candidates,
     }
 
 
@@ -650,39 +1077,43 @@ def list_vault_ocr(
     items_qs = (
         VaultItem.objects.owned_by(user)
         .filter(trashed_at__isnull=True)
-        .select_related("photo")
         .order_by("-created_at", "-id")
     )
     if album_id is not None:
         items_qs = items_qs.filter(album_id=album_id)
-    items = list(items_qs)
-    meta = load_sandbox_meta(user.pk)
-    ocr_map = meta["ocr"]
+    lightweight_rows = list(items_qs.values_list("id", "photo_id"))
+    ocr_map = _get_sandbox_meta_readonly(user.pk).get("ocr") or {}
 
     # Read-only fallback to existing PhotoOcr rows for referenced items.
-    photo_ids = [item.photo_id for item in items if item.photo_id and str(item.pk) not in ocr_map]
+    photo_ids = [
+        photo_id
+        for item_id, photo_id in lightweight_rows
+        if photo_id is not None and str(item_id) not in ocr_map
+    ]
     fallback_ocr: dict[object, str] = {}
     if photo_ids:
-        for photo_id, text in PhotoOcr.objects.filter(photo_id__in=photo_ids).values_list(
-            "photo_id", "text"
-        ):
-            if text:
-                fallback_ocr[photo_id] = str(text)
+        for offset in range(0, len(photo_ids), _OCR_FALLBACK_CHUNK_SIZE):
+            chunk = photo_ids[offset : offset + _OCR_FALLBACK_CHUNK_SIZE]
+            for photo_id, text in PhotoOcr.objects.filter(photo_id__in=chunk).values_list(
+                "photo_id", "text"
+            ):
+                if text:
+                    fallback_ocr[photo_id] = str(text)
 
     term = q.strip()[:200]
     term_lower = term.lower()
     scanned_count = 0
-    matched: list[dict[str, Any]] = []
+    matched: list[tuple[int, str, Any]] = []
 
-    for item in items:
-        entry = ocr_map.get(str(item.pk))
+    for item_id, photo_id in lightweight_rows:
+        entry = ocr_map.get(str(item_id))
         if isinstance(entry, dict):
             scanned_count += 1
             text = str(entry.get("text") or "")
             scanned_at = entry.get("scanned_at")
-        elif item.photo_id in fallback_ocr:
+        elif photo_id in fallback_ocr:
             scanned_count += 1
-            text = fallback_ocr[item.photo_id]
+            text = fallback_ocr[photo_id]
             scanned_at = None
         else:
             continue
@@ -692,25 +1123,40 @@ def list_vault_ocr(
             continue
         if term_lower and term_lower not in stripped.lower():
             continue
-        matched.append(
-            {
-                "item": item,
-                "snippet": _make_snippet(stripped, term),
-                "scanned_at": scanned_at,
-            }
-        )
+        matched.append((item_id, _make_snippet(stripped, term), scanned_at))
 
     total = len(matched)
     safe_page = max(1, int(page))
     safe_size = max(1, min(200, int(page_size)))
     start = (safe_page - 1) * safe_size
-    page_rows = matched[start : start + safe_size]
+    page_entries = matched[start : start + safe_size]
+    page_ids = [entry[0] for entry in page_entries]
+
+    page_rows: list[dict[str, Any]] = []
+    if page_ids:
+        items_by_id = {
+            item.pk: item
+            for item in VaultItem.objects.owned_by(user)
+            .filter(pk__in=page_ids, trashed_at__isnull=True)
+            .select_related("photo")
+        }
+        for item_id, snippet, scanned_at in page_entries:
+            item = items_by_id.get(item_id)
+            if item is not None:
+                page_rows.append(
+                    {
+                        "item": item,
+                        "snippet": snippet,
+                        "scanned_at": scanned_at,
+                    }
+                )
+
     return {
         "rows": page_rows,
         "total": total,
         "scanned_count": scanned_count,
-        "unscanned_count": max(0, len(items) - scanned_count),
-        "has_more": (start + len(page_rows)) < total,
+        "unscanned_count": max(0, len(lightweight_rows) - scanned_count),
+        "has_more": (start + len(page_entries)) < total,
     }
 
 
@@ -732,8 +1178,7 @@ def scan_vault_ocr(
         qs = qs.filter(pk__in=item_ids)
     candidates = list(qs.order_by("-created_at", "-id"))
 
-    meta = load_sandbox_meta(user.pk)
-    ocr_map = meta["ocr"]
+    ocr_map = _get_sandbox_meta_readonly(user.pk).get("ocr") or {}
     targets = [
         item for item in candidates if force or str(item.pk) not in ocr_map
     ][: max(1, min(100, int(limit)))]
@@ -759,7 +1204,7 @@ def scan_vault_ocr(
             errors += 1
 
     if updates:
-        update_sandbox_meta(user.pk, lambda m: m["ocr"].update(updates))
+        update_sandbox_meta_section(user.pk, "ocr", lambda s: s.update(updates))
 
     total_scanned = len(ocr_map) + len([k for k in updates if k not in ocr_map])
     remaining = max(0, len([i for i in candidates if str(i.pk) not in ocr_map and str(i.pk) not in updates]))
@@ -788,16 +1233,15 @@ def list_vault_review(
     )
     if album_id is not None:
         items_qs = items_qs.filter(album_id=album_id)
-    items = list(items_qs)
-    meta = load_sandbox_meta(user.pk)
-    review_map = meta["review"]
+    item_ids = list(items_qs.values_list("id", flat=True))
+    review_map = _get_sandbox_meta_readonly(user.pk).get("review") or {}
 
     safe_min = max(0.0, min(1.0, float(min_score)))
     scanned_count = 0
-    rows: list[dict[str, Any]] = []
+    matched: list[tuple[float, int, str, str, Any]] = []
 
-    for item in items:
-        entry = review_map.get(str(item.pk))
+    for item_id in item_ids:
+        entry = review_map.get(str(item_id))
         if not isinstance(entry, dict):
             continue
         scanned_count += 1
@@ -810,28 +1254,51 @@ def list_vault_review(
             continue
         if review_status != "all" and status_val != review_status:
             continue
-        rows.append(
-            {
-                "item": item,
-                "aigc_score": score_f,
-                "aigc_source": str(entry.get("aigc_source") or ""),
-                "aigc_status": status_val,
-                "scanned_at": entry.get("scanned_at"),
-            }
+        matched.append(
+            (
+                score_f,
+                item_id,
+                str(entry.get("aigc_source") or ""),
+                status_val,
+                entry.get("scanned_at"),
+            )
         )
 
-    rows.sort(key=lambda r: (-float(r["aigc_score"]), -r["item"].pk))
-    total = len(rows)
+    matched.sort(key=lambda r: (-r[0], -r[1]))
+    total = len(matched)
     safe_page = max(1, int(page))
     safe_size = max(1, min(200, int(page_size)))
     start = (safe_page - 1) * safe_size
-    page_rows = rows[start : start + safe_size]
+    page_entries = matched[start : start + safe_size]
+    page_ids = [entry[1] for entry in page_entries]
+
+    page_rows: list[dict[str, Any]] = []
+    if page_ids:
+        items_by_id = {
+            item.pk: item
+            for item in VaultItem.objects.owned_by(user)
+            .filter(pk__in=page_ids, trashed_at__isnull=True)
+            .select_related("photo")
+        }
+        for score_f, item_id, aigc_source, status_val, scanned_at in page_entries:
+            item = items_by_id.get(item_id)
+            if item is not None:
+                page_rows.append(
+                    {
+                        "item": item,
+                        "aigc_score": score_f,
+                        "aigc_source": aigc_source,
+                        "aigc_status": status_val,
+                        "scanned_at": scanned_at,
+                    }
+                )
+
     return {
         "rows": page_rows,
         "total": total,
-        "unscanned_count": max(0, len(items) - scanned_count),
+        "unscanned_count": max(0, len(item_ids) - scanned_count),
         "aigc_model_installed": visual_detectors.is_model_installed(AIGC_COMPONENT_ID),
-        "has_more": (start + len(page_rows)) < total,
+        "has_more": (start + len(page_entries)) < total,
     }
 
 
@@ -855,8 +1322,7 @@ def scan_vault_review(
         qs = qs.filter(pk__in=item_ids)
     candidates = list(qs.order_by("-created_at", "-id"))
 
-    meta = load_sandbox_meta(user.pk)
-    review_map = meta["review"]
+    review_map = _get_sandbox_meta_readonly(user.pk).get("review") or {}
     targets = [
         item for item in candidates if force or str(item.pk) not in review_map
     ][: max(1, min(100, int(limit)))]
@@ -928,7 +1394,7 @@ def scan_vault_review(
         visual_detectors.unload_idle_sessions()
 
     if updates:
-        update_sandbox_meta(user.pk, lambda m: m["review"].update(updates))
+        update_sandbox_meta_section(user.pk, "review", lambda s: s.update(updates))
 
     remaining = max(0, len([i for i in candidates if str(i.pk) not in review_map and str(i.pk) not in updates]))
     return {
@@ -967,9 +1433,8 @@ def action_vault_review(
     target_status = status_map[action]
     updated = 0
 
-    def _mutate(meta: dict[str, dict[str, dict[str, Any]]]) -> None:
+    def _mutate(review: dict[str, Any]) -> None:
         nonlocal updated
-        review = meta["review"]
         for pk in owned_ids:
             key = str(pk)
             entry = review.get(key)
@@ -977,5 +1442,5 @@ def action_vault_review(
                 entry["aigc_status"] = target_status
                 updated += 1
 
-    update_sandbox_meta(user.pk, _mutate)
+    update_sandbox_meta_section(user.pk, "review", _mutate)
     return updated

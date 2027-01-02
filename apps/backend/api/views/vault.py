@@ -1165,32 +1165,45 @@ class VaultDuplicatesView(VaultSandboxAPIView):
             "false",
             "no",
         )
+        raw_async = request.query_params.get("async")
+        async_mode: bool | None = None
+        if raw_async is not None:
+            async_mode = str(raw_async).strip().lower() in ("1", "true", "yes")
         result = sandbox_tools.find_vault_duplicates(
-            user, threshold=threshold, include_visual=include_visual
+            user,
+            threshold=threshold,
+            include_visual=include_visual,
+            async_mode=async_mode,
         )
-        thumb_names = storage.existing_thumb_names(user.pk)
-        grant_hash = unlock.space_for(user).grant_hash
-        serialized_groups = [
-            VaultDuplicateGroupResponse(
-                {
-                    "group_id": group["group_id"],
-                    "match_type": group["match_type"],
-                    "recommended_keep_id": group["recommended_keep_id"],
-                    "items": [
-                        item_payload(item, thumb_names, grant_hash=grant_hash)
-                        for item in group["items"]
-                    ],
-                    "total_size": group["total_size"],
-                    "reclaimable_size": group["reclaimable_size"],
-                }
-            ).data
-            for group in result["groups"]
-        ]
+        if result["groups"]:
+            thumb_names = storage.existing_thumb_names(user.pk)
+            grant_hash = unlock.space_for(user).grant_hash
+            serialized_groups = [
+                VaultDuplicateGroupResponse(
+                    {
+                        "group_id": group["group_id"],
+                        "match_type": group["match_type"],
+                        "recommended_keep_id": group["recommended_keep_id"],
+                        "items": [
+                            item_payload(item, thumb_names, grant_hash=grant_hash)
+                            for item in group["items"]
+                        ],
+                        "total_size": group["total_size"],
+                        "reclaimable_size": group["reclaimable_size"],
+                    }
+                ).data
+                for group in result["groups"]
+            ]
+        else:
+            serialized_groups = []
         return Response(
             {
                 "groups": serialized_groups,
                 "total_groups": result["total_groups"],
                 "total_reclaimable_size": result["total_reclaimable_size"],
+                "scanning": bool(result.get("scanning", False)),
+                "scanned_count": int(result.get("scanned_count", 0)),
+                "total_candidates": int(result.get("total_candidates", 0)),
             }
         )
 
@@ -1375,18 +1388,21 @@ class VaultOcrView(VaultSandboxAPIView):
             page=page,
             page_size=page_size,
         )
-        thumb_names = storage.existing_thumb_names(user.pk)
-        grant_hash = unlock.space_for(user).grant_hash
-        items = [
-            VaultOcrEntryResponse(
-                {
-                    "item": item_payload(row["item"], thumb_names, grant_hash=grant_hash),
-                    "snippet": row["snippet"],
-                    "scanned_at": row["scanned_at"],
-                }
-            ).data
-            for row in data["rows"]
-        ]
+        if data["rows"]:
+            thumb_names = storage.existing_thumb_names(user.pk)
+            grant_hash = unlock.space_for(user).grant_hash
+            items = [
+                VaultOcrEntryResponse(
+                    {
+                        "item": item_payload(row["item"], thumb_names, grant_hash=grant_hash),
+                        "snippet": row["snippet"],
+                        "scanned_at": row["scanned_at"],
+                    }
+                ).data
+                for row in data["rows"]
+            ]
+        else:
+            items = []
         return Response(
             {
                 "items": items,
@@ -1456,20 +1472,23 @@ class VaultReviewListView(VaultSandboxAPIView):
             page=page,
             page_size=page_size,
         )
-        thumb_names = storage.existing_thumb_names(user.pk)
-        grant_hash = unlock.space_for(user).grant_hash
-        items = [
-            VaultReviewEntryResponse(
-                {
-                    "item": item_payload(row["item"], thumb_names, grant_hash=grant_hash),
-                    "aigc_score": row["aigc_score"],
-                    "aigc_source": row["aigc_source"],
-                    "aigc_status": row["aigc_status"],
-                    "scanned_at": row["scanned_at"],
-                }
-            ).data
-            for row in data["rows"]
-        ]
+        if data["rows"]:
+            thumb_names = storage.existing_thumb_names(user.pk)
+            grant_hash = unlock.space_for(user).grant_hash
+            items = [
+                VaultReviewEntryResponse(
+                    {
+                        "item": item_payload(row["item"], thumb_names, grant_hash=grant_hash),
+                        "aigc_score": row["aigc_score"],
+                        "aigc_source": row["aigc_source"],
+                        "aigc_status": row["aigc_status"],
+                        "scanned_at": row["scanned_at"],
+                    }
+                ).data
+                for row in data["rows"]
+            ]
+        else:
+            items = []
         return Response(
             {
                 "items": items,

@@ -254,6 +254,9 @@ class VaultDuplicatesResponse(serializers.Serializer[Any]):
     groups = VaultDuplicateGroupResponse(many=True)
     total_groups = serializers.IntegerField()
     total_reclaimable_size = serializers.IntegerField()
+    scanning = serializers.BooleanField(default=False)
+    scanned_count = serializers.IntegerField(default=0)
+    total_candidates = serializers.IntegerField(default=0)
 
 
 class VaultDuplicatesResolveRequest(serializers.Serializer[Any]):
