@@ -5631,6 +5631,82 @@ export async function fetchVaultThumbStatus(
   return parseResponse(S.VaultThumbStatus, res, "vault thumb status");
 }
 
+/** Options for fetching a single page of vault items. */
+export type VaultPageOptions = S.VaultListOptions & {
+  page?: number;
+  pageSize?: number;
+  signal?: AbortSignal;
+};
+
+function vaultPageQuery(
+  options?: VaultPageOptions,
+  extra?: { trashed?: boolean },
+): string {
+  return buildQuery({
+    trashed: extra?.trashed ? "true" : undefined,
+    page_size: options?.pageSize ?? 200,
+    page: options?.page ?? 1,
+    media_type:
+      options?.mediaType && options.mediaType !== "all"
+        ? options.mediaType
+        : undefined,
+    sort: options?.sort,
+    order: options?.order,
+  });
+}
+
+/** One page of the private space's items across albums (no auto-follow of `next`). */
+export async function fetchVaultItemsPage(
+  client: ApiClient,
+  token: string,
+  options?: VaultPageOptions,
+): Promise<S.VaultItemPage> {
+  const res = await client.request<unknown>(
+    `/vault/items/${vaultPageQuery(options)}`,
+    {
+      method: "GET",
+      headers: vaultHeaders(token),
+      signal: options?.signal,
+    },
+  );
+  return parseResponse(S.VaultItemPage, res, "vault items page");
+}
+
+/** One page of items in a single vault album (no auto-follow of `next`). */
+export async function fetchVaultAlbumItemsPage(
+  client: ApiClient,
+  albumId: number,
+  token: string,
+  options?: VaultPageOptions,
+): Promise<S.VaultItemPage> {
+  const res = await client.request<unknown>(
+    `/vault/albums/${albumId}/items/${vaultPageQuery(options)}`,
+    {
+      method: "GET",
+      headers: vaultHeaders(token),
+      signal: options?.signal,
+    },
+  );
+  return parseResponse(S.VaultItemPage, res, "vault album items page");
+}
+
+/** One page of items in the private space's trash (no auto-follow of `next`). */
+export async function fetchVaultTrashedItemsPage(
+  client: ApiClient,
+  token: string,
+  options?: VaultPageOptions,
+): Promise<S.VaultItemPage> {
+  const res = await client.request<unknown>(
+    `/vault/items/${vaultPageQuery(options, { trashed: true })}`,
+    {
+      method: "GET",
+      headers: vaultHeaders(token),
+      signal: options?.signal,
+    },
+  );
+  return parseResponse(S.VaultItemPage, res, "vault trashed items page");
+}
+
 /** Every item of the space, across albums: the "All" view, every page (1.6.0.30). */
 export async function fetchVaultItems(
   client: ApiClient,
@@ -5706,7 +5782,7 @@ export async function purgeVaultItems(
 export async function fetchVaultNames(
   client: ApiClient,
   token: string,
-  options: { query?: string; albumId?: number | null } = {},
+  options: { query?: string; albumId?: number | null; signal?: AbortSignal } = {},
 ): Promise<S.VaultNameListResponse> {
   const params = new URLSearchParams();
   if (options.query?.trim()) params.set("q", options.query.trim());
@@ -5718,6 +5794,7 @@ export async function fetchVaultNames(
     `/vault/names/${suffix ? `?${suffix}` : ""}`,
     {
       headers: vaultHeaders(token),
+      signal: options.signal,
     },
   );
   return parseResponse(S.VaultNameListResponse, res, "vault names");

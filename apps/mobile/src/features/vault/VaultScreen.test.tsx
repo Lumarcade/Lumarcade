@@ -5,7 +5,7 @@ import * as WebBrowser from "expo-web-browser";
 import { createApiClient, type VaultItem } from "@librephotos/api-client";
 import { VaultScreen } from "@/features/vault/VaultScreen";
 import { gestureDotCenter, hitTestGesturePad } from "@/features/vault/VaultGesturePad";
-import { clearVaultSession, setCachedDoorOrigin } from "@/features/vault/vaultSession";
+import { clearVaultSession, getVaultSession, setCachedDoorOrigin } from "@/features/vault/vaultSession";
 import { fakeTokens, jsonResponse, renderWithProviders } from "@/test/test-utils";
 
 const MAIN_ORIGIN = "http://192.168.1.50:8000";
@@ -143,6 +143,9 @@ describe("VaultScreen", () => {
     );
 
     const input = await waitFor(() => getByTestId("vault-passphrase-input"));
+    // Locked screen shows explicit :8000 -> :8001 browser login hint
+    expect(getByTestId("vault-browser-login-hint")).toBeTruthy();
+
     fireEvent.changeText(input, "my-secret-passphrase");
     fireEvent.press(getByTestId("vault-unlock-submit"));
 
@@ -150,17 +153,16 @@ describe("VaultScreen", () => {
     await waitFor(() => expect(getByTestId("section-2026-12-02")).toBeTruthy());
     expect(getByTestId("section-2026-12-01")).toBeTruthy();
 
-    // Tiles render with cachePolicy='none' and X-Vault-Token + Cache-Control: no-store
+    // Unlocked header no longer shows the 8001 browser jump button
+    expect(queryByTestId("vault-open-browser-header")).toBeNull();
+
+    // Tiles render with cachePolicy='none' and omit headers when directThumbUri is signed (sig=)
     const thumb1 = getByTestId("thumb-1");
     expect(thumb1.props.cachePolicy).toBe("none");
     expect(thumb1.props.source).toEqual({
       uri: `${DOOR_ORIGIN}/api/vault/items/1/thumb/?sig=th1`,
-      headers: {
-        "X-Vault-Token": GRANT,
-        "Cache-Control": "no-store",
-        Pragma: "no-cache",
-      },
     });
+    expect("headers" in thumb1.props.source).toBe(false);
     // photoId is non-null so local-only badge must never appear
     expect(queryByTestId("local-badge-1")).toBeNull();
     expect(queryByTestId("local-badge-2")).toBeNull();
@@ -343,9 +345,21 @@ describe("VaultScreen", () => {
     expect(getByTestId("vault-media-pager")).toBeTruthy();
     expect(Image.prefetch).not.toHaveBeenCalled();
 
+    // Default viewer uses controlled-size thumb_url instead of full original file_url
     const img = getByTestId("viewer-image-1");
     expect(img.props.cachePolicy).toBe("none");
     expect(img.props.source).toEqual({
+      uri: `${DOOR_ORIGIN}/api/vault/items/1/thumb/?sig=th1`,
+      headers: {
+        "X-Vault-Token": GRANT,
+        "Cache-Control": "no-store",
+        Pragma: "no-cache",
+      },
+    });
+
+    // Explicitly requesting Original switches source to file_url
+    fireEvent.press(getByTestId("vault-viewer-original"));
+    expect(getByTestId("viewer-image-1").props.source).toEqual({
       uri: `${DOOR_ORIGIN}/api/vault/items/1/file/?sig=f1`,
       headers: {
         "X-Vault-Token": GRANT,
@@ -456,9 +470,9 @@ describe("VaultScreen", () => {
         body: { item_ids: [99] },
       });
 
-      // Header 8001 browser shortcut still works
-      fireEvent.press(getByTestId("vault-open-browser-header"));
-      expect(browserSpy).toHaveBeenCalledWith(`${DOOR_ORIGIN}/`);
+      // Unlocked header hides the 8001 browser shortcut to prevent accidental 401 jumps
+      expect(queryByTestId("vault-open-browser-header")).toBeNull();
+      expect(browserSpy).not.toHaveBeenCalled();
     } finally {
       alertSpy.mockRestore();
       browserSpy.mockRestore();
@@ -719,5 +733,186 @@ describe("VaultScreen", () => {
     });
     expect(getByTestId("vault-passphrase-input")).toBeTruthy();
     expect(Image.clearMemoryCache).toHaveBeenCalled();
+  });
+
+  it("handles high-frequency scroll activity without rebuilding timers or re-rendering per frame", async () => {
+    jest.useFakeTimers();
+    const main = makeClient(MAIN_ORIGIN, async () => statusResponse());
+    const door = makeClient(DOOR_ORIGIN, async ({ url }) => {
+      if (url.endsWith("/api/vault/unlock/")) {
+        return jsonResponse({
+          token: GRANT,
+          expires_at: new Date(Date.now() + 180_000).toISOString(),
+          unlocked: true,
+        });
+      }
+      if (url.includes("/api/vault/albums/?")) return paged([]);
+      if (url.includes("/api/vault/items/?page_size=200")) return paged(SAMPLE_ITEMS);
+      if (url.endsWith("/api/vault/lock/")) return new Response(null, { status: 204 });
+      return jsonResponse({}, 404);
+    });
+
+    const { getByTestId } = renderWithProviders(
+      <VaultScreen mainClient={main.client} privateClient={door.client} getServerUrl={() => MAIN_ORIGIN} />,
+      main.client
+    );
+
+    await act(async () => {
+      await Promise.resolve();
+    });
+    fireEvent.changeText(getByTestId("vault-passphrase-input"), "passphrase-123");
+    await act(async () => {
+      fireEvent.press(getByTestId("vault-unlock-submit"));
+      await Promise.resolve();
+    });
+    await waitFor(() => expect(getByTestId("vault-timeline-list")).toBeTruthy());
+
+    const setTimeoutSpy = jest.spyOn(global, "setTimeout");
+    const list = getByTestId("vault-timeline-list");
+    const firstActivity = getVaultSession()?.lastActivityAtMs ?? 0;
+
+    act(() => {
+      jest.advanceTimersByTime(10_000);
+      for (let i = 0; i < 20; i += 1) {
+        fireEvent(list, "scroll", { nativeEvent: { contentOffset: { y: i * 12 } } });
+      }
+    });
+
+    // Extending the deadline forward on scroll must NOT recreate the timeout timer per frame
+    expect(setTimeoutSpy).not.toHaveBeenCalled();
+    expect((getVaultSession()?.lastActivityAtMs ?? 0) > firstActivity).toBe(true);
+
+    // Original timer fires at 180s, sees extended expiry (190s), and reschedules once instead of locking
+    act(() => {
+      jest.advanceTimersByTime(170_000);
+    });
+    expect(getByTestId("vault-timeline-list")).toBeTruthy();
+
+    // After the extended TTL actually expires, session locks cleanly
+    act(() => {
+      jest.advanceTimersByTime(15_000);
+    });
+    expect(getByTestId("vault-passphrase-input")).toBeTruthy();
+  });
+
+  it("loads only page 1 initially, appends page 2 on onEndReached, and aborts stale requests on scope switch", async () => {
+    const page2Item: VaultItem = {
+      id: 3,
+      album_id: null,
+      name: "page2_photo.jpg",
+      media_type: "photo",
+      size: 1024,
+      created_at: "2026-11-30T09:00:00Z",
+      trashed_at: null,
+      has_library_photo: false,
+      has_thumb: true,
+      thumb_url: "/api/vault/items/3/thumb/?sig=th3",
+      file_url: "/api/vault/items/3/file/?sig=f3",
+    };
+    const albumItem: VaultItem = {
+      id: 10,
+      album_id: 5,
+      name: "album_photo.jpg",
+      media_type: "photo",
+      size: 1024,
+      created_at: "2026-12-03T09:00:00Z",
+      trashed_at: null,
+      has_library_photo: false,
+      has_thumb: true,
+      thumb_url: "/api/vault/items/10/thumb/?sig=th10",
+      file_url: "/api/vault/items/10/file/?sig=f10",
+    };
+
+    let page2Aborted = false;
+    let resolvePage2: ((res: Response) => void) | undefined;
+    let blockPage2 = false;
+    const requestedUrls: string[] = [];
+
+    const main = makeClient(MAIN_ORIGIN, async () => statusResponse());
+    const doorClient = createApiClient({
+      baseUrl: DOOR_ORIGIN,
+      tokens: fakeTokens(),
+      fetch: (async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        requestedUrls.push(url);
+        if (url.endsWith("/api/vault/unlock/")) {
+          return jsonResponse({ token: GRANT, expires_at: "2099-01-01T00:00:00Z", unlocked: true });
+        }
+        if (url.includes("/api/vault/albums/?")) {
+          return paged([{ id: 5, title: "Trips", item_count: 1, created_at: "2026-12-01T00:00:00Z" }]);
+        }
+        if (url.includes("/api/vault/albums/5/items/?")) {
+          return paged([albumItem]);
+        }
+        if (url.includes("/api/vault/items/?page_size=200&page=1")) {
+          return jsonResponse({
+            count: 3,
+            next: `${DOOR_ORIGIN}/api/vault/items/?page_size=200&page=2`,
+            previous: null,
+            results: SAMPLE_ITEMS,
+          });
+        }
+        if (url.includes("/api/vault/items/?page_size=200&page=2")) {
+          if (blockPage2) {
+            return new Promise<Response>((resolve) => {
+              resolvePage2 = resolve;
+              init?.signal?.addEventListener("abort", () => {
+                page2Aborted = true;
+              });
+            });
+          }
+          return jsonResponse({
+            count: 3,
+            next: null,
+            previous: null,
+            results: [page2Item],
+          });
+        }
+        return jsonResponse({}, 404);
+      }) as typeof fetch,
+    });
+
+    const { getByTestId, queryByTestId } = renderWithProviders(
+      <VaultScreen mainClient={main.client} privateClient={doorClient} getServerUrl={() => MAIN_ORIGIN} />,
+      main.client
+    );
+
+    fireEvent.changeText(await waitFor(() => getByTestId("vault-passphrase-input")), "passphrase-123");
+    fireEvent.press(getByTestId("vault-unlock-submit"));
+
+    await waitFor(() => expect(getByTestId("tile-1")).toBeTruthy());
+    expect(getByTestId("tile-2")).toBeTruthy();
+    expect(queryByTestId("tile-3")).toBeNull();
+    // Initial load must fetch ONLY page 1 (never auto-fetch page 2)
+    expect(requestedUrls.some((u) => u.includes("page=2"))).toBe(false);
+    expect(getByTestId("vault-name-count")).toHaveTextContent("3 items");
+
+    // Scrolling to bottom loads page 2 incrementally
+    fireEvent(getByTestId("vault-timeline-list"), "endReached");
+    await waitFor(() => expect(getByTestId("tile-3")).toBeTruthy());
+    expect(requestedUrls.some((u) => u.includes("page=2"))).toBe(true);
+
+    // Trigger refresh -> switch to album while page 2 is in flight -> old signal is aborted & ignored
+    blockPage2 = true;
+    fireEvent.press(getByTestId("vault-scope-album-5"));
+    await waitFor(() => expect(getByTestId("tile-10")).toBeTruthy());
+    expect(queryByTestId("tile-1")).toBeNull();
+
+    // Switch back to All, start blocked page 2, then switch back to album 5
+    fireEvent.press(getByTestId("vault-scope-all"));
+    await waitFor(() => expect(getByTestId("tile-1")).toBeTruthy());
+    fireEvent(getByTestId("vault-timeline-list"), "endReached");
+    await waitFor(() => expect(resolvePage2).toBeDefined());
+
+    fireEvent.press(getByTestId("vault-scope-album-5"));
+    await waitFor(() => expect(getByTestId("tile-10")).toBeTruthy());
+    expect(page2Aborted).toBe(true);
+
+    await act(async () => {
+      resolvePage2?.(jsonResponse({ count: 3, next: null, previous: null, results: [page2Item] }));
+      await Promise.resolve();
+    });
+    expect(queryByTestId("tile-3")).toBeNull();
+    expect(getByTestId("tile-10")).toBeTruthy();
   });
 });

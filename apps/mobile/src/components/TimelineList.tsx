@@ -1,6 +1,6 @@
-import { useMemo, useRef } from "react";
-import { Pressable, Text, useWindowDimensions, View } from "react-native";
-import { FlashList, type FlashListRef } from "@shopify/flash-list";
+import { useCallback, useMemo, useRef } from "react";
+import { Pressable, Text, useWindowDimensions, View, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
+import { FlashList, type FlashListRef, type ListRenderItem } from "@shopify/flash-list";
 import { useTranslation } from "react-i18next";
 import { mediaHeaders } from "@librephotos/api-client";
 import { formatDayHeading, formatMonthHeading } from "@/lib/format";
@@ -88,33 +88,114 @@ export function TimelineList({
     [t]
   );
 
-  const tileProps: TileProps = {
-    serverAddress,
-    headers,
-    cachePolicy: effectiveCachePolicy,
-    disableLocalDb,
-    onPress: onPressItem,
-    onLongPress: onLongPressItem,
-    selectionActive,
-    isSelected,
-  };
+  const tileProps = useMemo<TileProps>(
+    () => ({
+      serverAddress,
+      headers,
+      cachePolicy: effectiveCachePolicy,
+      disableLocalDb,
+      onPress: onPressItem,
+      onLongPress: onLongPressItem,
+      selectionActive,
+      isSelected,
+    }),
+    [disableLocalDb, effectiveCachePolicy, headers, isSelected, onLongPressItem, onPressItem, selectionActive, serverAddress]
+  );
+
+  const positionOnScrollRef = useRef(position.onScroll);
+  positionOnScrollRef.current = position.onScroll;
+
+  const handleScroll = useCallback(
+    (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+      noteScroll();
+      onScrollActivity?.();
+      positionOnScrollRef.current(event);
+    },
+    [onScrollActivity]
+  );
+
+  const keyExtractor = useCallback((r: ListRow) => r.key, []);
+  const getItemType = useCallback((r: ListRow) => r.kind, []);
+
+  const renderItem = useCallback<ListRenderItem<ListRow>>(
+    ({ item: row }) => {
+      const allSelected = (dayItems: TimelineItem[]) => !!isSelected && dayItems.every((i) => isSelected(i.key));
+      const label = (day: string, compact = false) =>
+        day === UNDATED_DAY
+          ? t("viewer.withoutTimestamp")
+          : groupBy === "year"
+            ? day
+            : groupBy === "month"
+              ? formatMonthHeading(day, { locale: i18n.language })
+              : addedDates
+                ? t("library.addedOn", { date: formatDayHeading(day, { locale: i18n.language, weekday: false }) })
+                : formatDayHeading(day, { locale: i18n.language, labels: dayLabels, weekday: !compact });
+      if (row.kind === "header") {
+        return (
+          <Pressable
+            testID={`section-${row.day}`}
+            onPress={selectionActive && onToggleDay ? () => onToggleDay(row.items) : undefined}
+            style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 12, paddingTop: 16, paddingBottom: 8 }}
+          >
+            {selectionActive ? (
+              <Icon
+                testID={`section-select-${row.day}`}
+                name={allSelected(row.items) ? "checkCircle" : "circle"}
+                size={20}
+                color={allSelected(row.items) ? theme.brand : theme.muted}
+              />
+            ) : null}
+            <Text style={{ color: theme.text, fontWeight: groupBy === "day" ? "600" : "700", fontSize: groupBy === "year" ? 22 : groupBy === "month" ? 17 : 15 }}>
+              {label(row.day, selectionActive)}
+            </Text>
+          </Pressable>
+        );
+      }
+      if (row.kind === "packed") {
+        return (
+          <View style={{ flexDirection: "row", gap: SHARED_LINE_GAP }}>
+            {row.segments.map((segment) => (
+              <View key={segment.day} style={{ width: segment.width }}>
+                <Pressable
+                  testID={`section-${segment.day}`}
+                  onPress={selectionActive && onToggleDay ? () => onToggleDay(segment.items) : undefined}
+                  style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingLeft: 12, paddingTop: 16, paddingBottom: 8 }}
+                >
+                  {selectionActive ? (
+                    <Icon
+                      testID={`section-select-${segment.day}`}
+                      name={allSelected(segment.items) ? "checkCircle" : "circle"}
+                      size={20}
+                      color={allSelected(segment.items) ? theme.brand : theme.muted}
+                    />
+                  ) : null}
+                  <Text numberOfLines={1} style={{ flex: 1, color: theme.text, fontWeight: "600", fontSize: 13 }}>
+                    {label(segment.day, selectionActive)}
+                  </Text>
+                </Pressable>
+                <PhotoRow photos={segment.photos} tileProps={tileProps} />
+              </View>
+            ))}
+          </View>
+        );
+      }
+      return <PhotoRow photos={row.photos} tileProps={tileProps} />;
+    },
+    [addedDates, dayLabels, groupBy, i18n.language, isSelected, onToggleDay, selectionActive, t, theme.brand, theme.muted, theme.text, tileProps]
+  );
 
   return (
     <FlashList
       ref={listRef}
       testID={testID}
       data={rows}
-      keyExtractor={(r) => r.key}
-      getItemType={(r) => r.kind}
+      keyExtractor={keyExtractor}
+      getItemType={getItemType}
       // The scan's back-off signal. `onScroll` fires throughout a drag *and* its
       // momentum, so it keeps the interaction window alive for the whole gesture
       // — unlike a touch-start sniffer, which a native ScrollView never reports
       // for the frames that actually matter.
-      onScroll={(event) => {
-        noteScroll();
-        onScrollActivity?.();
-        position.onScroll(event);
-      }}
+      onScroll={handleScroll}
       onScrollBeginDrag={position.onScrollBeginDrag}
       onEndReached={onEndReached}
       onEndReachedThreshold={0.6}
@@ -122,69 +203,7 @@ export function TimelineList({
       contentContainerStyle={topInset > 0 ? { paddingTop: topInset } : undefined}
       ListHeaderComponent={ListHeaderComponent}
       ListEmptyComponent={ListEmptyComponent}
-      renderItem={({ item: row }) => {
-        const allSelected = (dayItems: TimelineItem[]) => !!isSelected && dayItems.every((i) => isSelected(i.key));
-        const label = (day: string, compact = false) =>
-          day === UNDATED_DAY
-            ? t("viewer.withoutTimestamp")
-            : groupBy === "year"
-              ? day
-              : groupBy === "month"
-                ? formatMonthHeading(day, { locale: i18n.language })
-                : addedDates
-                  ? t("library.addedOn", { date: formatDayHeading(day, { locale: i18n.language, weekday: false }) })
-                  : formatDayHeading(day, { locale: i18n.language, labels: dayLabels, weekday: !compact });
-        if (row.kind === "header") {
-          return (
-            <Pressable
-              testID={`section-${row.day}`}
-              onPress={selectionActive && onToggleDay ? () => onToggleDay(row.items) : undefined}
-              style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 12, paddingTop: 16, paddingBottom: 8 }}
-            >
-              {selectionActive ? (
-                <Icon
-                  testID={`section-select-${row.day}`}
-                  name={allSelected(row.items) ? "checkCircle" : "circle"}
-                  size={20}
-                  color={allSelected(row.items) ? theme.brand : theme.muted}
-                />
-              ) : null}
-              <Text style={{ color: theme.text, fontWeight: groupBy === "day" ? "600" : "700", fontSize: groupBy === "year" ? 22 : groupBy === "month" ? 17 : 15 }}>
-                {label(row.day, selectionActive)}
-              </Text>
-            </Pressable>
-          );
-        }
-        if (row.kind === "packed") {
-          return (
-            <View style={{ flexDirection: "row", gap: SHARED_LINE_GAP }}>
-              {row.segments.map((segment) => (
-                <View key={segment.day} style={{ width: segment.width }}>
-                  <Pressable
-                    testID={`section-${segment.day}`}
-                    onPress={selectionActive && onToggleDay ? () => onToggleDay(segment.items) : undefined}
-                    style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingLeft: 12, paddingTop: 16, paddingBottom: 8 }}
-                  >
-                    {selectionActive ? (
-                      <Icon
-                        testID={`section-select-${segment.day}`}
-                        name={allSelected(segment.items) ? "checkCircle" : "circle"}
-                        size={20}
-                        color={allSelected(segment.items) ? theme.brand : theme.muted}
-                      />
-                    ) : null}
-                    <Text numberOfLines={1} style={{ flex: 1, color: theme.text, fontWeight: "600", fontSize: 13 }}>
-                      {label(segment.day, selectionActive)}
-                    </Text>
-                  </Pressable>
-                  <PhotoRow photos={segment.photos} tileProps={tileProps} />
-                </View>
-              ))}
-            </View>
-          );
-        }
-        return <PhotoRow photos={row.photos} tileProps={tileProps} />;
-      }}
+      renderItem={renderItem}
     />
   );
 }

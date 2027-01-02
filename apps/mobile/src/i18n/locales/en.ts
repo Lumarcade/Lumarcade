@@ -1771,6 +1771,8 @@ export const en = {
     unlocking: "Unlocking…",
     lock: "Lock",
     openInBrowser: "Open port 8001 in browser",
+    browserLoginHint: "Tip: To open port 8001 in a browser, sign in to the main site on port 8000 in the same browser first, or it will return 401. For daily browsing, staying in the native Private Space in this app is recommended.",
+    viewOriginal: "Original",
     gestureHint: "Connect at least 4 dots to unlock",
     gesturePadLabel: "3x3 gesture lock pad",
     gestureTooShort: "Connect at least 4 dots.",

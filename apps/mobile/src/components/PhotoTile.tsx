@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import { Image } from "expo-image";
 import { useTranslation } from "react-i18next";
@@ -8,6 +8,10 @@ import { formatDuration } from "@/lib/format";
 import { useTheme } from "@/theme";
 
 export const TILE_FOCUS = { top: "10%", left: "50%" } as const;
+
+function hasSignedMediaParam(uri: string): boolean {
+  return /[?&]sig=[^&]+/.test(uri);
+}
 
 /** Normalized grid item — the shape every mirror query maps onto for display. */
 export type GridItem = {
@@ -86,8 +90,24 @@ export function PhotoTile({
 }) {
   const { t } = useTranslation();
   const theme = useTheme();
-  const resolvedItem = directThumbUri !== undefined ? { ...item, directThumbUri } : item;
+  const resolvedItem = useMemo(
+    () => (directThumbUri !== undefined ? { ...item, directThumbUri } : item),
+    [directThumbUri, item]
+  );
   const uri = useThumbSource(resolvedItem, serverAddress, { disableLocalDb });
+  const effectiveDirectThumbUri = directThumbUri !== undefined ? directThumbUri : item.directThumbUri;
+  const omitHeaders = Boolean(
+    uri && effectiveDirectThumbUri && uri === effectiveDirectThumbUri && hasSignedMediaParam(uri)
+  );
+  const effectiveHeaders = omitHeaders ? undefined : headers;
+  const imageSource = useMemo(
+    () => (uri ? (effectiveHeaders ? { uri, headers: effectiveHeaders } : { uri }) : undefined),
+    [effectiveHeaders, uri]
+  );
+  const imagePlaceholder = useMemo(
+    () => (item.thumbhash ? { thumbhash: item.thumbhash } : undefined),
+    [item.thumbhash]
+  );
   const effectiveCachePolicy = disableLocalDb ? "none" : cachePolicy;
   const [failedUri, setFailedUri] = useState<string | null>(null);
   const failed = uri === null || (uri !== undefined && failedUri === uri);
@@ -119,8 +139,8 @@ export function PhotoTile({
           <Image
             testID={`thumb-${item.key}`}
             style={{ width: "100%", height: "100%", backgroundColor: item.dominantColor ?? theme.card }}
-            source={uri ? { uri, headers } : undefined}
-            placeholder={item.thumbhash ? { thumbhash: item.thumbhash } : undefined}
+            source={imageSource}
+            placeholder={imagePlaceholder}
             placeholderContentFit="cover"
             recyclingKey={item.key}
             contentFit="cover"

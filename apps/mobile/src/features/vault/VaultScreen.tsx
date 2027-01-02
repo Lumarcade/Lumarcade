@@ -50,19 +50,42 @@ import {
 } from "@/features/vault/privateDoor";
 import {
   clearVaultSession,
+  consumeVaultSessionForLock,
   getVaultSession,
+  isPrivacyShieldMounted,
   setVaultSession,
+  subscribeVaultSession,
   touchVaultSession,
+  type VaultSessionClearReason,
 } from "@/features/vault/vaultSession";
 import { apiClient, privateDoorApiClient, serverAddress } from "@/lib/apiClient";
 import { formatBytes, formatShortDate } from "@/lib/format";
 import { useTheme } from "@/theme";
 
 type UnlockMethod = "passphrase" | "gesture";
-type LockReason = "manual" | "timeout" | "background" | "expired_403";
+type LockReason = VaultSessionClearReason;
 type VaultScope = "all" | "trash" | number;
 type MediaFilter = "all" | "photo" | "video";
 type BrowseMode = "timeline" | "names";
+
+const VAULT_PAGE_SIZE = 200;
+
+function isAbortError(error: unknown): boolean {
+  return error instanceof Error && error.name === "AbortError";
+}
+
+function mergeUniqueVaultItems(prev: VaultItem[], incoming: VaultItem[]): VaultItem[] {
+  if (incoming.length === 0) return prev;
+  const seen = new Set(prev.map((item) => item.id));
+  const next = [...prev];
+  for (const item of incoming) {
+    if (!seen.has(item.id)) {
+      seen.add(item.id);
+      next.push(item);
+    }
+  }
+  return next;
+}
 
 type ViewerState = {
   items: VaultItem[];
@@ -137,7 +160,6 @@ export function VaultScreen({
   const [status, setStatus] = useState<VaultStatus | null>(null);
   const [statusLoading, setStatusLoading] = useState(true);
   const [grant, setGrant] = useState<string | null>(() => initialSession?.token ?? null);
-  const [expiresAtMs, setExpiresAtMs] = useState<number | null>(() => initialSession?.expiresAtMs ?? null);
   const [unlockMode, setUnlockMode] = useState<UnlockMethod>("passphrase");
   const [passphrase, setPassphrase] = useState("");
   const [unlocking, setUnlocking] = useState(false);
@@ -153,6 +175,8 @@ export function VaultScreen({
   const [debouncedQuery, setDebouncedQuery] = useState("");
   const [names, setNames] = useState<VaultNameEntry[]>([]);
   const [items, setItems] = useState<VaultItem[]>([]);
+  const [totalCount, setTotalCount] = useState<number | null>(null);
+  const [hasNextPage, setHasNextPage] = useState(false);
   const [listLoading, setListLoading] = useState(false);
   const [refreshSeq, setRefreshSeq] = useState(0);
   const [pullingId, setPullingId] = useState<number | null>(null);
@@ -160,15 +184,33 @@ export function VaultScreen({
   const [reelsOpen, setReelsOpen] = useState(false);
   const [actionBusy, setActionBusy] = useState(false);
 
-  const selection = useVaultSelection();
-  const clearSelection = selection.clear;
-  const pruneSelection = selection.prune;
+  const {
+    active: selectionActive,
+    count: selectionCount,
+    selectedIds,
+    isSelected,
+    enter: enterSelection,
+    toggle: toggleSelection,
+    toggleMany: toggleManySelection,
+    selectAll: selectAllSelection,
+    clear: clearSelection,
+    prune: pruneSelection,
+  } = useVaultSelection();
 
   const grantRef = useRef<string | null>(initialSession?.token ?? null);
+  const expiresAtMsRef = useRef<number | null>(initialSession?.expiresAtMs ?? null);
+  const expiryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const scheduledFireAtRef = useRef<number | null>(null);
+  const listAbortRef = useRef<AbortController | null>(null);
+  const pageRef = useRef(0);
+  const hasNextPageRef = useRef(false);
+  const loadingPageRef = useRef(false);
+  const prevScopeRef = useRef<VaultScope>(scope);
   const requestSeqRef = useRef(0);
   const pullSeqRef = useRef(0);
   const mountedRef = useRef(true);
   const reelsItemsMapRef = useRef<Map<string, VaultItem>>(new Map());
+  const lockSessionRef = useRef<(reason: LockReason) => void>(() => undefined);
 
   const mediaSource = useMemo(
     () => createMediaSourceConfig({ mode: "vault", serverUrl, vaultGrant: grant }),
@@ -179,36 +221,78 @@ export function VaultScreen({
     void Image.clearMemoryCache?.().catch(() => undefined);
   }, []);
 
-  const renewSessionWindow = useCallback((ttlMs: number) => {
-    const updated = touchVaultSession(ttlMs);
-    const nextExpiry = updated ? updated.expiresAtMs : Date.now() + ttlMs;
-    if (mountedRef.current) {
-      setExpiresAtMs(nextExpiry);
+  const clearExpiryTimer = useCallback(() => {
+    if (expiryTimerRef.current !== null) {
+      clearTimeout(expiryTimerRef.current);
+      expiryTimerRef.current = null;
     }
+    scheduledFireAtRef.current = null;
   }, []);
 
-  const lockSession = useCallback(
+  const scheduleExpiryCheck = useCallback(() => {
+    clearExpiryTimer();
+    const targetMs = expiresAtMsRef.current;
+    if (!grantRef.current || targetMs === null) return;
+    const now = Date.now();
+    const remaining = targetMs - now;
+    if (remaining <= 0) {
+      lockSessionRef.current("timeout");
+      return;
+    }
+    scheduledFireAtRef.current = targetMs;
+    expiryTimerRef.current = setTimeout(() => {
+      expiryTimerRef.current = null;
+      scheduledFireAtRef.current = null;
+      const latestTarget = expiresAtMsRef.current;
+      if (!grantRef.current || latestTarget === null) return;
+      if (Date.now() >= latestTarget) {
+        lockSessionRef.current("timeout");
+        return;
+      }
+      scheduleExpiryCheck();
+    }, remaining);
+  }, [clearExpiryTimer]);
+
+  const renewSessionWindow = useCallback(
+    (ttlMs: number) => {
+      const updated = touchVaultSession(ttlMs);
+      const nextExpiry = updated ? updated.expiresAtMs : Date.now() + ttlMs;
+      expiresAtMsRef.current = nextExpiry;
+      // Only arm/reschedule if no timer is scheduled or the deadline shortened
+      // (e.g. closing viewer back to idle TTL). Extending forward on scroll does
+      // zero React state updates and zero timer rebuilds.
+      if (
+        grantRef.current &&
+        (scheduledFireAtRef.current === null || nextExpiry < scheduledFireAtRef.current)
+      ) {
+        scheduleExpiryCheck();
+      }
+    },
+    [scheduleExpiryCheck]
+  );
+
+  const resetUnlockedUi = useCallback(
     (reason: LockReason) => {
-      const prevGrant = grantRef.current;
-      grantRef.current = null;
       requestSeqRef.current += 1;
       pullSeqRef.current += 1;
+      listAbortRef.current?.abort();
+      listAbortRef.current = null;
+      pageRef.current = 0;
+      hasNextPageRef.current = false;
+      loadingPageRef.current = false;
+      expiresAtMsRef.current = null;
+      clearExpiryTimer();
       reelsItemsMapRef.current.clear();
-      clearVaultSession();
-      clearMemoryImageCache();
-
-      if (prevGrant) {
-        void endpoints.lockVault(privateClient, prevGrant).catch(() => undefined);
-      }
 
       if (!mountedRef.current) return;
 
       clearSelection();
       setGrant(null);
-      setExpiresAtMs(null);
       setAlbums([]);
       setNames([]);
       setItems([]);
+      setTotalCount(null);
+      setHasNextPage(false);
       setListLoading(false);
       setSearchInput("");
       setDebouncedQuery("");
@@ -219,7 +303,7 @@ export function VaultScreen({
       setPassphrase("");
       setCanRetryLoad(false);
 
-      if (reason === "timeout") {
+      if (reason === "timeout" || reason === "expired") {
         setNoticeMessage(t("vault.lockedByTimeout"));
       } else if (reason === "background") {
         setNoticeMessage(t("vault.lockedByBackground"));
@@ -227,8 +311,25 @@ export function VaultScreen({
         setErrorMessage(t("vault.lockedByServer403"));
       }
     },
-    [clearMemoryImageCache, clearSelection, privateClient, t]
+    [clearExpiryTimer, clearSelection, t]
   );
+
+  const lockSession = useCallback(
+    (reason: LockReason) => {
+      const prevGrant = grantRef.current;
+      grantRef.current = null;
+      const consumed = consumeVaultSessionForLock(reason);
+      resetUnlockedUi(reason);
+      clearMemoryImageCache();
+
+      const tokenToLock = consumed?.token ?? prevGrant;
+      if (tokenToLock) {
+        void endpoints.lockVault(privateClient, tokenToLock).catch(() => undefined);
+      }
+    },
+    [clearMemoryImageCache, privateClient, resetUnlockedUi]
+  );
+  lockSessionRef.current = lockSession;
 
   const handleApiError = useCallback(
     (error: unknown, { allowRetry = false }: { allowRetry?: boolean } = {}) => {
@@ -265,10 +366,11 @@ export function VaultScreen({
         setUnlockMode("gesture");
       }
       if (cached && !next.unlocked) {
-        clearVaultSession();
+        clearVaultSession("expired");
         grantRef.current = null;
+        expiresAtMsRef.current = null;
+        clearExpiryTimer();
         setGrant(null);
-        setExpiresAtMs(null);
         setNoticeMessage(t("vault.lockedByTimeout"));
       }
     } catch {
@@ -277,7 +379,7 @@ export function VaultScreen({
     } finally {
       if (mountedRef.current) setStatusLoading(false);
     }
-  }, [getServerUrl, mainClient, t]);
+  }, [clearExpiryTimer, getServerUrl, mainClient, t]);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -286,12 +388,26 @@ export function VaultScreen({
       mountedRef.current = false;
       requestSeqRef.current += 1;
       pullSeqRef.current += 1;
+      listAbortRef.current?.abort();
+      listAbortRef.current = null;
+      clearExpiryTimer();
       clearMemoryImageCache();
     };
-  }, [clearMemoryImageCache, loadStatus]);
+  }, [clearExpiryTimer, clearMemoryImageCache, loadStatus]);
 
   useEffect(() => {
+    return subscribeVaultSession((event) => {
+      if (event.type === "clear" && grantRef.current !== null) {
+        grantRef.current = null;
+        resetUnlockedUi(event.reason);
+      }
+    });
+  }, [resetUnlockedUi]);
+
+  useEffect(() => {
+    if (isPrivacyShieldMounted()) return;
     const sub = AppState.addEventListener("change", (nextState) => {
+      if (isPrivacyShieldMounted()) return;
       if (nextState === "background") {
         lockSession("background");
       }
@@ -300,13 +416,13 @@ export function VaultScreen({
   }, [lockSession]);
 
   useEffect(() => {
-    if (!grant || expiresAtMs === null) return;
-    const delayMs = Math.max(0, expiresAtMs - Date.now());
-    const timer = setTimeout(() => {
-      lockSession("timeout");
-    }, delayMs);
-    return () => clearTimeout(timer);
-  }, [expiresAtMs, grant, lockSession]);
+    if (!grant) {
+      clearExpiryTimer();
+      return;
+    }
+    scheduleExpiryCheck();
+    return clearExpiryTimer;
+  }, [clearExpiryTimer, grant, scheduleExpiryCheck]);
 
   const viewerOpen = viewerState !== null;
 
@@ -380,42 +496,160 @@ export function VaultScreen({
   const inTrash = scope === "trash";
   const useItemSource = inTrash || browseMode === "timeline";
 
-  // Load full items for grouped timeline & trash views.
+  // Load page 1 for grouped timeline & trash views; subsequent pages stream in via onEndReached.
   useEffect(() => {
     if (!grant || !useItemSource) return;
+    listAbortRef.current?.abort();
+    const controller = new AbortController();
+    listAbortRef.current = controller;
     const seq = ++requestSeqRef.current;
     const selectedAlbumId = typeof scope === "number" ? scope : null;
+    const scopeChanged = prevScopeRef.current !== scope;
+    prevScopeRef.current = scope;
 
+    pageRef.current = 0;
+    hasNextPageRef.current = false;
+    loadingPageRef.current = true;
+    if (scopeChanged) {
+      setItems([]);
+      setTotalCount(null);
+    }
+    setHasNextPage(false);
     setListLoading(true);
     setErrorMessage(null);
     setCanRetryLoad(false);
 
+    const pageOpts = {
+      page: 1,
+      pageSize: VAULT_PAGE_SIZE,
+      mediaType: mediaFilter,
+      signal: controller.signal,
+    };
+
     const request = inTrash
-      ? endpoints.fetchVaultTrashedItems(privateClient, grant)
+      ? endpoints.fetchVaultTrashedItemsPage(privateClient, grant, pageOpts)
       : selectedAlbumId !== null
-        ? endpoints.fetchVaultAlbumItems(privateClient, selectedAlbumId, grant)
-        : endpoints.fetchVaultItems(privateClient, grant);
+        ? endpoints.fetchVaultAlbumItemsPage(privateClient, selectedAlbumId, grant, pageOpts)
+        : endpoints.fetchVaultItemsPage(privateClient, grant, pageOpts);
 
     void request
       .then((res) => {
-        if (!mountedRef.current || requestSeqRef.current !== seq || grantRef.current !== grant) return;
-        setItems(res);
+        if (
+          controller.signal.aborted ||
+          !mountedRef.current ||
+          requestSeqRef.current !== seq ||
+          grantRef.current !== grant
+        ) {
+          return;
+        }
+        setItems(res.results);
+        setTotalCount(res.count);
+        pageRef.current = 1;
+        const more = Boolean(res.next);
+        hasNextPageRef.current = more;
+        setHasNextPage(more);
         renewSessionWindow(VAULT_GRANT_TTL_MS);
       })
       .catch((error: unknown) => {
-        if (!mountedRef.current || requestSeqRef.current !== seq || grantRef.current !== grant) return;
+        if (
+          controller.signal.aborted ||
+          isAbortError(error) ||
+          !mountedRef.current ||
+          requestSeqRef.current !== seq ||
+          grantRef.current !== grant
+        ) {
+          return;
+        }
         handleApiError(error, { allowRetry: true });
       })
       .finally(() => {
-        if (mountedRef.current && requestSeqRef.current === seq) {
-          setListLoading(false);
+        if (requestSeqRef.current === seq) {
+          loadingPageRef.current = false;
+          if (mountedRef.current) {
+            setListLoading(false);
+          }
         }
       });
-  }, [grant, handleApiError, inTrash, privateClient, refreshSeq, renewSessionWindow, scope, useItemSource]);
+
+    return () => {
+      controller.abort();
+      if (listAbortRef.current === controller) {
+        listAbortRef.current = null;
+      }
+    };
+  }, [grant, handleApiError, inTrash, mediaFilter, privateClient, refreshSeq, renewSessionWindow, scope, useItemSource]);
+
+  const handleTimelineEndReached = useCallback(() => {
+    const activeGrant = grantRef.current;
+    if (!activeGrant || !useItemSource || loadingPageRef.current || !hasNextPageRef.current) {
+      return;
+    }
+    const nextPage = pageRef.current + 1;
+    const selectedAlbumId = typeof scope === "number" ? scope : null;
+    const controller = new AbortController();
+    listAbortRef.current = controller;
+    const seq = ++requestSeqRef.current;
+    loadingPageRef.current = true;
+
+    const pageOpts = {
+      page: nextPage,
+      pageSize: VAULT_PAGE_SIZE,
+      mediaType: mediaFilter,
+      signal: controller.signal,
+    };
+
+    const request = inTrash
+      ? endpoints.fetchVaultTrashedItemsPage(privateClient, activeGrant, pageOpts)
+      : selectedAlbumId !== null
+        ? endpoints.fetchVaultAlbumItemsPage(privateClient, selectedAlbumId, activeGrant, pageOpts)
+        : endpoints.fetchVaultItemsPage(privateClient, activeGrant, pageOpts);
+
+    void request
+      .then((res) => {
+        if (
+          controller.signal.aborted ||
+          !mountedRef.current ||
+          requestSeqRef.current !== seq ||
+          grantRef.current !== activeGrant
+        ) {
+          return;
+        }
+        setItems((prev) => mergeUniqueVaultItems(prev, res.results));
+        setTotalCount(res.count);
+        pageRef.current = nextPage;
+        const more = Boolean(res.next);
+        hasNextPageRef.current = more;
+        setHasNextPage(more);
+        renewSessionWindow(VAULT_GRANT_TTL_MS);
+      })
+      .catch((error: unknown) => {
+        if (
+          controller.signal.aborted ||
+          isAbortError(error) ||
+          !mountedRef.current ||
+          requestSeqRef.current !== seq ||
+          grantRef.current !== activeGrant
+        ) {
+          return;
+        }
+        handleApiError(error, { allowRetry: true });
+      })
+      .finally(() => {
+        if (requestSeqRef.current === seq) {
+          loadingPageRef.current = false;
+        }
+        if (listAbortRef.current === controller) {
+          listAbortRef.current = null;
+        }
+      });
+  }, [handleApiError, inTrash, mediaFilter, privateClient, renewSessionWindow, scope, useItemSource]);
 
   // Load pure-text names for optional fast name lookup mode.
   useEffect(() => {
     if (!grant || useItemSource) return;
+    listAbortRef.current?.abort();
+    const controller = new AbortController();
+    listAbortRef.current = controller;
     const seq = ++requestSeqRef.current;
     const selectedAlbumId = typeof scope === "number" ? scope : null;
 
@@ -424,14 +658,33 @@ export function VaultScreen({
     setCanRetryLoad(false);
 
     void endpoints
-      .fetchVaultNames(privateClient, grant, { query: debouncedQuery, albumId: selectedAlbumId })
+      .fetchVaultNames(privateClient, grant, {
+        query: debouncedQuery,
+        albumId: selectedAlbumId,
+        signal: controller.signal,
+      })
       .then((res) => {
-        if (!mountedRef.current || requestSeqRef.current !== seq || grantRef.current !== grant) return;
+        if (
+          controller.signal.aborted ||
+          !mountedRef.current ||
+          requestSeqRef.current !== seq ||
+          grantRef.current !== grant
+        ) {
+          return;
+        }
         setNames(res.results);
         renewSessionWindow(VAULT_GRANT_TTL_MS);
       })
       .catch((error: unknown) => {
-        if (!mountedRef.current || requestSeqRef.current !== seq || grantRef.current !== grant) return;
+        if (
+          controller.signal.aborted ||
+          isAbortError(error) ||
+          !mountedRef.current ||
+          requestSeqRef.current !== seq ||
+          grantRef.current !== grant
+        ) {
+          return;
+        }
         handleApiError(error, { allowRetry: true });
       })
       .finally(() => {
@@ -439,6 +692,13 @@ export function VaultScreen({
           setListLoading(false);
         }
       });
+
+    return () => {
+      controller.abort();
+      if (listAbortRef.current === controller) {
+        listAbortRef.current = null;
+      }
+    };
   }, [debouncedQuery, grant, handleApiError, privateClient, refreshSeq, renewSessionWindow, scope, useItemSource]);
 
   const performUnlock = useCallback(
@@ -453,10 +713,10 @@ export function VaultScreen({
         const expiryMs = parseExpiryMs(res.expires_at);
         const origin = privateDoorOrigin(getServerUrl()) ?? "";
         grantRef.current = res.token;
+        expiresAtMsRef.current = expiryMs;
         setVaultSession({ token: res.token, doorOrigin: origin, expiresAtMs: expiryMs });
         setPassphrase("");
         setGrant(res.token);
-        setExpiresAtMs(expiryMs);
       } catch (error: unknown) {
         if (!mountedRef.current) return;
         setErrorMessage(mapVaultError(error, t));
@@ -522,6 +782,7 @@ export function VaultScreen({
   const removeIdsFromState = useCallback((ids: readonly number[]) => {
     const idSet = new Set(ids);
     setItems((prev) => prev.filter((item) => !idSet.has(item.id)));
+    setTotalCount((prev) => (prev === null ? null : Math.max(0, prev - idSet.size)));
     setNames((prev) => prev.filter((entry) => !idSet.has(entry.id)));
     setViewerState((prev) => {
       if (!prev) return null;
@@ -743,7 +1004,7 @@ export function VaultScreen({
           label: t("vault.actionRestore"),
           icon: "restore",
           disabled: actionBusy,
-          onPress: () => void runTrashItems(selection.selectedIds, false),
+          onPress: () => void runTrashItems(selectedIds, false),
         },
         {
           key: "purge",
@@ -752,7 +1013,7 @@ export function VaultScreen({
           icon: "deleteForever",
           destructive: true,
           disabled: actionBusy,
-          onPress: () => confirmPurge(selection.selectedIds),
+          onPress: () => confirmPurge(selectedIds),
         },
       ];
     }
@@ -763,7 +1024,7 @@ export function VaultScreen({
         label: t("vault.actionMoveOut"),
         icon: "leave",
         disabled: actionBusy,
-        onPress: () => confirmMoveOut(selection.selectedIds),
+        onPress: () => confirmMoveOut(selectedIds),
       },
       {
         key: "trash",
@@ -772,12 +1033,65 @@ export function VaultScreen({
         icon: "trash",
         destructive: true,
         disabled: actionBusy,
-        onPress: () => void runTrashItems(selection.selectedIds, true),
+        onPress: () => void runTrashItems(selectedIds, true),
       },
     ];
-  }, [actionBusy, confirmMoveOut, confirmPurge, inTrash, runTrashItems, selection.selectedIds, t]);
+  }, [actionBusy, confirmMoveOut, confirmPurge, inTrash, runTrashItems, selectedIds, t]);
 
-  const displayCount = useItemSource ? sortedFilteredItems.length : filteredNames.length;
+  const handlePressTimelineItem = useCallback(
+    (gridItem: { key: string }) => {
+      const id = Number(gridItem.key);
+      if (selectionActive) {
+        toggleSelection(id);
+        return;
+      }
+      const index = sortedFilteredItems.findIndex((entry) => entry.id === id);
+      if (index >= 0) {
+        renewSessionWindow(VAULT_PLAYBACK_IDLE_TIMEOUT_MS);
+        setViewerState({ items: sortedFilteredItems, initialIndex: index });
+      }
+    },
+    [renewSessionWindow, selectionActive, sortedFilteredItems, toggleSelection]
+  );
+
+  const handleLongPressTimelineItem = useCallback(
+    (gridItem: { key: string }) => {
+      enterSelection(Number(gridItem.key));
+    },
+    [enterSelection]
+  );
+
+  const handleToggleTimelineDay = useCallback(
+    (dayItems: { key: string }[]) => {
+      toggleManySelection(dayItems.map((entry) => Number(entry.key)));
+    },
+    [toggleManySelection]
+  );
+
+  const handleTimelineScrollActivity = useCallback(() => {
+    renewSessionWindow(VAULT_GRANT_TTL_MS);
+  }, [renewSessionWindow]);
+
+  const timelineEmptyComponent = useMemo(
+    () => (
+      <View testID="vault-name-empty" style={{ paddingVertical: 36, alignItems: "center" }}>
+        <Text style={{ color: theme.muted, fontSize: 14 }}>
+          {debouncedQuery
+            ? t("vault.noMatch")
+            : inTrash
+              ? t("vault.emptyTrash")
+              : t("vault.emptyNames")}
+        </Text>
+      </View>
+    ),
+    [debouncedQuery, inTrash, t, theme.muted]
+  );
+
+  const displayCount = useItemSource
+    ? !debouncedQuery && hasNextPage && totalCount !== null
+      ? totalCount
+      : sortedFilteredItems.length
+    : filteredNames.length;
   const isUnlocked = grant !== null;
   const showGestureOption = status === null || status.gesture_enabled;
   const hasPassphrase = status?.has_passphrase !== false;
@@ -793,26 +1107,6 @@ export function VaultScreen({
         right={
           isUnlocked ? (
             <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginRight: 4 }}>
-              <Pressable
-                testID="vault-open-browser-header"
-                accessibilityRole="button"
-                accessibilityLabel={t("vault.openInBrowser")}
-                onPress={openInBrowser}
-                style={{
-                  flexDirection: "row",
-                  alignItems: "center",
-                  gap: 4,
-                  paddingHorizontal: 10,
-                  paddingVertical: 8,
-                  borderRadius: 999,
-                  backgroundColor: theme.card,
-                }}
-              >
-                <Icon name="link" size={15} color={theme.brand} />
-                <Text style={{ color: theme.brand, fontSize: 12, fontWeight: "600" }}>
-                  {t("vault.openWebShort")}
-                </Text>
-              </Pressable>
               <Pressable
                 testID="vault-lock-button"
                 accessibilityRole="button"
@@ -887,6 +1181,12 @@ export function VaultScreen({
             >
               <Text style={{ color: theme.text, fontSize: 14, lineHeight: 20 }}>
                 {t("vault.noPassphraseHint")}
+              </Text>
+              <Text
+                testID="vault-browser-login-hint"
+                style={{ color: theme.muted, fontSize: 12, lineHeight: 18 }}
+              >
+                {t("vault.browserLoginHint")}
               </Text>
               <Pressable
                 testID="vault-open-browser"
@@ -1040,6 +1340,13 @@ export function VaultScreen({
 
               <Text style={{ color: theme.muted, fontSize: 12, lineHeight: 18 }}>
                 {t("vault.autoLockNote")}
+              </Text>
+
+              <Text
+                testID="vault-browser-login-hint"
+                style={{ color: theme.muted, fontSize: 12, lineHeight: 18 }}
+              >
+                {t("vault.browserLoginHint")}
               </Text>
 
               <Pressable
@@ -1377,38 +1684,14 @@ export function VaultScreen({
                   headers={mediaSource.headers}
                   cachePolicy={mediaSource.cachePolicy}
                   disableLocalDb={true}
-                  selectionActive={selection.active}
-                  isSelected={selection.isSelected}
-                  onPressItem={(gridItem) => {
-                    const id = Number(gridItem.key);
-                    if (selection.active) {
-                      selection.toggle(id);
-                      return;
-                    }
-                    const index = sortedFilteredItems.findIndex((entry) => entry.id === id);
-                    if (index >= 0) {
-                      renewSessionWindow(VAULT_PLAYBACK_IDLE_TIMEOUT_MS);
-                      setViewerState({ items: sortedFilteredItems, initialIndex: index });
-                    }
-                  }}
-                  onLongPressItem={(gridItem) => {
-                    selection.enter(Number(gridItem.key));
-                  }}
-                  onToggleDay={(dayItems) => {
-                    selection.toggleMany(dayItems.map((entry) => Number(entry.key)));
-                  }}
-                  onScrollActivity={() => renewSessionWindow(VAULT_GRANT_TTL_MS)}
-                  ListEmptyComponent={
-                    <View testID="vault-name-empty" style={{ paddingVertical: 36, alignItems: "center" }}>
-                      <Text style={{ color: theme.muted, fontSize: 14 }}>
-                        {debouncedQuery
-                          ? t("vault.noMatch")
-                          : inTrash
-                            ? t("vault.emptyTrash")
-                            : t("vault.emptyNames")}
-                      </Text>
-                    </View>
-                  }
+                  selectionActive={selectionActive}
+                  isSelected={isSelected}
+                  onPressItem={handlePressTimelineItem}
+                  onLongPressItem={handleLongPressTimelineItem}
+                  onToggleDay={handleToggleTimelineDay}
+                  onScrollActivity={handleTimelineScrollActivity}
+                  onEndReached={handleTimelineEndReached}
+                  ListEmptyComponent={timelineEmptyComponent}
                 />
               </View>
             ) : (
@@ -1476,12 +1759,12 @@ export function VaultScreen({
               />
             )}
 
-            {selection.active && !viewerOpen && !reelsOpen ? (
+            {selectionActive && !viewerOpen && !reelsOpen ? (
               <SelectionActionBar
-                count={selection.count}
+                count={selectionCount}
                 isOnline={true}
-                onCancel={selection.clear}
-                onSelectAll={() => selection.selectAll(sortedFilteredItems.map((i) => i.id))}
+                onCancel={clearSelection}
+                onSelectAll={() => selectAllSelection(sortedFilteredItems.map((i) => i.id))}
                 actions={selectionActions}
               />
             ) : null}

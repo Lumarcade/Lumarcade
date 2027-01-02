@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { Image } from "expo-image";
 import { useTranslation } from "react-i18next";
 import type { VaultItem } from "@librephotos/api-client";
 import { Icon, type IconName } from "@/components/Icon";
 import type { MediaSourceContextValue } from "@/features/mediaSource/MediaSourceContext";
 import { MediaPagerViewer } from "@/features/viewer/MediaPagerViewer";
+import { useOriginalOnZoom } from "@/features/viewer/useOriginalOnZoom";
 
 type VaultPagerEntry = {
   key: string;
@@ -59,6 +61,15 @@ export function VaultMediaViewer({
 
   const clampedIndex = items.length > 0 ? Math.max(0, Math.min(items.length - 1, activeIndex)) : 0;
   const currentItem = items[clampedIndex] ?? null;
+  const currentKey = currentItem ? String(currentItem.id) : undefined;
+  const zoom = useOriginalOnZoom(currentKey);
+  const { zoomedOnce, onZoomChange: setZoomState } = zoom;
+
+  useEffect(() => {
+    return () => {
+      void Image.clearMemoryCache?.().catch(() => undefined);
+    };
+  }, []);
 
   const pagerItems = useMemo<VaultPagerEntry[]>(
     () => items.map((item) => ({ key: String(item.id), item })),
@@ -66,16 +77,36 @@ export function VaultMediaViewer({
   );
 
   const getMedia = useCallback(
-    ({ item }: VaultPagerEntry) => {
+    ({ item }: VaultPagerEntry, info?: { index: number; isActive: boolean }) => {
       const isVideo = item.media_type === "video";
-      return {
-        uri: mediaSource.resolveMediaUri(item.file_url, isVideo ? "video" : "image"),
-        posterUri: item.has_thumb && item.thumb_url ? mediaSource.resolveThumbUri(item.thumb_url) : null,
-        isVideo,
-      };
+      const thumbUri =
+        item.has_thumb && item.thumb_url ? mediaSource.resolveThumbUri(item.thumb_url) : null;
+      const fileUri = mediaSource.resolveMediaUri(item.file_url, isVideo ? "video" : "image");
+      if (isVideo) {
+        return { uri: fileUri, posterUri: thumbUri, isVideo: true };
+      }
+      const isCurrentZoomed = Boolean(info?.isActive) && String(item.id) === currentKey && zoomedOnce;
+      if (isCurrentZoomed || !thumbUri) {
+        return { uri: fileUri, posterUri: thumbUri, isVideo: false };
+      }
+      return { uri: thumbUri, posterUri: null, isVideo: false };
     },
-    [mediaSource]
+    [currentKey, mediaSource, zoomedOnce]
   );
+
+  const handleZoomChange = useCallback(
+    (entry: VaultPagerEntry, zoomed: boolean) => {
+      setZoomState(entry.key, zoomed);
+      onActivity();
+    },
+    [onActivity, setZoomState]
+  );
+
+  const handleRequestOriginal = useCallback(() => {
+    if (!currentItem) return;
+    setZoomState(String(currentItem.id), true);
+    onActivity();
+  }, [currentItem, onActivity, setZoomState]);
 
   const handleIndexChange = useCallback(
     (index: number) => {
@@ -90,6 +121,14 @@ export function VaultMediaViewer({
     onActivity();
   }, [onActivity]);
 
+  const showOriginalButton =
+    chromeVisible &&
+    currentItem !== null &&
+    currentItem.media_type !== "video" &&
+    currentItem.has_thumb &&
+    Boolean(currentItem.thumb_url) &&
+    !zoomedOnce;
+
   return (
     <SafeAreaView
       testID="vault-media-viewer"
@@ -103,9 +142,11 @@ export function VaultMediaViewer({
         cachePolicy="none"
         disablePrefetch={true}
         headers={mediaSource.headers}
+        extraData={zoomedOnce ? currentKey : null}
         onIndexChange={handleIndexChange}
         onTap={handleTap}
         onDismiss={onClose}
+        onZoomChange={handleZoomChange}
         getMedia={getMedia}
       />
 
@@ -148,6 +189,25 @@ export function VaultMediaViewer({
               </Text>
             ) : null}
           </View>
+          {showOriginalButton ? (
+            <Pressable
+              testID="vault-viewer-original"
+              accessibilityRole="button"
+              accessibilityLabel={t("vault.viewOriginal")}
+              onPress={handleRequestOriginal}
+              hitSlop={8}
+              style={{
+                paddingHorizontal: 10,
+                paddingVertical: 7,
+                borderRadius: 999,
+                backgroundColor: "rgba(255,255,255,0.16)",
+              }}
+            >
+              <Text style={{ color: "#ffffff", fontSize: 12, fontWeight: "600" }}>
+                {t("vault.viewOriginal")}
+              </Text>
+            </Pressable>
+          ) : null}
           <Pressable
             testID="vault-viewer-lock"
             accessibilityRole="button"

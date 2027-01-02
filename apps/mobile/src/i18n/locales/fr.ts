@@ -1731,6 +1731,8 @@ export const fr = {
     unlocking: "Déverrouillage…",
     lock: "Verrouiller",
     openInBrowser: "Ouvrir le port 8001 dans le navigateur",
+    browserLoginHint: "Astuce : connectez-vous d’abord au site principal sur le port 8000 dans le même navigateur avant d’ouvrir le port 8001, sinon une erreur 401 s’affichera. Pour un usage quotidien, privilégiez l’espace privé natif de l’application.",
+    viewOriginal: "Original",
     gestureHint: "Reliez au moins 4 points pour déverrouiller",
     gesturePadLabel: "Grille de geste 3x3",
     gestureTooShort: "Reliez au moins 4 points.",

@@ -5,21 +5,41 @@ export type VaultSessionSnapshot = {
   lastActivityAtMs: number;
 };
 
+export type VaultSessionClearReason = "manual" | "timeout" | "background" | "expired_403" | "expired";
+export type VaultSessionEvent =
+  | { type: "set" }
+  | { type: "clear"; reason: VaultSessionClearReason };
+
 let session: VaultSessionSnapshot | null = null;
 let cachedDoorOrigin: string | null = null;
-const listeners = new Set<() => void>();
+let privacyShieldCount = 0;
+const listeners = new Set<(event: VaultSessionEvent) => void>();
 
-function notify(): void {
+function notify(event: VaultSessionEvent): void {
   for (const listener of listeners) {
-    listener();
+    listener(event);
   }
 }
 
-export function subscribeVaultSession(listener: () => void): () => void {
+export function subscribeVaultSession(listener: (event: VaultSessionEvent) => void): () => void {
   listeners.add(listener);
   return () => {
     listeners.delete(listener);
   };
+}
+
+export function registerPrivacyShield(): () => void {
+  privacyShieldCount += 1;
+  let active = true;
+  return () => {
+    if (!active) return;
+    active = false;
+    privacyShieldCount = Math.max(0, privacyShieldCount - 1);
+  };
+}
+
+export function isPrivacyShieldMounted(): boolean {
+  return privacyShieldCount > 0;
 }
 
 export function hasActiveVaultSession(expectedDoorOrigin?: string | null): boolean {
@@ -30,12 +50,12 @@ export function getVaultSession(expectedDoorOrigin?: string | null): VaultSessio
   if (!session) return null;
   if (Date.now() >= session.expiresAtMs) {
     session = null;
-    notify();
+    notify({ type: "clear", reason: "expired" });
     return null;
   }
   if (expectedDoorOrigin && session.doorOrigin !== expectedDoorOrigin) {
     session = null;
-    notify();
+    notify({ type: "clear", reason: "expired" });
     return null;
   }
   return session;
@@ -54,7 +74,7 @@ export function setVaultSession(input: {
     lastActivityAtMs: now,
   };
   cachedDoorOrigin = input.doorOrigin;
-  notify();
+  notify({ type: "set" });
   return session;
 }
 
@@ -69,10 +89,18 @@ export function touchVaultSession(ttlMs: number): VaultSessionSnapshot | null {
   return session;
 }
 
-export function clearVaultSession(): void {
+export function consumeVaultSessionForLock(reason: VaultSessionClearReason = "manual"): VaultSessionSnapshot | null {
+  if (session === null) return null;
+  const active = session;
+  session = null;
+  notify({ type: "clear", reason });
+  return active;
+}
+
+export function clearVaultSession(reason: VaultSessionClearReason = "manual"): void {
   if (session === null) return;
   session = null;
-  notify();
+  notify({ type: "clear", reason });
 }
 
 export function getCachedDoorOrigin(): string | null {

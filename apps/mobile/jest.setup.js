@@ -74,14 +74,24 @@ jest.mock("@shopify/flash-list", () => {
   const React = require("react");
   const { View } = require("react-native");
   const asNode = (C) => (C == null ? null : React.isValidElement(C) ? C : React.createElement(C));
-  const FlashList = ({ data = [], renderItem, ListEmptyComponent, ListHeaderComponent, testID }) => {
+  const FlashList = ({
+    data = [],
+    renderItem,
+    ListEmptyComponent,
+    ListHeaderComponent,
+    testID,
+    onScroll,
+    onEndReached,
+    onViewableItemsChanged,
+  }) => {
     const header = asNode(ListHeaderComponent);
+    const listProps = { testID, onScroll, onEndReached, onViewableItemsChanged };
     if (data.length === 0) {
-      return React.createElement(View, { testID }, header, asNode(ListEmptyComponent));
+      return React.createElement(View, listProps, header, asNode(ListEmptyComponent));
     }
     return React.createElement(
       View,
-      { testID },
+      listProps,
       header,
       data.map((item, index) =>
         React.createElement(React.Fragment, { key: index }, renderItem({ item, index }))

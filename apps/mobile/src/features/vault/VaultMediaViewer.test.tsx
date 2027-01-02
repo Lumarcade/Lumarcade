@@ -49,7 +49,7 @@ describe("VaultMediaViewer", () => {
     jest.clearAllMocks();
   });
 
-  it("renders photo slide with cachePolicy=none, no prefetch, X-Vault-Token, and normal vault actions without DbProvider", () => {
+  it("renders photo slide with thumb_url by default, cachePolicy=none, no prefetch, and normal vault actions without DbProvider", () => {
     const onClose = jest.fn();
     const onLock = jest.fn();
     const onActivity = jest.fn();
@@ -77,16 +77,18 @@ describe("VaultMediaViewer", () => {
 
     expect(Image.prefetch).not.toHaveBeenCalled();
 
+    // Default uses controlled-size thumb_url instead of decoding full original file_url
     const img = getByTestId("viewer-image-101");
     expect(img.props.cachePolicy).toBe("none");
     expect(img.props.source).toEqual({
-      uri: `${DOOR_ORIGIN}/api/vault/items/101/file/?sig=f101`,
+      uri: `${DOOR_ORIGIN}/api/vault/items/101/thumb/?sig=th101`,
       headers: {
         "X-Vault-Token": GRANT,
         "Cache-Control": "no-store",
         Pragma: "no-cache",
       },
     });
+    expect(getByTestId("vault-viewer-original")).toBeTruthy();
 
     // Normal mode actions
     expect(queryByTestId("vault-viewer-restore")).toBeNull();
@@ -100,6 +102,64 @@ describe("VaultMediaViewer", () => {
     expect(onLock).toHaveBeenCalledTimes(1);
     fireEvent.press(getByTestId("vault-viewer-close"));
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("loads file_url only after requesting original, resets when switching slides, and clears memory cache on unmount", () => {
+    const secondPhoto: VaultItem = {
+      id: 103,
+      album_id: null,
+      name: "private_photo_2.jpg",
+      media_type: "photo",
+      size: 4096,
+      created_at: "2026-12-02T11:00:00Z",
+      trashed_at: null,
+      has_library_photo: false,
+      has_thumb: true,
+      thumb_url: "/api/vault/items/103/thumb/?sig=th103",
+      file_url: "/api/vault/items/103/file/?sig=f103",
+    };
+
+    const { getByTestId, queryByTestId, unmount } = renderWithProviders(
+      <VaultMediaViewer
+        items={[PHOTO_ITEM, secondPhoto]}
+        initialIndex={0}
+        inTrash={false}
+        mediaSource={mediaSource}
+        onClose={jest.fn()}
+        onLock={jest.fn()}
+        onActivity={jest.fn()}
+        onTrash={jest.fn()}
+        onRestore={jest.fn()}
+        onMoveOut={jest.fn()}
+        onPurge={jest.fn()}
+      />,
+      client()
+    );
+
+    expect(getByTestId("viewer-image-101").props.source).toMatchObject({
+      uri: `${DOOR_ORIGIN}/api/vault/items/101/thumb/?sig=th101`,
+    });
+
+    fireEvent.press(getByTestId("vault-viewer-original"));
+    expect(getByTestId("viewer-image-101").props.source).toMatchObject({
+      uri: `${DOOR_ORIGIN}/api/vault/items/101/file/?sig=f101`,
+    });
+    expect(getByTestId("viewer-image-101").props.placeholder).toMatchObject({
+      uri: `${DOOR_ORIGIN}/api/vault/items/101/thumb/?sig=th101`,
+    });
+    expect(queryByTestId("vault-viewer-original")).toBeNull();
+
+    // Switching to second photo resets original state back to thumb_url
+    fireEvent(getByTestId("vault-media-pager"), "viewableItemsChanged", {
+      viewableItems: [{ index: 1, key: "103" }],
+    });
+    expect(getByTestId("viewer-image-103").props.source).toMatchObject({
+      uri: `${DOOR_ORIGIN}/api/vault/items/103/thumb/?sig=th103`,
+    });
+    expect(getByTestId("vault-viewer-original")).toBeTruthy();
+
+    unmount();
+    expect(Image.clearMemoryCache).toHaveBeenCalled();
   });
 
   it("renders video slide with playback speed/mute controls and trash actions when inTrash is true", () => {

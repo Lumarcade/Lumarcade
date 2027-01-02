@@ -144,4 +144,43 @@ describe("PhotoTile badges", () => {
     });
     expect(getByTestId("thumb-k1").props.cachePolicy).toBe("none");
   });
+
+  it("omits headers and stabilizes source reference for signed directThumbUri (sig=)", () => {
+    const baseItem = item({
+      photoId: "p1",
+      localUri: null,
+      imageHash: null,
+      directThumbUri: "http://192.168.1.10:8001/api/vault/items/1/thumb/?sig=th1",
+    });
+    const { getByTestId, rerender } = rnRender(
+      <PhotoTile
+        item={baseItem}
+        width={150}
+        height={100}
+        serverAddress="http://192.168.1.10:8001"
+        headers={{ "X-Vault-Token": "g1" }}
+        disableLocalDb
+        cachePolicy="none"
+      />
+    );
+    const firstSource: unknown = getByTestId("thumb-k1").props.source;
+    expect(firstSource).toEqual({
+      uri: "http://192.168.1.10:8001/api/vault/items/1/thumb/?sig=th1",
+    });
+    expect(typeof firstSource === "object" && firstSource !== null && "headers" in firstSource).toBe(false);
+
+    // Passing a brand-new headers object keeps the exact same source reference.
+    rerender(
+      <PhotoTile
+        item={baseItem}
+        width={150}
+        height={100}
+        serverAddress="http://192.168.1.10:8001"
+        headers={{ "X-Vault-Token": "g1", "X-Other": "2" }}
+        disableLocalDb
+        cachePolicy="none"
+      />
+    );
+    expect(getByTestId("thumb-k1").props.source).toBe(firstSource);
+  });
 });

@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Pressable, View } from "react-native";
 import {
   Image,
@@ -50,6 +50,8 @@ export function ZoomableImage({
   onProgress,
   onLoad,
   onError,
+  resetKey,
+  active,
   testID,
 }: {
   source: ImageSource;
@@ -81,6 +83,10 @@ export function ZoomableImage({
   onProgress?: (event: ImageProgressEventData) => void;
   onLoad?: (event: ImageLoadEventData) => void;
   onError?: (event: ImageErrorEventData) => void;
+  /** Resets zoom/pan state when this key changes and recycles the underlying Image. */
+  resetKey?: string;
+  /** When explicitly set to false, resets zoom/pan state back to 1x. */
+  active?: boolean;
   testID?: string;
 }) {
   const scale = useSharedValue(1);
@@ -95,6 +101,29 @@ export function ZoomableImage({
     setZoomed(next);
     onZoomChange?.(next);
   };
+
+  useEffect(() => {
+    scale.value = 1;
+    savedScale.value = 1;
+    translateX.value = 0;
+    translateY.value = 0;
+    savedX.value = 0;
+    savedY.value = 0;
+    dismissY.value = 0;
+    setZoomed(false);
+  }, [dismissY, resetKey, savedScale, savedX, savedY, scale, translateX, translateY]);
+
+  useEffect(() => {
+    if (active !== false) return;
+    scale.value = 1;
+    savedScale.value = 1;
+    translateX.value = 0;
+    translateY.value = 0;
+    savedX.value = 0;
+    savedY.value = 0;
+    dismissY.value = 0;
+    setZoomed(false);
+  }, [active, dismissY, savedScale, savedX, savedY, scale, translateX, translateY]);
 
   const pinch = Gesture.Pinch()
     .onUpdate((e) => {
@@ -184,6 +213,7 @@ export function ZoomableImage({
             style={{ width, height }}
             source={source}
             placeholder={placeholder}
+            recyclingKey={resetKey}
             placeholderContentFit="contain"
             contentFit="contain"
             cachePolicy={cachePolicy}

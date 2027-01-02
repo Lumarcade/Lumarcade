@@ -18,6 +18,7 @@ export type {
   UserAlbumOptions,
   UserPlaceCircle,
   UserPlaceFields,
+  VaultPageOptions,
 } from "./endpoints";
 export * from "./answers";
 export * from "./media";

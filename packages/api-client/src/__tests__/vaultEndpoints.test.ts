@@ -577,3 +577,110 @@ describe("vault sandbox tools endpoints", () => {
     expect(sent.every(req => req.token === GRANT)).toBe(true);
   });
 });
+
+describe("single-page vault list endpoints", () => {
+  it("fetches only the requested page without following next, forwarding params and X-Vault-Token", async () => {
+    const sent: { url: string; token: string | null; hasSignal: boolean }[] = [];
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      sent.push({
+        url: String(input),
+        token: new Headers(init?.headers).get("x-vault-token"),
+        hasSignal: init?.signal !== undefined,
+      });
+      return new Response(
+        JSON.stringify({
+          count: 50,
+          next: `${API}/vault/items/?page_size=2&page=2`,
+          previous: null,
+          results: [item(1), item(2)],
+          page: 1,
+          page_size: 2,
+          num_pages: 25,
+        }),
+        { status: 200, headers: { "content-type": "application/json" } }
+      );
+    });
+    const client = createApiClient({
+      baseUrl: "https://demo.example.com",
+      tokens: {
+        getAccessToken: () => FUTURE_JWT,
+        getRefreshToken: () => "r",
+        setAccessToken: () => {},
+        clearTokens: () => {},
+      },
+      fetch: fetchMock,
+    });
+
+    const controller = new AbortController();
+    const allPage = await endpoints.fetchVaultItemsPage(client, GRANT, {
+      page: 1,
+      pageSize: 2,
+      mediaType: "video",
+      sort: "created_at",
+      order: "desc",
+      signal: controller.signal,
+    });
+    const albumPage = await endpoints.fetchVaultAlbumItemsPage(client, 7, GRANT, {
+      page: 2,
+      pageSize: 20,
+      mediaType: "all",
+    });
+    const trashPage = await endpoints.fetchVaultTrashedItemsPage(client, GRANT, {
+      page: 3,
+      pageSize: 10,
+    });
+
+    expect(allPage.count).toBe(50);
+    expect(allPage.next).toBe(`${API}/vault/items/?page_size=2&page=2`);
+    expect(allPage.results.map(r => r.id)).toEqual([1, 2]);
+    expect(albumPage.results.map(r => r.id)).toEqual([1, 2]);
+    expect(trashPage.results.map(r => r.id)).toEqual([1, 2]);
+    expect(sent).toEqual([
+      {
+        url: `${API}/vault/items/?page_size=2&page=1&media_type=video&sort=created_at&order=desc`,
+        token: GRANT,
+        hasSignal: true,
+      },
+      {
+        url: `${API}/vault/albums/7/items/?page_size=20&page=2`,
+        token: GRANT,
+        hasSignal: false,
+      },
+      {
+        url: `${API}/vault/items/?trashed=true&page_size=10&page=3`,
+        token: GRANT,
+        hasSignal: false,
+      },
+    ]);
+  });
+
+  it("rejects when the supplied AbortSignal is aborted", async () => {
+    const fetchMock = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.signal?.aborted) {
+        const err = new Error("aborted");
+        err.name = "AbortError";
+        throw err;
+      }
+      return new Response(JSON.stringify(page([item(1)], null)), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    });
+    const client = createApiClient({
+      baseUrl: "https://demo.example.com",
+      tokens: {
+        getAccessToken: () => FUTURE_JWT,
+        getRefreshToken: () => "r",
+        setAccessToken: () => {},
+        clearTokens: () => {},
+      },
+      fetch: fetchMock,
+    });
+
+    const controller = new AbortController();
+    controller.abort();
+    await expect(
+      endpoints.fetchVaultItemsPage(client, GRANT, { signal: controller.signal })
+    ).rejects.toThrow("aborted");
+  });
+});

@@ -6,9 +6,9 @@ import { useTranslation } from "react-i18next";
 import { endpoints, type ApiClient } from "@librephotos/api-client";
 import { Icon } from "@/components/Icon";
 import {
-  clearVaultSession,
-  getVaultSession,
+  consumeVaultSessionForLock,
   hasActiveVaultSession,
+  registerPrivacyShield,
   subscribeVaultSession,
 } from "@/features/vault/vaultSession";
 import { privateDoorApiClient } from "@/lib/apiClient";
@@ -38,6 +38,8 @@ export function VaultPrivacyShield({
     () => protectedActive && AppState.currentState !== "active"
   );
 
+  useEffect(() => registerPrivacyShield(), []);
+
   useEffect(() => {
     setHasSession(hasActiveVaultSession());
     return subscribeVaultSession(() => {
@@ -53,13 +55,12 @@ export function VaultPrivacyShield({
           setShieldVisible(true);
         }
         if (nextState === "background") {
-          const active = getVaultSession();
-          if (active || protectedRef.current) {
-            clearVaultSession();
+          const active = consumeVaultSessionForLock("background");
+          if (active) {
             void Image.clearMemoryCache?.().catch(() => undefined);
-            if (active?.token) {
-              void endpoints.lockVault(privateClient, active.token).catch(() => undefined);
-            }
+            void endpoints.lockVault(privateClient, active.token).catch(() => undefined);
+          } else if (protectedRef.current) {
+            void Image.clearMemoryCache?.().catch(() => undefined);
           }
         }
       } else if (nextState === "active") {

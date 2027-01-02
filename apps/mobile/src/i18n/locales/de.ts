@@ -1731,6 +1731,8 @@ export const de = {
     unlocking: "Entsperren…",
     lock: "Sperren",
     openInBrowser: "Port 8001 im Browser öffnen",
+    browserLoginHint: "Hinweis: Melde dich zuerst im selben Browser auf Port 8000 an, bevor du Port 8001 öffnest, sonst erscheint Fehler 401. Für die tägliche Nutzung wird der native Private Bereich in der App empfohlen.",
+    viewOriginal: "Original",
     gestureHint: "Mindestens 4 Punkte verbinden",
     gesturePadLabel: "3x3-Gestenfeld",
     gestureTooShort: "Mindestens 4 Punkte verbinden.",

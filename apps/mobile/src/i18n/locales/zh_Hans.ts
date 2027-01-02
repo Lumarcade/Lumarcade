@@ -1707,6 +1707,8 @@ export const zh_Hans: LocaleStrings = {
     unlocking: "正在解锁…",
     lock: "锁定",
     openInBrowser: "在浏览器中打开 8001 端口",
+    browserLoginHint: "提示：如需在浏览器打开 8001 端口，请先在同一浏览器登录主站 8000 端口，否则会提示未登录（401）。日常浏览建议直接留在 App 原生私密空间使用。",
+    viewOriginal: "查看原图",
     gestureHint: "连接至少 4 个点以解锁",
     gesturePadLabel: "九宫格手势解锁盘",
     gestureTooShort: "至少连接 4 个点。",

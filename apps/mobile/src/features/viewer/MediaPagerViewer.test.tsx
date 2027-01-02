@@ -89,4 +89,30 @@ describe("MediaPagerViewer", () => {
     fireEvent.press(mute);
     expect(mute.props.accessibilityLabel).toBe("Unmute");
   });
+
+  it("only mounts ZoomableImage for active slide and immediate neighbors (|index - activeIndex| <= 1)", () => {
+    const items = ["a", "b", "c", "d", "e"].map((key) => ({
+      key,
+      uri: `http://192.168.1.10:8001/media/${key}`,
+    }));
+    const { getByTestId, queryByTestId } = renderWithProviders(
+      <MediaPagerViewer
+        items={items}
+        initialIndex={2}
+        activeIndex={2}
+        cachePolicy="none"
+        disablePrefetch
+        headers={{ "X-Vault-Token": "grant-1" }}
+      />,
+      client()
+    );
+
+    expect(queryByTestId("viewer-image-a")).toBeNull();
+    expect(getByTestId("viewer-placeholder-a")).toBeTruthy();
+    expect(getByTestId("viewer-image-b")).toBeTruthy();
+    expect(getByTestId("viewer-image-c")).toBeTruthy();
+    expect(getByTestId("viewer-image-d")).toBeTruthy();
+    expect(queryByTestId("viewer-image-e")).toBeNull();
+    expect(getByTestId("viewer-placeholder-e")).toBeTruthy();
+  });
 });
