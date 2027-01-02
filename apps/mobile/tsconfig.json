@@ -17,6 +17,12 @@
       ],
       "@librephotos/local-db/*": [
         "../../packages/local-db/src/*"
+      ],
+      "@tanstack/react-query": [
+        "../../node_modules/@tanstack/react-query"
+      ],
+      "@tanstack/query-core": [
+        "../../node_modules/@tanstack/query-core"
       ]
     }
   },
