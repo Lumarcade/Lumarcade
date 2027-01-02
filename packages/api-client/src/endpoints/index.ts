@@ -3017,7 +3017,15 @@ export async function scrapeMovieLibrary(
 /** Fetch standalone movie library items, filters, and continue-watching list. */
 export async function fetchMovies(
   client: ApiClient,
-  params: { q?: string; folder?: string; year?: string; genre?: string; continue_watching?: boolean } = {},
+  params: {
+    q?: string;
+    folder?: string;
+    year?: string;
+    genre?: string;
+    continue_watching?: boolean;
+    page?: number;
+    page_size?: number;
+  } = {},
 ): Promise<S.MovieListResponse> {
   const query = buildQuery(params);
   const res = await client.get<unknown>(`/windows/movies/${query}`);

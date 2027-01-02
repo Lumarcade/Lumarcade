@@ -42,6 +42,18 @@ const mocks = vi.hoisted(() => ({
   scanOcrMutate: vi.fn<(args: unknown, opts?: unknown) => void>(),
   scanReviewMutate: vi.fn<(args: unknown, opts?: unknown) => void>(),
   actionReviewMutate: vi.fn<(args: unknown, opts?: unknown) => void>(),
+  duplicatesState: null as null | {
+    data: {
+      groups: unknown[];
+      total_groups: number;
+      total_reclaimable_size: number;
+      scanning?: boolean;
+      scanned_count?: number;
+      total_candidates?: number;
+    };
+    isPending: boolean;
+    isError?: boolean;
+  },
 }));
 
 vi.mock("../../api_client/user/hooks", () => ({
@@ -64,30 +76,63 @@ vi.mock("../../api_client/vault/hooks", () => ({
   useVaultNamesQuery: () => ({ data: { count: 2, results: [] }, isPending: false }),
   usePullVaultItemMutation: () => ({ mutate: noop, isPending: false }),
   useVaultItemsQuery: () => ({ data: [makeItem(1), makeItem(2)], isPending: false }),
+  useVaultItemsInfiniteQuery: () => ({
+    data: {
+      pages: [
+        {
+          count: 2,
+          next: null,
+          previous: null,
+          page: 1,
+          page_size: 200,
+          num_pages: 1,
+          results: [makeItem(1), makeItem(2)],
+        },
+      ],
+    },
+    isPending: false,
+    isError: false,
+    hasNextPage: false,
+    isFetchingNextPage: false,
+    fetchNextPage: noopAsync,
+    refetch: noopAsync,
+  }),
   useVaultTrashedItemsQuery: () => ({ data: [], isPending: false }),
+  useVaultTrashedItemsInfiniteQuery: () => ({
+    data: { pages: [{ count: 0, next: null, previous: null, page: 1, page_size: 200, num_pages: 1, results: [] }] },
+    isPending: false,
+    isError: false,
+    hasNextPage: false,
+    isFetchingNextPage: false,
+    fetchNextPage: noopAsync,
+    refetch: noopAsync,
+  }),
   useVaultRoamQuery: () => ({ data: [], isPending: false, isError: false, isFetching: false, refetch: noopAsync }),
   useCreateVaultAlbumMutation: () => ({ mutate: noop, isPending: false }),
   useTrashVaultItemsMutation: () => ({ mutate: mocks.trashMutate, isPending: false }),
   useMoveOutVaultItemsMutation: () => ({ mutate: mocks.moveOutMutate, isPending: false }),
   usePurgeVaultItemsMutation: () => ({ mutate: mocks.purgeMutate, isPending: false }),
   useDeleteVaultAlbumMutation: () => ({ mutate: noop, isPending: false }),
-  useVaultDuplicatesQuery: () => ({
-    data: {
-      groups: [
-        {
-          group_id: "exact:aaa",
-          match_type: "exact",
-          recommended_keep_id: 2,
-          items: [makeItem(1), makeItem(2)],
-          total_size: 3072,
-          reclaimable_size: 1024,
-        },
-      ],
-      total_groups: 1,
-      total_reclaimable_size: 1024,
+  useVaultDuplicatesQuery: () =>
+    mocks.duplicatesState ?? {
+      data: {
+        groups: [
+          {
+            group_id: "exact:aaa",
+            match_type: "exact",
+            recommended_keep_id: 2,
+            items: [makeItem(1), makeItem(2)],
+            total_size: 3072,
+            reclaimable_size: 1024,
+          },
+        ],
+        total_groups: 1,
+        total_reclaimable_size: 1024,
+      },
+      isPending: false,
+      isError: false,
+      refetch: noopAsync,
     },
-    isPending: false,
-  }),
   useResolveVaultDuplicatesMutation: () => ({ mutate: mocks.resolveDupMutate, isPending: false }),
   useVaultOcrQuery: () => ({
     data: {
@@ -137,6 +182,7 @@ beforeAll(async () => {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mocks.duplicatesState = null;
   qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 });
 
@@ -336,5 +382,24 @@ describe("Vault 8001 sandbox tools & UX alignment", () => {
       );
     });
     expect(document.body.textContent).not.toContain("Exact match");
+  });
+
+  it("shows background scanning progress instead of empty state when duplicates snapshot is scanning", async () => {
+    mocks.duplicatesState = {
+      data: {
+        groups: [],
+        total_groups: 0,
+        total_reclaimable_size: 0,
+        scanning: true,
+        scanned_count: 120,
+        total_candidates: 500,
+      },
+      isPending: false,
+      isError: false,
+    };
+    await mount(<VaultDuplicatesModal opened onClose={noop} grant="g-1" />);
+    expect(document.body.textContent).toContain("Scanning private duplicates in the background");
+    expect(document.body.textContent).toContain("120 of 500");
+    expect(document.body.textContent).not.toContain("No duplicate items found");
   });
 });

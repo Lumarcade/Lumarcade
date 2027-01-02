@@ -61,6 +61,7 @@ export function VaultSwipeCleanupModal({ opened, onClose, grant }: Props) {
 
   const card = cards[index];
   const loading = pool === "duplicates" ? dupsQuery.isPending : itemsQuery.isPending;
+  const scanningDuplicates = pool === "duplicates" && Boolean(dupsQuery.data?.scanning);
 
   const actOnCard = useCallback(
     (action: "trash" | "keep" | "moveOut") => {
@@ -148,6 +149,10 @@ export function VaultSwipeCleanupModal({ opened, onClose, grant }: Props) {
         {loading ? (
           <Text size="sm" c="dimmed" ta="center" py="xl">
             {t("vault.loading")}
+          </Text>
+        ) : scanningDuplicates ? (
+          <Text size="sm" c="dimmed" ta="center" py="xl">
+            {t("vault.duplicatesScanningTitle")}
           </Text>
         ) : cards.length === 0 ? (
           <Text size="sm" c="dimmed" ta="center" py="xl">

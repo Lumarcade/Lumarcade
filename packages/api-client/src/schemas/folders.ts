@@ -80,6 +80,7 @@ export type PendingFolderItem = z.infer<typeof PendingFolderItem>;
 export const PendingFolderResponse = z.object({
   folder: z.string(),
   items: z.array(PendingFolderItem),
+  total: z.number().optional(),
   truncated: z.boolean(),
 });
 export type PendingFolderResponse = z.infer<typeof PendingFolderResponse>;

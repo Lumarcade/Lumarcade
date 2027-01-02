@@ -35,6 +35,9 @@ export const MovieListResponse = z.object({
   years: z.number().array(),
   genres: z.string().array(),
   total: z.number(),
+  page: z.number().optional(),
+  page_size: z.number().optional(),
+  has_more: z.boolean().optional(),
 });
 export type MovieListResponse = z.infer<typeof MovieListResponse>;
 
@@ -59,6 +62,10 @@ export const MovieScanResponse = z.object({
   updated: z.number(),
   removed: z.number(),
   error: z.string().optional(),
+  incomplete: z.boolean().optional(),
+  skipped_prune: z.boolean().optional(),
+  walk_error_count: z.number().optional(),
+  walk_errors: z.string().array().optional(),
 });
 export type MovieScanResponse = z.infer<typeof MovieScanResponse>;
 

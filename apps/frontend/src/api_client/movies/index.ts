@@ -41,7 +41,9 @@ export function useScrapeMoviesMutation() {
   });
 }
 
-export function useMoviesQuery(params: { q?: string; folder?: string; year?: string; genre?: string } = {}) {
+export function useMoviesQuery(
+  params: { q?: string; folder?: string; year?: string; genre?: string; page?: number; page_size?: number } = {}
+) {
   return useQuery({
     queryKey: movieKeys.list(params),
     queryFn: () => endpoints.fetchMovies(apiClient, params),

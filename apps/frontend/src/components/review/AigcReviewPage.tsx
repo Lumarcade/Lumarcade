@@ -13,7 +13,7 @@ import {
   Text,
 } from "@mantine/core";
 import { IconArrowBackUp, IconCheck, IconLock, IconRobot, IconTrash, IconX } from "@tabler/icons-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useAigcReviewActionMutation, useAigcReviewQuery } from "../../api_client/review";
 import { notification } from "../../service/notifications";
@@ -21,6 +21,9 @@ import { MediaThumbnail } from "../common/MediaThumbnail";
 import { MediaCard } from "../common/surfaces/MediaCard";
 import { PageBody } from "../PageBody";
 import { PageHeader } from "../PageHeader";
+import { ReviewErrorAlert, ReviewPaginationBar } from "./ReviewListControls";
+
+const REVIEW_PAGE_SIZE = 40;
 
 function formatBadge(item: ReviewItem, t: ReturnType<typeof useTranslation>["t"]): string {
   const pct = Math.round((item.aigc_score ?? 0) * 100);
@@ -35,18 +38,108 @@ function formatBadge(item: ReviewItem, t: ReturnType<typeof useTranslation>["t"]
   return t("contentReview.aigc.badgeVisual", { score: pct });
 }
 
+function AigcItemCard({
+  item,
+  status,
+  checked,
+  onToggle,
+  onAction,
+}: Readonly<{
+  item: ReviewItem;
+  status: AigcStatus;
+  checked: boolean;
+  onToggle: (hash: string) => void;
+  onAction: (hashes: string[], action: AigcReviewAction) => void;
+}>) {
+  const { t } = useTranslation();
+  return (
+    <MediaCard padding="xs">
+      <MediaCard.Section pos="relative">
+        <Box h={180} style={{ overflow: "hidden" }}>
+          <MediaThumbnail imageHash={item.image_hash} size={180} fill video={item.video} alt={item.image_hash} />
+        </Box>
+        <Checkbox
+          pos="absolute"
+          top={8}
+          left={8}
+          checked={checked}
+          onChange={() => onToggle(item.image_hash)}
+          aria-label={t("contentReview.selectItem")}
+        />
+        <Badge
+          pos="absolute"
+          bottom={8}
+          left={8}
+          right={8}
+          color={item.aigc_source.startsWith("metadata:") ? "orange" : "brand"}
+          variant="filled"
+          size="sm"
+        >
+          {formatBadge(item, t)}
+        </Badge>
+      </MediaCard.Section>
+
+      <Stack gap={6} mt="xs">
+        <Group gap={6} wrap="wrap">
+          {status !== "ignored" && (
+            <Button size="compact-xs" variant="light" onClick={() => onAction([item.image_hash], "ignore")}>
+              {t("contentReview.aigc.ignoreShort")}
+            </Button>
+          )}
+          {status === "pending" && (
+            <Button
+              size="compact-xs"
+              variant="light"
+              color="orange"
+              onClick={() => onAction([item.image_hash], "confirm")}
+            >
+              {t("contentReview.aigc.confirmShort")}
+            </Button>
+          )}
+          {status !== "pending" && (
+            <Button size="compact-xs" variant="light" onClick={() => onAction([item.image_hash], "reset")}>
+              {t("contentReview.undoBtn")}
+            </Button>
+          )}
+          <Button size="compact-xs" variant="subtle" onClick={() => onAction([item.image_hash], "move_to_vault")}>
+            {t("contentReview.vaultShort")}
+          </Button>
+          <Button size="compact-xs" variant="subtle" color="red" onClick={() => onAction([item.image_hash], "trash")}>
+            {t("contentReview.trashShort")}
+          </Button>
+        </Group>
+      </Stack>
+    </MediaCard>
+  );
+}
+
 export function AigcReviewPage() {
   const { t } = useTranslation();
   const [status, setStatus] = useState<AigcStatus>("pending");
   const [threshold, setThreshold] = useState<string>("0.3");
+  const [page, setPage] = useState(1);
   const [selected, setSelected] = useState<string[]>([]);
 
   const minScore = Number(threshold);
-  const { data, isLoading } = useAigcReviewQuery(minScore, status);
+  const { data, isLoading, isFetching, isError, refetch } = useAigcReviewQuery(
+    minScore,
+    status,
+    page,
+    REVIEW_PAGE_SIZE
+  );
   const actionMutation = useAigcReviewActionMutation();
 
   const items = data?.items ?? [];
+  const total = data?.total ?? items.length;
+  const hasMore = Boolean(data?.has_more);
+  const pageSize = data?.page_size && data.page_size > 0 ? data.page_size : REVIEW_PAGE_SIZE;
   const allChecked = items.length > 0 && selected.length === items.length;
+
+  useEffect(() => {
+    if (!isLoading && !isError && page > 1 && items.length === 0 && total > 0) {
+      setPage(prev => Math.max(1, Math.min(prev - 1, Math.ceil(total / pageSize))));
+    }
+  }, [isLoading, isError, page, items.length, total, pageSize]);
 
   const toggleItem = (hash: string) => {
     setSelected(prev => (prev.includes(hash) ? prev.filter(x => x !== hash) : [...prev, hash]));
@@ -63,6 +156,9 @@ export function AigcReviewPage() {
       {
         onSuccess: res => {
           setSelected(prev => prev.filter(h => !hashes.includes(h)));
+          if (hashes.length >= items.length && page > 1 && !hasMore) {
+            setPage(prev => Math.max(1, prev - 1));
+          }
           notification.info(t("contentReview.actionDone", { count: res.updated }));
         },
         onError: () => {
@@ -82,6 +178,7 @@ export function AigcReviewPage() {
             onChange={val => {
               if (val === "pending" || val === "confirmed" || val === "ignored") {
                 setStatus(val);
+                setPage(1);
                 setSelected([]);
               }
             }}
@@ -102,6 +199,7 @@ export function AigcReviewPage() {
               value={threshold}
               onChange={val => {
                 setThreshold(val);
+                setPage(1);
                 setSelected([]);
               }}
               data={[
@@ -113,7 +211,7 @@ export function AigcReviewPage() {
           </Group>
         </Group>
 
-        {items.length > 0 && (
+        {!isError && items.length > 0 && (
           <Group justify="space-between" wrap="wrap" gap="xs">
             <Checkbox
               checked={allChecked}
@@ -181,88 +279,39 @@ export function AigcReviewPage() {
           </Group>
         )}
 
-        {!isLoading && items.length === 0 && (
+        {isError ? (
+          <ReviewErrorAlert retrying={isFetching} onRetry={() => void refetch()} />
+        ) : !isLoading && items.length === 0 ? (
           <Alert icon={<IconRobot size={16} />} variant="light">
             {t("contentReview.aigc.empty")}
           </Alert>
-        )}
-
-        <SimpleGrid cols={{ base: 2, sm: 3, md: 4 }} spacing="md">
-          {items.map(item => (
-            <MediaCard key={item.image_hash} padding="xs">
-              <MediaCard.Section pos="relative">
-                <Box h={180} style={{ overflow: "hidden" }}>
-                  <MediaThumbnail
-                    imageHash={item.image_hash}
-                    size={180}
-                    fill
-                    video={item.video}
-                    alt={item.image_hash}
-                  />
-                </Box>
-                <Checkbox
-                  pos="absolute"
-                  top={8}
-                  left={8}
+        ) : (
+          <>
+            <SimpleGrid cols={{ base: 2, sm: 3, md: 4 }} spacing="md">
+              {items.map(item => (
+                <AigcItemCard
+                  key={item.image_hash}
+                  item={item}
+                  status={status}
                   checked={selected.includes(item.image_hash)}
-                  onChange={() => toggleItem(item.image_hash)}
-                  aria-label={t("contentReview.selectItem")}
+                  onToggle={toggleItem}
+                  onAction={runAction}
                 />
-                <Badge
-                  pos="absolute"
-                  bottom={8}
-                  left={8}
-                  right={8}
-                  color={item.aigc_source.startsWith("metadata:") ? "orange" : "brand"}
-                  variant="filled"
-                  size="sm"
-                >
-                  {formatBadge(item, t)}
-                </Badge>
-              </MediaCard.Section>
-
-              <Stack gap={6} mt="xs">
-                <Group gap={6} wrap="wrap">
-                  {status !== "ignored" && (
-                    <Button size="compact-xs" variant="light" onClick={() => runAction([item.image_hash], "ignore")}>
-                      {t("contentReview.aigc.ignoreShort")}
-                    </Button>
-                  )}
-                  {status === "pending" && (
-                    <Button
-                      size="compact-xs"
-                      variant="light"
-                      color="orange"
-                      onClick={() => runAction([item.image_hash], "confirm")}
-                    >
-                      {t("contentReview.aigc.confirmShort")}
-                    </Button>
-                  )}
-                  {status !== "pending" && (
-                    <Button size="compact-xs" variant="light" onClick={() => runAction([item.image_hash], "reset")}>
-                      {t("contentReview.undoBtn")}
-                    </Button>
-                  )}
-                  <Button
-                    size="compact-xs"
-                    variant="subtle"
-                    onClick={() => runAction([item.image_hash], "move_to_vault")}
-                  >
-                    {t("contentReview.vaultShort")}
-                  </Button>
-                  <Button
-                    size="compact-xs"
-                    variant="subtle"
-                    color="red"
-                    onClick={() => runAction([item.image_hash], "trash")}
-                  >
-                    {t("contentReview.trashShort")}
-                  </Button>
-                </Group>
-              </Stack>
-            </MediaCard>
-          ))}
-        </SimpleGrid>
+              ))}
+            </SimpleGrid>
+            <ReviewPaginationBar
+              page={page}
+              pageSize={pageSize}
+              total={total}
+              hasMore={hasMore}
+              isFetching={isFetching}
+              onPageChange={nextPage => {
+                setPage(nextPage);
+                setSelected([]);
+              }}
+            />
+          </>
+        )}
       </PageBody>
     </>
   );

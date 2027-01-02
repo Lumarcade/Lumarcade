@@ -40,6 +40,7 @@ export function PendingFolderStrip({ folderPath }: Readonly<{ folderPath: string
   const previousIdsRef = useRef<Set<string>>(new Set());
 
   const items = useMemo(() => data?.items ?? [], [data?.items]);
+  const totalCount = data?.total ?? items.length;
 
   useEffect(() => {
     const currentIds = new Set(items.map(item => item.id));
@@ -71,11 +72,11 @@ export function PendingFolderStrip({ folderPath }: Readonly<{ folderPath: string
             <Group gap="xs">
               <IconClock size={16} />
               <Text size="sm" fw={600}>
-                {t("pendingFolder.title", { count: items.length })}
+                {t("pendingFolder.title", { count: totalCount })}
               </Text>
               {data?.truncated && (
                 <Badge size="xs" variant="light" color="gray">
-                  {t("pendingFolder.truncated")}
+                  {t("pendingFolder.truncatedTotal", { shown: items.length, total: totalCount })}
                 </Badge>
               )}
             </Group>

@@ -11,10 +11,10 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { isPrivateDoor } from "../../util/privateDoor";
 import { apiClient } from "../api";
 
-export function useAigcReviewQuery(minScore: number, status: AigcStatus, page = 1) {
+export function useAigcReviewQuery(minScore: number, status: AigcStatus, page = 1, pageSize = 40) {
   return useQuery({
-    queryKey: reviewKeys.aigcList(minScore, status, page),
-    queryFn: () => endpoints.fetchAigcReview(apiClient, { min_score: minScore, status, page }),
+    queryKey: reviewKeys.aigcList(minScore, status, page, pageSize),
+    queryFn: () => endpoints.fetchAigcReview(apiClient, { min_score: minScore, status, page, page_size: pageSize }),
     enabled: !isPrivateDoor(),
   });
 }
@@ -33,10 +33,10 @@ export function useAigcReviewActionMutation() {
   });
 }
 
-export function useNsfwReviewQuery(minScore: number, status: "pending" | "ignored", page = 1) {
+export function useNsfwReviewQuery(minScore: number, status: "pending" | "ignored", page = 1, pageSize = 40) {
   return useQuery({
-    queryKey: reviewKeys.nsfwList(minScore, status, page),
-    queryFn: () => endpoints.fetchNsfwReview(apiClient, { min_score: minScore, status, page }),
+    queryKey: reviewKeys.nsfwList(minScore, status, page, pageSize),
+    queryFn: () => endpoints.fetchNsfwReview(apiClient, { min_score: minScore, status, page, page_size: pageSize }),
     enabled: !isPrivateDoor(),
   });
 }

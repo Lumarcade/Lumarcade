@@ -387,7 +387,7 @@ describe("vault sandbox tools endpoints", () => {
     const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
       const method = init?.method ?? "GET";
-      const body = init?.body ? JSON.parse(String(init.body)) : null;
+      const body: unknown = init?.body ? JSON.parse(String(init.body)) : null;
       const token = new Headers(init?.headers).get("x-vault-token");
       sent.push({ url, method, body, token });
       return handler(url, method, body, token);
@@ -575,6 +575,27 @@ describe("vault sandbox tools endpoints", () => {
     expect(revAct.updated).toBe(1);
 
     expect(sent.every(req => req.token === GRANT)).toBe(true);
+  });
+
+  it("parses optional async scanning metadata from vault duplicates", async () => {
+    const { client } = sandboxClient(() =>
+      new Response(
+        JSON.stringify({
+          groups: [],
+          total_groups: 0,
+          total_reclaimable_size: 0,
+          scanning: true,
+          scanned_count: 120,
+          total_candidates: 500,
+        }),
+        { status: 200, headers: { "content-type": "application/json" } }
+      )
+    );
+
+    const res = await endpoints.fetchVaultDuplicates(client, GRANT);
+    expect(res.scanning).toBe(true);
+    expect(res.scanned_count).toBe(120);
+    expect(res.total_candidates).toBe(500);
   });
 });
 

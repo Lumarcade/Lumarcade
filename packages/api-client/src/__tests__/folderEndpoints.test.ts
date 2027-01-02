@@ -116,7 +116,8 @@ describe("directory trees", () => {
           is_writing: false,
         },
       ],
-      truncated: false,
+      total: 350,
+      truncated: true,
     };
     const { client, requests } = fakeServer(payload);
     const res = await endpoints.fetchPendingFolderItems(
@@ -128,6 +129,8 @@ describe("directory trees", () => {
     );
     expect(res.items).toHaveLength(1);
     expect(res.items[0]?.id).toBe("pending-abc123");
+    expect(res.total).toBe(350);
+    expect(res.truncated).toBe(true);
   });
 
   it("reads, updates, and triggers backfill for ingest mode", async () => {

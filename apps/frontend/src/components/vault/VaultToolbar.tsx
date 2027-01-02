@@ -36,7 +36,7 @@ type Props = Readonly<{
   density?: VaultGridDensity;
   albums: VaultAlbum[];
   totalCount: number;
-  trashCount: number;
+  trashCount?: number | null;
   selectedAlbumTitle: string;
   inTrash: boolean;
   roaming: boolean;
@@ -203,7 +203,7 @@ export function VaultToolbar(props: Props) {
         leftSection={<Trash size={14} />}
         onClick={finish(() => onView("trash"))}
       >
-        {t("vault.trash")} ({trashCount})
+        {trashCount !== null && trashCount !== undefined ? `${t("vault.trash")} (${trashCount})` : t("vault.trash")}
       </Button>
     </div>
   );

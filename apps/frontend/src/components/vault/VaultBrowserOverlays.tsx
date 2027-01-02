@@ -1,10 +1,118 @@
-import type { VaultItem } from "@librephotos/api-client";
+import type { VaultItem, VaultItemPage } from "@librephotos/api-client";
+import { Alert, Button, Group, Stack, Text } from "@mantine/core";
+import { useEffect, useRef } from "react";
+import { useTranslation } from "react-i18next";
 import classes from "./VaultBrowser.module.css";
 import { VaultItemTile } from "./VaultItemTile";
 import { NewVaultAlbumModal, VaultPassphraseModal, VaultSelectionBar } from "./VaultSelectionBar";
 import type { VaultGridDensity } from "./VaultToolbar";
 import { VaultUploadModal } from "./VaultUploadModal";
 import { VaultViewer } from "./VaultViewer";
+
+export function mergeVaultPages(pages: VaultItemPage[] | undefined): VaultItem[] {
+  if (!pages?.length) return [];
+  const seen = new Set<number>();
+  const merged: VaultItem[] = [];
+  for (const page of pages) {
+    for (const item of page.results) {
+      if (!seen.has(item.id)) {
+        seen.add(item.id);
+        merged.push(item);
+      }
+    }
+  }
+  return merged;
+}
+
+export function VaultGridContent({
+  isError,
+  isPending,
+  inTrash,
+  isAllView,
+  itemList,
+  activeTotal,
+  selectedIds,
+  selectionMode,
+  previewId,
+  density,
+  hasNextPage,
+  isFetchingNextPage,
+  onRetry,
+  onPreviewStart,
+  onPreviewStop,
+  onToggleSelect,
+  onOpenIndex,
+  onLoadMore,
+}: Readonly<{
+  isError: boolean;
+  isPending: boolean;
+  inTrash: boolean;
+  isAllView: boolean;
+  itemList: VaultItem[];
+  activeTotal: number;
+  selectedIds: Set<number>;
+  selectionMode: boolean;
+  previewId: number | null;
+  density: VaultGridDensity;
+  hasNextPage: boolean;
+  isFetchingNextPage: boolean;
+  onRetry: () => void;
+  onPreviewStart: (id: number) => void;
+  onPreviewStop: (id: number) => void;
+  onToggleSelect: (id: number) => void;
+  onOpenIndex: (index: number) => void;
+  onLoadMore: () => void;
+}>) {
+  const { t } = useTranslation();
+  if (isError) {
+    return (
+      <Alert color="red" variant="light">
+        <Stack gap="xs" align="flex-start">
+          <Text size="sm">{t("vault.loadError")}</Text>
+          <Button size="xs" variant="light" color="red" onClick={onRetry}>
+            {t("vault.retryBtn")}
+          </Button>
+        </Stack>
+      </Alert>
+    );
+  }
+  if (isPending) {
+    return (
+      <Text size="sm" c="dimmed" className={classes.empty}>
+        {t("vault.loading")}
+      </Text>
+    );
+  }
+  if (itemList.length === 0) {
+    return (
+      <Text size="sm" c="dimmed" className={classes.empty}>
+        {inTrash ? t("vault.emptyTrash") : isAllView ? t("vault.emptySpace") : t("vault.emptyAlbum")}
+      </Text>
+    );
+  }
+  return (
+    <>
+      <VaultGridList
+        items={itemList}
+        selectedIds={selectedIds}
+        selectionMode={selectionMode}
+        previewId={previewId}
+        density={density}
+        onPreviewStart={onPreviewStart}
+        onPreviewStop={onPreviewStop}
+        onToggleSelect={onToggleSelect}
+        onOpenIndex={onOpenIndex}
+      />
+      <VaultPaginationFooter
+        loaded={itemList.length}
+        total={activeTotal}
+        hasNextPage={hasNextPage}
+        isFetchingNextPage={isFetchingNextPage}
+        onLoadMore={onLoadMore}
+      />
+    </>
+  );
+}
 
 /** Square tile grid for private space items when grid mode is active. */
 export function VaultGridList({
@@ -44,6 +152,56 @@ export function VaultGridList({
         />
       ))}
     </div>
+  );
+}
+
+/** Pagination footer for vault grids with automatic scroll loading and explicit Load more button. */
+export function VaultPaginationFooter({
+  loaded,
+  total,
+  hasNextPage,
+  isFetchingNextPage,
+  onLoadMore,
+}: Readonly<{
+  loaded: number;
+  total: number;
+  hasNextPage: boolean;
+  isFetchingNextPage: boolean;
+  onLoadMore: () => void;
+}>) {
+  const { t } = useTranslation();
+  const sentinelRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!hasNextPage || isFetchingNextPage) return;
+    if (typeof IntersectionObserver === "undefined") return;
+    const el = sentinelRef.current;
+    if (!el) return;
+    const observer = new IntersectionObserver(
+      entries => {
+        if (entries.some(entry => entry.isIntersecting)) {
+          onLoadMore();
+        }
+      },
+      { rootMargin: "240px" }
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [hasNextPage, isFetchingNextPage, onLoadMore]);
+
+  if (loaded === 0 && !hasNextPage) return null;
+
+  return (
+    <Group justify="center" gap="sm" py="xs" ref={sentinelRef}>
+      <Text size="xs" c="dimmed">
+        {t("vault.loadedCount", { loaded, total })}
+      </Text>
+      {hasNextPage ? (
+        <Button size="xs" variant="light" loading={isFetchingNextPage} onClick={onLoadMore}>
+          {t("vault.loadMore")}
+        </Button>
+      ) : null}
+    </Group>
   );
 }
 

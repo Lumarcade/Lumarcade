@@ -1,4 +1,11 @@
-import { endpoints, pollWhile, vaultKeys, type VaultAIRestoreJobStatus } from "@librephotos/api-client";
+import {
+  endpoints,
+  POLL_VAULT_DUPLICATES_MS,
+  pollWhile,
+  vaultKeys,
+  type VaultAIRestoreJobStatus,
+  type VaultDuplicatesResponse,
+} from "@librephotos/api-client";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiClient } from "../api";
 import { mutationErrorMeta, type MutationErrorOptions } from "../mutationErrors";
@@ -8,11 +15,19 @@ function useRefreshVaultSandbox() {
   return () => queryClient.invalidateQueries({ queryKey: vaultKeys.all });
 }
 
+const duplicatesRefetchInterval = pollWhile<VaultDuplicatesResponse>(
+  data => Boolean(data.scanning),
+  false,
+  POLL_VAULT_DUPLICATES_MS
+);
+
 export const useVaultDuplicatesQuery = (grant: string, enabled = true) =>
   useQuery({
     queryKey: vaultKeys.duplicates(grant),
     queryFn: () => endpoints.fetchVaultDuplicates(apiClient, grant),
     enabled: enabled && grant !== "",
+    refetchInterval: duplicatesRefetchInterval,
+    refetchIntervalInBackground: false,
   });
 
 export const useResolveVaultDuplicatesMutation = (grant: string, options: MutationErrorOptions = {}) => {

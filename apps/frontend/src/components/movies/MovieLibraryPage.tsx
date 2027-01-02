@@ -1,21 +1,7 @@
-import type { MovieItem } from "@librephotos/api-client";
-import {
-  Alert,
-  Badge,
-  Box,
-  Button,
-  Group,
-  Image,
-  Progress,
-  SegmentedControl,
-  Select,
-  SimpleGrid,
-  Stack,
-  Text,
-  TextInput,
-  Title,
-} from "@mantine/core";
-import { IconFolder, IconMovie, IconPlayerPlay, IconRefresh, IconSearch, IconSparkles } from "@tabler/icons-react";
+import type { MovieItem, MovieScanResponse } from "@librephotos/api-client";
+import { Alert, Badge, Box, Button, Group, Image, Progress, SimpleGrid, Stack, Text, Title } from "@mantine/core";
+import { useDebouncedValue } from "@mantine/hooks";
+import { IconAlertCircle, IconFolder, IconMovie, IconPlayerPlay } from "@tabler/icons-react";
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -28,10 +14,21 @@ import {
   useUpdateMovieConfigMutation,
 } from "../../api_client/movies";
 import { notification } from "../../service/notifications";
-import { ContentCard } from "../common/surfaces/ContentCard";
 import { MediaCard } from "../common/surfaces/MediaCard";
 import { PageBody } from "../PageBody";
 import { PageHeader } from "../PageHeader";
+import { MovieFilterBar, MoviePaginationBar, MovieSetupCard } from "./MovieLibraryControls";
+
+const MOVIE_SEARCH_DEBOUNCE_MS = 300;
+const MOVIE_PAGE_SIZE = 48;
+
+function notifyScanResult(res: MovieScanResponse, t: ReturnType<typeof useTranslation>["t"]): void {
+  if (res.incomplete || res.skipped_prune) {
+    notification.warning(t("movies.scanIncompleteWarning", { scanned: res.scanned, added: res.added }));
+  } else {
+    notification.info(t("movies.scanDone", { scanned: res.scanned, added: res.added }));
+  }
+}
 
 function progressPercent(movie: MovieItem): number {
   if (!movie.duration_sec || movie.duration_sec <= 0) return 0;
@@ -113,16 +110,25 @@ export function MovieLibraryPage() {
 
   const [setupPath, setSetupPath] = useState("");
   const [search, setSearch] = useState("");
+  const [debouncedSearch] = useDebouncedValue(search, MOVIE_SEARCH_DEBOUNCE_MS);
   const [year, setYear] = useState<string | null>(null);
   const [genre, setGenre] = useState<string | null>(null);
   const [folderFilter, setFolderFilter] = useState<string | null>(null);
   const [viewMode, setViewMode] = useState<"all" | "folders">("all");
 
-  const { data, isLoading } = useMoviesQuery({
-    q: search.trim() || undefined,
+  const trimmedQuery = debouncedSearch.trim();
+  const filterKey = `${trimmedQuery}|${year ?? ""}|${genre ?? ""}|${folderFilter ?? ""}`;
+  const [pageState, setPageState] = useState<{ key: string; page: number }>({ key: filterKey, page: 1 });
+  const page = pageState.key === filterKey ? pageState.page : 1;
+  const setPage = (next: number) => setPageState({ key: filterKey, page: next });
+
+  const { data, isLoading, isFetching, isError, refetch } = useMoviesQuery({
+    q: trimmedQuery || undefined,
     year: year ?? undefined,
     genre: genre ?? undefined,
     folder: folderFilter ?? undefined,
+    page,
+    page_size: MOVIE_PAGE_SIZE,
   });
 
   const handleSaveAndScan = () => {
@@ -133,8 +139,9 @@ export function MovieLibraryPage() {
       {
         onSuccess: () => {
           scanMovies.mutate(undefined, {
-            onSuccess: res => {
-              notification.info(t("movies.scanDone", { scanned: res.scanned, added: res.added }));
+            onSuccess: res => notifyScanResult(res, t),
+            onError: () => {
+              notification.requestFailed(t("movies.title"), t("movies.scanError"));
             },
           });
         },
@@ -147,9 +154,7 @@ export function MovieLibraryPage() {
 
   const handleRescan = () => {
     scanMovies.mutate(undefined, {
-      onSuccess: res => {
-        notification.info(t("movies.scanDone", { scanned: res.scanned, added: res.added }));
-      },
+      onSuccess: res => notifyScanResult(res, t),
       onError: () => {
         notification.requestFailed(t("movies.title"), t("movies.scanError"));
       },
@@ -172,6 +177,10 @@ export function MovieLibraryPage() {
   };
 
   const items = data?.items ?? [];
+  const total = data?.total ?? items.length;
+  const pageSize = data?.page_size && data.page_size > 0 ? data.page_size : MOVIE_PAGE_SIZE;
+  const totalPages = Math.max(1, Math.ceil(total / pageSize));
+  const hasMore = data?.has_more ?? page < totalPages;
   const continueWatching = data?.continue_watching ?? [];
   const folders = data?.folders ?? [];
   const years = (data?.years ?? []).map(y => ({ value: String(y), label: String(y) }));
@@ -190,124 +199,68 @@ export function MovieLibraryPage() {
       <PageHeader title={t("movies.title")} subtitle={t("movies.subtitle")} />
       <PageBody gap="lg">
         {isUnconfigured ? (
-          <ContentCard data-testid="movie-setup-card">
-            <Stack gap="sm">
-              <Group gap="xs">
-                <IconMovie size={20} />
-                <Title order={4}>{t("movies.setupTitle")}</Title>
-              </Group>
-              <Text size="sm" c="dimmed">
-                {t("movies.setupDesc")}
-              </Text>
-              <Group align="flex-end" wrap="wrap">
-                <TextInput
-                  label={t("movies.rootPathLabel")}
-                  placeholder={t("movies.rootPathPlaceholder")}
-                  value={setupPath}
-                  onChange={e => setSetupPath(e.currentTarget.value)}
-                  style={{ flex: "1 1 320px" }}
-                />
-                <Button
-                  leftSection={<IconRefresh size={16} />}
-                  loading={updateConfig.isPending || scanMovies.isPending}
-                  onClick={handleSaveAndScan}
-                >
-                  {t("movies.saveAndScan")}
-                </Button>
-              </Group>
-            </Stack>
-          </ContentCard>
+          <MovieSetupCard
+            setupPath={setupPath}
+            loading={updateConfig.isPending || scanMovies.isPending}
+            onPathChange={setSetupPath}
+            onSaveAndScan={handleSaveAndScan}
+          />
         ) : (
           <>
-            <Group justify="space-between" wrap="wrap" gap="sm">
-              <Group gap="xs" wrap="wrap">
-                <TextInput
-                  placeholder={t("movies.searchPlaceholder")}
-                  leftSection={<IconSearch size={15} />}
-                  value={search}
-                  onChange={e => setSearch(e.currentTarget.value)}
-                  w={220}
-                />
-                <Select
-                  placeholder={t("movies.yearFilter")}
-                  data={years}
-                  value={year}
-                  onChange={setYear}
-                  clearable
-                  w={110}
-                />
-                <Select
-                  placeholder={t("movies.genreFilter")}
-                  data={genres}
-                  value={genre}
-                  onChange={setGenre}
-                  clearable
-                  w={120}
-                />
-                {folders.length > 0 && (
-                  <Select
-                    placeholder={t("movies.folderFilter")}
-                    data={folders}
-                    value={folderFilter}
-                    onChange={setFolderFilter}
-                    clearable
-                    w={160}
-                  />
-                )}
-              </Group>
+            <MovieFilterBar
+              search={search}
+              onSearchChange={setSearch}
+              year={year}
+              onYearChange={setYear}
+              years={years}
+              genre={genre}
+              onGenreChange={setGenre}
+              genres={genres}
+              folderFilter={folderFilter}
+              onFolderChange={setFolderFilter}
+              folders={folders}
+              viewMode={viewMode}
+              onViewModeChange={setViewMode}
+              scanning={scanMovies.isPending}
+              scraping={scrapeMovies.isPending}
+              onRescan={handleRescan}
+              onScrape={handleScrape}
+            />
 
-              <Group gap="xs" wrap="wrap">
-                <SegmentedControl
-                  size="xs"
-                  value={viewMode}
-                  onChange={val => setViewMode(val === "folders" ? "folders" : "all")}
-                  data={[
-                    { value: "all", label: t("movies.viewAll") },
-                    { value: "folders", label: t("movies.viewFolders") },
-                  ]}
-                />
-                <Button
-                  size="xs"
-                  variant="light"
-                  leftSection={<IconRefresh size={14} />}
-                  loading={scanMovies.isPending}
-                  onClick={handleRescan}
-                >
-                  {t("movies.rescan")}
-                </Button>
-                <Button
-                  size="xs"
-                  variant="light"
-                  leftSection={<IconSparkles size={14} />}
-                  loading={scrapeMovies.isPending}
-                  onClick={handleScrape}
-                >
-                  {t("movies.scrape")}
-                </Button>
-              </Group>
-            </Group>
+            {!isError &&
+              continueWatching.length > 0 &&
+              !trimmedQuery &&
+              !year &&
+              !genre &&
+              !folderFilter &&
+              page === 1 && (
+                <Stack gap="xs">
+                  <Group gap="xs">
+                    <IconPlayerPlay size={18} />
+                    <Title order={4}>{t("movies.continueWatching")}</Title>
+                  </Group>
+                  <SimpleGrid cols={{ base: 2, sm: 3, md: 5 }} spacing="md">
+                    {continueWatching.slice(0, 5).map(movie => (
+                      <MoviePosterCard key={`cw-${movie.id}`} movie={movie} />
+                    ))}
+                  </SimpleGrid>
+                </Stack>
+              )}
 
-            {continueWatching.length > 0 && !search && !year && !genre && !folderFilter && (
-              <Stack gap="xs">
-                <Group gap="xs">
-                  <IconPlayerPlay size={18} />
-                  <Title order={4}>{t("movies.continueWatching")}</Title>
-                </Group>
-                <SimpleGrid cols={{ base: 2, sm: 3, md: 5 }} spacing="md">
-                  {continueWatching.slice(0, 5).map(movie => (
-                    <MoviePosterCard key={`cw-${movie.id}`} movie={movie} />
-                  ))}
-                </SimpleGrid>
-              </Stack>
-            )}
-
-            {!isLoading && items.length === 0 && (
+            {isError ? (
+              <Alert color="red" variant="light" icon={<IconAlertCircle size={16} />} data-testid="movies-error-alert">
+                <Stack gap="xs" align="flex-start">
+                  <Text size="sm">{t("movies.loadError")}</Text>
+                  <Button size="xs" variant="light" color="red" loading={isFetching} onClick={() => void refetch()}>
+                    {t("movies.retryBtn")}
+                  </Button>
+                </Stack>
+              </Alert>
+            ) : !isLoading && items.length === 0 ? (
               <Alert icon={<IconMovie size={16} />} variant="light">
                 {t("movies.empty")}
               </Alert>
-            )}
-
-            {viewMode === "all" ? (
+            ) : viewMode === "all" ? (
               <SimpleGrid cols={{ base: 2, sm: 3, md: 5 }} spacing="md">
                 {items.map(movie => (
                   <MoviePosterCard key={movie.id} movie={movie} />
@@ -332,6 +285,17 @@ export function MovieLibraryPage() {
                   </Stack>
                 ))}
               </Stack>
+            )}
+
+            {!isError && (
+              <MoviePaginationBar
+                page={page}
+                pageSize={pageSize}
+                total={total}
+                hasMore={hasMore}
+                isFetching={isFetching}
+                onPageChange={setPage}
+              />
             )}
           </>
         )}

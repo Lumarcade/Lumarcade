@@ -3,7 +3,7 @@ import { Alert, Progress, Stack, Text } from "@mantine/core";
 import { useDisclosure } from "@mantine/hooks";
 import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
-import { useContext, useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useCurrentUserSelfDetailsQuery } from "../../api_client/user/hooks";
 import {
@@ -13,17 +13,16 @@ import {
   usePurgeVaultItemsMutation,
   useTrashVaultItemsMutation,
   useVaultAlbumsQuery,
-  useVaultItemsQuery,
+  useVaultItemsInfiniteQuery,
   useVaultNamesQuery,
   useVaultThumbStatusQuery,
-  useVaultTrashedItemsQuery,
+  useVaultTrashedItemsInfiniteQuery,
 } from "../../api_client/vault/hooks";
 import { isPrivateDoor } from "../../util/privateDoor";
 import { useOptionalPrivacyVeil } from "../privacy/PrivacyVeilContext";
 import { PrivateDoorCovered } from "../privacy/PrivateDoorGuard";
 import { useVaultOverlayState } from "./useVaultOverlayState";
-import classes from "./VaultBrowser.module.css";
-import { VaultGridList, VaultModals, VaultSelectionOverlay } from "./VaultBrowserOverlays";
+import { mergeVaultPages, VaultGridContent, VaultModals, VaultSelectionOverlay } from "./VaultBrowserOverlays";
 import { VaultNameLookupPanel } from "./VaultNameLookupPanel";
 import { VaultRoamPanel } from "./VaultRoamPanel";
 import { VaultSandboxOverlays } from "./VaultSandboxOverlays";
@@ -60,10 +59,13 @@ function useVaultPendingThumbs(grant: string, selectedAlbumId: number | null): n
     prevRef.current = pendingThumbs;
     if (prev > 0 && pendingThumbs < prev) {
       void queryClient.invalidateQueries({ queryKey: vaultKeys.allItems(grant) });
+      void queryClient.invalidateQueries({ queryKey: vaultKeys.allItemsPages(grant) });
       if (selectedAlbumId !== null) {
         void queryClient.invalidateQueries({ queryKey: vaultKeys.items(selectedAlbumId, grant) });
+        void queryClient.invalidateQueries({ queryKey: vaultKeys.itemsPages(selectedAlbumId, grant) });
       }
       void queryClient.invalidateQueries({ queryKey: vaultKeys.trashedItems(grant) });
+      void queryClient.invalidateQueries({ queryKey: vaultKeys.trashedItemsPages(grant) });
     }
   }, [pendingThumbs, grant, selectedAlbumId, queryClient]);
   return pendingThumbs;
@@ -110,6 +112,45 @@ function VaultStatusBanners({
   );
 }
 
+function useVaultListData(
+  grant: string,
+  view: VaultView,
+  browseMode: VaultBrowseMode,
+  mediaFilter: VaultMediaFilter,
+  sortBy: VaultSortField,
+  sortOrder: VaultSortOrder
+) {
+  const selectedAlbumId = typeof view === "number" ? view : null;
+  const inTrash = view === "trash";
+  const gridModeActive = browseMode === "grid" || inTrash;
+  const listOptions = { mediaType: mediaFilter, sort: sortBy, order: sortOrder };
+  const allNames = useVaultNamesQuery(grant, "", null);
+  const allItems = useVaultItemsInfiniteQuery(
+    null,
+    grant,
+    listOptions,
+    gridModeActive && !inTrash && selectedAlbumId === null
+  );
+  const trashedItems = useVaultTrashedItemsInfiniteQuery(grant, inTrash);
+  const albumItems = useVaultItemsInfiniteQuery(
+    selectedAlbumId,
+    grant,
+    listOptions,
+    gridModeActive && !inTrash && selectedAlbumId !== null
+  );
+  const activeQuery = inTrash ? trashedItems : selectedAlbumId === null ? allItems : albumItems;
+  const itemList = useMemo(() => mergeVaultPages(activeQuery.data?.pages), [activeQuery.data?.pages]);
+  return {
+    selectedAlbumId,
+    inTrash,
+    activeQuery,
+    itemList,
+    activeTotal: activeQuery.data?.pages[0]?.count ?? itemList.length,
+    totalCount: allItems.data?.pages[0]?.count ?? allNames.data?.count ?? 0,
+    trashCount: trashedItems.data?.pages[0]?.count ?? null,
+  };
+}
+
 export function VaultBrowser({ grant, onLock }: Readonly<{ grant: string; onLock: () => void }>) {
   const { t } = useTranslation();
   const shielded = useVaultShielded(grant);
@@ -131,18 +172,16 @@ export function VaultBrowser({ grant, onLock }: Readonly<{ grant: string; onLock
   const o = useVaultOverlayState(shielded);
 
   useVaultToolLink(shielded, o.setActiveTool);
-  const selectedAlbumId = typeof view === "number" ? view : null;
-  const inTrash = view === "trash";
-  const listOptions = { mediaType: mediaFilter, sort: sortBy, order: sortOrder };
+  const { selectedAlbumId, inTrash, activeQuery, itemList, activeTotal, totalCount, trashCount } = useVaultListData(
+    grant,
+    view,
+    browseMode,
+    mediaFilter,
+    sortBy,
+    sortOrder
+  );
   const albums = useVaultAlbumsQuery(grant);
   const pendingThumbs = useVaultPendingThumbs(grant, selectedAlbumId);
-  const gridModeActive = browseMode === "grid" || inTrash;
-  const allNames = useVaultNamesQuery(grant, "", null);
-  const allItems = useVaultItemsQuery(null, gridModeActive ? grant : "", listOptions);
-  const trashedItems = useVaultTrashedItemsQuery(grant);
-  const albumGrant = gridModeActive && selectedAlbumId !== null ? grant : "";
-  const albumItems = useVaultItemsQuery(selectedAlbumId, albumGrant, listOptions);
-  const activeQuery = inTrash ? trashedItems : selectedAlbumId === null ? allItems : albumItems;
 
   const createAlbum = useCreateVaultAlbumMutation(grant, { reportsErrors: true });
   const trashItems = useTrashVaultItemsMutation(grant, { reportsErrors: true });
@@ -151,9 +190,6 @@ export function VaultBrowser({ grant, onLock }: Readonly<{ grant: string; onLock
   const deleteAlbum = useDeleteVaultAlbumMutation(grant, { reportsErrors: true });
 
   const albumList = albums.data ?? [];
-  const itemList = activeQuery.data ?? [];
-  const totalCount = gridModeActive ? (allItems.data?.length ?? 0) : (allNames.data?.count ?? 0);
-  const trashCount = trashedItems.data?.length ?? 0;
   const selectedAlbum = albumList.find(album => album.id === selectedAlbumId);
   const batchBusy = trashItems.isPending || moveOutItems.isPending || purgeItems.isPending;
 
@@ -272,21 +308,21 @@ export function VaultBrowser({ grant, onLock }: Readonly<{ grant: string; onLock
           onMoveOut={id => moveOutItems.mutate([id])}
           onPulledItem={o.setPulledItem}
         />
-      ) : activeQuery.isPending ? (
-        <Text size="sm" c="dimmed" className={classes.empty}>
-          {t("vault.loading")}
-        </Text>
-      ) : itemList.length === 0 ? (
-        <Text size="sm" c="dimmed" className={classes.empty}>
-          {inTrash ? t("vault.emptyTrash") : view === "all" ? t("vault.emptySpace") : t("vault.emptyAlbum")}
-        </Text>
       ) : (
-        <VaultGridList
-          items={itemList}
+        <VaultGridContent
+          isError={activeQuery.isError}
+          isPending={activeQuery.isPending}
+          inTrash={inTrash}
+          isAllView={view === "all"}
+          itemList={itemList}
+          activeTotal={activeTotal}
           selectedIds={o.selectedIds}
           selectionMode={o.selectionMode}
           previewId={o.previewId}
           density={density}
+          hasNextPage={Boolean(activeQuery.hasNextPage)}
+          isFetchingNextPage={Boolean(activeQuery.isFetchingNextPage)}
+          onRetry={() => void activeQuery.refetch()}
           onPreviewStart={o.setPreviewId}
           onPreviewStop={id => o.setPreviewId(cur => (cur === id ? null : cur))}
           onToggleSelect={toggleSelect}
@@ -295,6 +331,7 @@ export function VaultBrowser({ grant, onLock }: Readonly<{ grant: string; onLock
             o.setPlaying(false);
             o.setViewerIndex(index);
           }}
+          onLoadMore={() => void activeQuery.fetchNextPage()}
         />
       )}
 

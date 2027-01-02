@@ -7,9 +7,10 @@ import {
   statsKeys,
   vaultKeys,
   vaultRoamKeys,
+  type VaultItemPage,
   type VaultListOptions,
 } from "@librephotos/api-client";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { vaultUploadConcurrencyForTier } from "../../util/performanceTier";
 import { apiClient } from "../api";
 import { mutationErrorMeta, type MutationErrorOptions } from "../mutationErrors";
@@ -55,6 +56,8 @@ export const useVaultAlbumsQuery = (grant: string) =>
     enabled: grant !== "",
   });
 
+export const VAULT_PAGE_SIZE = 200;
+
 export const useVaultItemsQuery = (albumId: number | null, grant: string, options?: VaultListOptions) =>
   useQuery({
     queryKey: albumId === null ? vaultKeys.allItems(grant, options) : vaultKeys.items(albumId, grant, options),
@@ -65,11 +68,53 @@ export const useVaultItemsQuery = (albumId: number | null, grant: string, option
     enabled: grant !== "",
   });
 
-export const useVaultTrashedItemsQuery = (grant: string) =>
+export const useVaultItemsInfiniteQuery = (
+  albumId: number | null,
+  grant: string,
+  options?: VaultListOptions,
+  enabled = true,
+  pageSize = VAULT_PAGE_SIZE
+) =>
+  useInfiniteQuery<VaultItemPage>({
+    queryKey:
+      albumId === null
+        ? vaultKeys.allItemsPages(grant, options, pageSize)
+        : vaultKeys.itemsPages(albumId, grant, options, pageSize),
+    queryFn: ({ pageParam, signal }) => {
+      const page = typeof pageParam === "number" && pageParam > 0 ? pageParam : 1;
+      const reqOptions = { ...options, page, pageSize, signal };
+      return albumId === null
+        ? endpoints.fetchVaultItemsPage(apiClient, grant, reqOptions)
+        : endpoints.fetchVaultAlbumItemsPage(apiClient, albumId, grant, reqOptions);
+    },
+    initialPageParam: 1,
+    getNextPageParam: (lastPage, _allPages, lastPageParam) =>
+      lastPage.next === null
+        ? undefined
+        : (lastPage.page ?? (typeof lastPageParam === "number" ? lastPageParam : 1)) + 1,
+    enabled: enabled && grant !== "",
+  });
+
+export const useVaultTrashedItemsQuery = (grant: string, enabled = true) =>
   useQuery({
     queryKey: vaultKeys.trashedItems(grant),
     queryFn: () => endpoints.fetchVaultTrashedItems(apiClient, grant),
-    enabled: grant !== "",
+    enabled: enabled && grant !== "",
+  });
+
+export const useVaultTrashedItemsInfiniteQuery = (grant: string, enabled = true, pageSize = VAULT_PAGE_SIZE) =>
+  useInfiniteQuery<VaultItemPage>({
+    queryKey: vaultKeys.trashedItemsPages(grant, pageSize),
+    queryFn: ({ pageParam, signal }) => {
+      const page = typeof pageParam === "number" && pageParam > 0 ? pageParam : 1;
+      return endpoints.fetchVaultTrashedItemsPage(apiClient, grant, { page, pageSize, signal });
+    },
+    initialPageParam: 1,
+    getNextPageParam: (lastPage, _allPages, lastPageParam) =>
+      lastPage.next === null
+        ? undefined
+        : (lastPage.page ?? (typeof lastPageParam === "number" ? lastPageParam : 1)) + 1,
+    enabled: enabled && grant !== "",
   });
 
 export const useVaultNamesQuery = (grant: string, query: string, albumId: number | null) =>

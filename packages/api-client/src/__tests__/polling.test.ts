@@ -5,9 +5,12 @@ import {
   invalidateAfter,
   POLL_ACTIVE_MS,
   POLL_IDLE_MS,
+  POLL_PENDING_FOLDER_MAX_MS,
+  POLL_PENDING_FOLDER_MS,
   PollTimeoutError,
   pollUntil,
   pollWhile,
+  pollWhileBackoff,
 } from "../polling";
 
 beforeEach(() => {
@@ -35,6 +38,30 @@ describe("pollWhile", () => {
     expect(untilDone({ state: { data: { done: false } } })).toBe(POLL_ACTIVE_MS);
     expect(untilDone({ state: { data: { done: true } } })).toBe(false);
     expect(untilDone({ state: { data: undefined } })).toBe(false);
+  });
+
+  it("uses custom active interval when provided", () => {
+    const slow = pollWhile<{ scanning: boolean }>(state => state.scanning, false, 2500);
+    expect(slow({ state: { data: { scanning: true } } })).toBe(2500);
+    expect(slow({ state: { data: { scanning: false } } })).toBe(false);
+  });
+});
+
+describe("pollWhileBackoff", () => {
+  it("starts at base interval, backs off while unchanged, resets on change, and stops when inactive", () => {
+    const interval = pollWhileBackoff<{ items: string[] }>(
+      data => data.items.length > 0,
+      data => data.items.join(","),
+      { baseMs: POLL_PENDING_FOLDER_MS, maxMs: POLL_PENDING_FOLDER_MAX_MS, idleMs: false },
+    );
+
+    expect(interval({ state: { data: undefined } })).toBe(false);
+    expect(interval({ state: { data: { items: ["a"] } } })).toBe(8000);
+    expect(interval({ state: { data: { items: ["a"] } } })).toBe(12000);
+    expect(interval({ state: { data: { items: ["a"] } } })).toBe(20000);
+    expect(interval({ state: { data: { items: ["a"] } } })).toBe(20000);
+    expect(interval({ state: { data: { items: ["b"] } } })).toBe(8000);
+    expect(interval({ state: { data: { items: [] } } })).toBe(false);
   });
 });
 

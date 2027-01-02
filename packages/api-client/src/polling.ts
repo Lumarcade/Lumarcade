@@ -6,12 +6,18 @@
 
 /** Something is running and the user is watching its progress. */
 export const POLL_ACTIVE_MS = 2000;
+/** Async vault duplicate snapshot polling cadence. */
+export const POLL_VAULT_DUPLICATES_MS = 2500;
 /** A long archive build. Checked less often than a progress bar: each check is a request. */
 export const POLL_ARCHIVE_MS = 3000;
 export const POLL_DRIVES_MS = 4000;
-export const POLL_PHOTO_DRIVE_MS = 30000;
 /** The server is down or still starting (#2310): ask whether it serves again. */
 export const POLL_BACKEND_STATUS_MS = 5000;
+/** Pending folder strip base interval when uningested items exist. */
+export const POLL_PENDING_FOLDER_MS = 8000;
+/** Pending folder strip max backoff interval while the list stays unchanged. */
+export const POLL_PENDING_FOLDER_MAX_MS = 20000;
+export const POLL_PHOTO_DRIVE_MS = 30000;
 /** Nothing is running: only notice that something started (another tab, a scheduled job). */
 export const POLL_IDLE_MS = 15000;
 /** Waiting for something that takes hours, like a first library to be processed. */
@@ -22,14 +28,55 @@ const INVALIDATE_SETTLE_MS = 100;
 type PollableQuery<TData> = { state: { data: TData | undefined } };
 
 /**
- * A refetchInterval that polls every POLL_ACTIVE_MS while isActive(data) holds, and every idleMs
- * otherwise (false stops polling). Nothing is polled before the first answer, so a failing request
- * (a missing job, a 404) is not retried on the active cadence.
+ * A refetchInterval that polls every activeMs (default POLL_ACTIVE_MS) while isActive(data) holds,
+ * and every idleMs otherwise (false stops polling). Nothing is polled before the first answer, so
+ * a failing request (a missing job, a 404) is not retried on the active cadence.
  */
-export function pollWhile<TData>(isActive: (data: TData) => boolean, idleMs: number | false = POLL_IDLE_MS) {
+export function pollWhile<TData>(
+  isActive: (data: TData) => boolean,
+  idleMs: number | false = POLL_IDLE_MS,
+  activeMs: number = POLL_ACTIVE_MS,
+) {
   return (query: PollableQuery<TData>): number | false => {
     const { data } = query.state;
-    return data !== undefined && isActive(data) ? POLL_ACTIVE_MS : idleMs;
+    return data !== undefined && isActive(data) ? activeMs : idleMs;
+  };
+}
+
+/**
+ * A refetchInterval that starts at baseMs while isActive(data) holds and backs off up to maxMs
+ * when getSignature(data) stays unchanged across consecutive polls. Stops (returns idleMs) when
+ * inactive or before the first response.
+ */
+export function pollWhileBackoff<TData>(
+  isActive: (data: TData) => boolean,
+  getSignature: (data: TData) => string,
+  options: { baseMs?: number; maxMs?: number; idleMs?: number | false } = {},
+) {
+  const {
+    baseMs = POLL_PENDING_FOLDER_MS,
+    maxMs = POLL_PENDING_FOLDER_MAX_MS,
+    idleMs = false,
+  } = options;
+  let lastSignature: string | null = null;
+  let unchangedCount = 0;
+  return (query: PollableQuery<TData>): number | false => {
+    const { data } = query.state;
+    if (data === undefined || !isActive(data)) {
+      lastSignature = null;
+      unchangedCount = 0;
+      return idleMs;
+    }
+    const signature = getSignature(data);
+    if (signature === lastSignature) {
+      unchangedCount += 1;
+    } else {
+      lastSignature = signature;
+      unchangedCount = 0;
+    }
+    if (unchangedCount === 0) return baseMs;
+    if (unchangedCount === 1) return Math.min(maxMs, Math.round(baseMs * 1.5));
+    return maxMs;
   };
 }
 

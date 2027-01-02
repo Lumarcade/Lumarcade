@@ -648,11 +648,15 @@ const reviewRoot = ["contentReview"] as const;
 export const reviewKeys = {
   all: reviewRoot,
   aigc: () => [...reviewRoot, "aigc"] as const,
-  aigcList: (minScore: number, status: string, page: number) =>
-    [...reviewRoot, "aigc", minScore, status, page] as const,
+  aigcList: (minScore: number, status: string, page: number, pageSize?: number) =>
+    pageSize !== undefined
+      ? ([...reviewRoot, "aigc", minScore, status, page, pageSize] as const)
+      : ([...reviewRoot, "aigc", minScore, status, page] as const),
   nsfw: () => [...reviewRoot, "nsfw"] as const,
-  nsfwList: (minScore: number, status: string, page: number) =>
-    [...reviewRoot, "nsfw", minScore, status, page] as const,
+  nsfwList: (minScore: number, status: string, page: number, pageSize?: number) =>
+    pageSize !== undefined
+      ? ([...reviewRoot, "nsfw", minScore, status, page, pageSize] as const)
+      : ([...reviewRoot, "nsfw", minScore, status, page] as const),
   settings: () => [...reviewRoot, "settings"] as const,
 };
 
@@ -789,6 +793,30 @@ export const vaultKeys = {
   /** Items in the private space's own trash. */
   trashedItems: (grant: string) =>
     [...vaultRoot, "trashedItems", grant] as const,
+  /** Paginated items of one vault album (kept separate from flat array cache). */
+  itemsPages: (
+    albumId: number,
+    grant: string,
+    options?: { mediaType?: string; sort?: string; order?: string },
+    pageSize?: number,
+  ) =>
+    options || pageSize !== undefined
+      ? ([...vaultRoot, "itemsPages", albumId, grant, options ?? {}, pageSize ?? 200] as const)
+      : ([...vaultRoot, "itemsPages", albumId, grant] as const),
+  /** Paginated items across all albums (kept separate from flat array cache). */
+  allItemsPages: (
+    grant: string,
+    options?: { mediaType?: string; sort?: string; order?: string },
+    pageSize?: number,
+  ) =>
+    options || pageSize !== undefined
+      ? ([...vaultRoot, "allItemsPages", grant, options ?? {}, pageSize ?? 200] as const)
+      : ([...vaultRoot, "allItemsPages", grant] as const),
+  /** Paginated items in the private space's trash (kept separate from flat array cache). */
+  trashedItemsPages: (grant: string, pageSize?: number) =>
+    pageSize !== undefined
+      ? ([...vaultRoot, "trashedItemsPages", grant, pageSize] as const)
+      : ([...vaultRoot, "trashedItemsPages", grant] as const),
   /** Pure-text item names without thumbnails or signed URLs. */
   names: (grant: string, query: string, albumId: number | null) =>
     [...vaultRoot, "names", grant, query, albumId] as const,

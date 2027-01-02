@@ -115,6 +115,9 @@ export const VaultDuplicatesResponse = z.object({
   groups: z.array(VaultDuplicateGroup),
   total_groups: z.number(),
   total_reclaimable_size: z.number(),
+  scanning: z.boolean().optional(),
+  scanned_count: z.number().optional(),
+  total_candidates: z.number().optional(),
 });
 export type VaultDuplicatesResponse = z.infer<typeof VaultDuplicatesResponse>;
 

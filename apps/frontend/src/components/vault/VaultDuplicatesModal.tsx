@@ -1,4 +1,4 @@
-import { Alert, Badge, Button, Group, Modal, SimpleGrid, Stack, Text } from "@mantine/core";
+import { Alert, Badge, Button, Group, Modal, Progress, SimpleGrid, Stack, Text } from "@mantine/core";
 import { IconCheck, IconCopy, IconPhoto, IconTrash } from "@tabler/icons-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -28,6 +28,10 @@ export function VaultDuplicatesModal({ opened, onClose, grant }: Props) {
 
   const groups = duplicates.data?.groups ?? [];
   const totalReclaimable = duplicates.data?.total_reclaimable_size ?? 0;
+  const scanning = Boolean(duplicates.data?.scanning);
+  const scannedCount = duplicates.data?.scanned_count ?? 0;
+  const totalCandidates = duplicates.data?.total_candidates ?? 0;
+  const scanPercent = totalCandidates > 0 ? Math.min(100, Math.round((scannedCount / totalCandidates) * 100)) : 100;
 
   const resolveGroup = (groupItems: { id: number }[], keepId: number) => {
     const trashIds = groupItems.map(i => i.id).filter(id => id !== keepId);
@@ -71,10 +75,33 @@ export function VaultDuplicatesModal({ opened, onClose, grant }: Props) {
           </Alert>
         ) : null}
 
-        {duplicates.isPending ? (
+        {duplicates.isError ? (
+          <Alert color="red" variant="light">
+            <Stack gap="xs" align="flex-start">
+              <Text size="sm">{t("vault.duplicatesLoadError")}</Text>
+              <Button size="xs" variant="light" color="red" onClick={() => void duplicates.refetch()}>
+                {t("vault.retryBtn")}
+              </Button>
+            </Stack>
+          </Alert>
+        ) : duplicates.isPending ? (
           <Text size="sm" c="dimmed" ta="center" py="lg">
             {t("vault.loading")}
           </Text>
+        ) : scanning ? (
+          <Panel p="md">
+            <Stack gap="xs">
+              <Text size="sm" fw={600}>
+                {t("vault.duplicatesScanningTitle")}
+              </Text>
+              <Progress value={scanPercent} animated striped={totalCandidates === 0} />
+              <Text size="xs" c="dimmed">
+                {totalCandidates > 0
+                  ? t("vault.duplicatesScanningProgress", { scanned: scannedCount, total: totalCandidates })
+                  : t("vault.duplicatesScanningHint")}
+              </Text>
+            </Stack>
+          </Panel>
         ) : groups.length === 0 ? (
           <Text size="sm" c="dimmed" ta="center" py="lg">
             {t("vault.duplicatesEmpty")}
