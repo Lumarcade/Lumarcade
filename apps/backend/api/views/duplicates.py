@@ -11,6 +11,7 @@ Duplicates are separate from Stacks because they have different purposes:
 """
 
 import logging
+from typing import Any
 from uuid import UUID
 
 from django.core.exceptions import ObjectDoesNotExist
@@ -49,8 +50,28 @@ from api.serializers.duplicate import (
     RevertDuplicateResponseSerializer,
 )
 from api.serializers.photo_groups import UnlinkGroupResponseSerializer
+from api.vault.models import VaultItem
 
 logger = logging.getLogger(__name__)
+
+
+def _vault_linked_photo_q(photo_ref: str = "pk") -> Exists:
+    return Exists(VaultItem.objects.filter(photo_id=OuterRef(photo_ref)))
+
+
+def _visible_kept_photo(
+    photo: Photo | None, vault_linked_ids: set[Any] | None = None
+) -> Photo | None:
+    if photo is None:
+        return None
+    if photo.out_of_library or photo.removed or photo.hidden:
+        return None
+    if vault_linked_ids is not None:
+        if photo.pk in vault_linked_ids:
+            return None
+    elif VaultItem.objects.filter(photo_id=photo.pk).exists():
+        return None
+    return photo
 
 
 def _shown_photo_count() -> Count:
@@ -62,6 +83,7 @@ def _shown_photo_count() -> Count:
         filter=Q(photos__removed=False)
         & Q(photos__out_of_library=False)
         & Q(photos__hidden=False)
+        & ~_vault_linked_photo_q("photos")
         & (Q(photos__in_trashcan=False) | Q(Exists(trashed_by_the_group))),
     )
 
@@ -109,11 +131,26 @@ class DuplicateListView(PaginatedViewMixin, APIView):
         duplicates = duplicates.filter(photos_count__gte=2)
 
         # Serialize manually to include nested photo data
+        page = list(self.paginate_queryset(duplicates))
+        kept_ids = [d.kept_photo_id for d in page if d.kept_photo_id is not None]
+        vault_linked_kept_ids = (
+            set(
+                VaultItem.objects.filter(photo_id__in=kept_ids).values_list(
+                    "photo_id", flat=True
+                )
+            )
+            if kept_ids
+            else set()
+        )
         results: list[dict[str, object]] = []
-        for duplicate in self.paginate_queryset(duplicates):
-            photos = duplicate.photos.filter(
-                out_of_library=False, removed=False, hidden=False
-            )[:4]  # Preview first 4 photos
+        for duplicate in page:
+            photos = (
+                duplicate.photos.filter(
+                    out_of_library=False, removed=False, hidden=False
+                )
+                .exclude(_vault_linked_photo_q())[:4]
+            )  # Preview first 4 photos
+            kept = _visible_kept_photo(duplicate.kept_photo, vault_linked_kept_ids)
             # photos_count is the Count() annotated in the queryset above; the
             # type checker does not see annotated attributes.
             photos_count: int = getattr(duplicate, "photos_count")
@@ -132,13 +169,13 @@ class DuplicateListView(PaginatedViewMixin, APIView):
                     "user_tags": list(duplicate.user_tags or []),
                     "created_at": duplicate.created_at,
                     "kept_photo": {
-                        "image_hash": duplicate.kept_photo.image_hash,
-                        "thumbnail_url": f"/media/square_thumbnails/{duplicate.kept_photo.image_hash}"
-                        if hasattr(duplicate.kept_photo, "thumbnail")
-                        and duplicate.kept_photo.thumbnail.square_thumbnail
+                        "image_hash": kept.image_hash,
+                        "thumbnail_url": f"/media/square_thumbnails/{kept.image_hash}"
+                        if hasattr(kept, "thumbnail")
+                        and kept.thumbnail.square_thumbnail
                         else None,
                     }
-                    if duplicate.kept_photo
+                    if kept
                     else None,
                     "preview_photos": [
                         {
@@ -180,8 +217,10 @@ class DuplicateDetailView(APIView):
             .exclude(removed=True)
             .exclude(out_of_library=True)
             .exclude(hidden=True)
+            .exclude(_vault_linked_photo_q())
             .select_related("thumbnail", "main_file", "metadata")
         )
+        kept = _visible_kept_photo(duplicate.kept_photo)
 
         photo_data = []
         for p in photos:
@@ -213,7 +252,7 @@ class DuplicateDetailView(APIView):
                 "size": p.size,
                 "camera": camera,
                 "exif_timestamp": p.exif_timestamp,
-                "is_kept": p.pk == duplicate.kept_photo_id,
+                "is_kept": kept is not None and p.pk == kept.pk,
                 "video": bool(p.video),
                 "video_length": video_length,
                 "file_path": p.main_file.path if p.main_file else None,
@@ -245,9 +284,7 @@ class DuplicateDetailView(APIView):
                 "user_tags": list(duplicate.user_tags or []),
                 "created_at": duplicate.created_at,
                 "updated_at": duplicate.updated_at,
-                "kept_photo_hash": duplicate.kept_photo.image_hash
-                if duplicate.kept_photo
-                else None,
+                "kept_photo_hash": kept.image_hash if kept else None,
                 "suggested_photo_id": str(suggested_photo.id)
                 if suggested_photo
                 else None,
@@ -262,7 +299,11 @@ class DuplicateDetailView(APIView):
 def _photo_to_keep(
     duplicate: Duplicate, keep_photo_id: UUID | None, keep_photo_hash: str | None
 ) -> Photo:
-    photos = duplicate.photos.order_by("in_trashcan", "removed", "pk")
+    photos = (
+        duplicate.photos.filter(out_of_library=False, removed=False, hidden=False)
+        .exclude(_vault_linked_photo_q())
+        .order_by("in_trashcan", "removed", "pk")
+    )
     if keep_photo_id is not None:
         photos = photos.filter(pk=keep_photo_id)
     else:

@@ -1218,6 +1218,10 @@ class DeletePhotos(APIView):
             query_params["in_trashcan"] = True
 
             photos_qs = build_photo_queryset(user, query_params).filter(listed_q())
+            if not private_door_open():
+                photos_qs = photos_qs.filter(out_of_library=False).exclude(
+                    _vault_linked_photo_q()
+                )
             left_out = set(excluded_hashes)
 
             trashed_before = data.get("trashed_before")
@@ -1264,7 +1268,12 @@ class DeletePhotos(APIView):
         # A key is a photo's image_hash, or its id (PhotoKeys).
         keys = PhotoKeys(data["image_hashes"])
         image_hashes = keys.keys
-        photos = list(Photo.objects.owned_by(user).filter(keys.q(), in_trashcan=True))
+        photos_qs = Photo.objects.owned_by(user).filter(
+            keys.q(), in_trashcan=True, out_of_library=private_door_open()
+        )
+        if not private_door_open():
+            photos_qs = photos_qs.exclude(_vault_linked_photo_q())
+        photos = list(photos_qs)
         found = {keys.key_of(photo.pk, photo.image_hash) for photo in photos}
         removal = remove_photos(photos)
         failed = {

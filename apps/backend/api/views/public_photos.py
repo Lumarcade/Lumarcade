@@ -2,7 +2,7 @@ import uuid
 from typing import Any
 
 from django.db import transaction
-from django.db.models import QuerySet
+from django.db.models import Exists, OuterRef, QuerySet
 from django.http import HttpResponse, HttpResponseBase
 from django.utils import timezone
 from drf_spectacular.utils import OpenApiParameter, OpenApiTypes, extend_schema
@@ -27,6 +27,7 @@ from api.serializers.public_share import (
     SharedPhotoResponseSerializer,
 )
 from api.sharing.grants import public_grant
+from api.vault.models import VaultItem
 from api.video import playback
 from api.views.media import (
     MEDIA_FILE_RESPONSES,
@@ -52,7 +53,8 @@ def _shown_photo_shares(slug: str) -> QuerySet[PhotoShare]:
         photo__hidden=False,
         photo__in_trashcan=False,
         photo__removed=False,
-    )
+        photo__out_of_library=False,
+    ).exclude(Exists(VaultItem.objects.filter(photo_id=OuterRef("photo_id"))))
 
 
 def active_photo_share(slug: str | None) -> PhotoShare | None:
@@ -186,9 +188,11 @@ class PhotoShareList(APIView):
         shares = (
             PhotoShare.objects.filter(
                 photo__in=Photo.objects.owned_by(request_user(request)),
+                photo__out_of_library=False,
                 enabled=True,
                 slug__isnull=False,
             )
+            .exclude(Exists(VaultItem.objects.filter(photo_id=OuterRef("photo_id"))))
             .select_related("photo")
             .order_by("-created_at")
         )

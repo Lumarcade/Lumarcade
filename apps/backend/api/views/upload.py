@@ -12,7 +12,7 @@ from constance import config as site_config
 from django.core.files.base import ContentFile
 from django.core.files.uploadedfile import UploadedFile
 from django.db import transaction
-from django.db.models import QuerySet
+from django.db.models import Exists, OuterRef, QuerySet
 from django.db.models.fields.files import FieldFile
 from django.http import HttpRequest, HttpResponse
 from django.shortcuts import get_object_or_404
@@ -350,12 +350,14 @@ class UploadPhotoExists(viewsets.ViewSet):
     def retrieve(self, request: Request, pk: str) -> Response:
         # Only the requester's own library counts: answering for other users'
         # hashes would tell anyone which files someone else has uploaded.
-        photo_id = (
-            Photo.objects.owned_by(request_user(request))
-            .holding_content(pk)
-            .values_list("id", flat=True)
-            .first()
-        )
+        photos = Photo.objects.owned_by(request_user(request)).holding_content(pk)
+        if not private_door_open():
+            from api.vault.models import VaultItem
+
+            photos = photos.filter(out_of_library=False).exclude(
+                Exists(VaultItem.objects.filter(photo_id=OuterRef("pk")))
+            )
+        photo_id = photos.values_list("id", flat=True).first()
         # The id lets a client file a file it already has into an album (#612).
         return Response({"exists": photo_id is not None, "photo_id": photo_id})
 

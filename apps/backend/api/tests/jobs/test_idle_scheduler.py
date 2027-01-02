@@ -56,3 +56,89 @@ class IdleSchedulerTest(TestCase):
             # Extended idle (90 min) triggers maintenance
             self.assertTrue(idle_scheduler.tick_idle_scheduler(now_ts=now + 5400))
             enq.assert_called_once()
+
+    def test_enqueue_idle_tasks_real_imports_and_enqueues_all_configured_tasks(
+        self,
+    ) -> None:
+        from api.directory_watcher import scan_faces, scan_photos
+        from api.faces.classify import cluster_all_faces
+        from api.review.scanner import run_idle_review_batch
+        from api.search.embedding_jobs import batch_calculate_clip_embedding
+        from api.tests.utils import create_test_user
+
+        create_test_user(username="idle-user", scan_directory=self.tmp.name)
+        state = idle_scheduler.load_state()
+        state["tasks"] = {
+            "scan_photos": True,
+            "scan_faces": True,
+            "cluster_faces": True,
+            "ai_enrichment": True,
+            "aigc_nsfw_scan": True,
+        }
+        pending_qs = mock.Mock()
+        pending_qs.exists.return_value = True
+
+        with (
+            mock.patch("api.jobs.queue.enqueue_task") as enqueue_mock,
+            mock.patch(
+                "api.directory_watcher.ingest_mode.pending_ai_counts",
+                return_value={"clip": 2},
+            ),
+            mock.patch(
+                "api.review.scanner.pending_review_photos",
+                return_value=pending_qs,
+            ),
+        ):
+            result = idle_scheduler._enqueue_idle_tasks(state, now=12345.0)
+
+        self.assertTrue(result)
+        enqueued_funcs = [call.args[0] for call in enqueue_mock.call_args_list]
+        self.assertEqual(
+            enqueued_funcs,
+            [
+                scan_photos,
+                scan_faces,
+                cluster_all_faces,
+                batch_calculate_clip_embedding,
+                run_idle_review_batch,
+            ],
+        )
+        saved = idle_scheduler.load_state()
+        self.assertEqual(saved["last_auto_run_ts"], 12345.0)
+        self.assertEqual(
+            saved["last_auto_run_summary"],
+            "ai_enrichment, aigc_nsfw_scan, cluster_faces, scan_faces, scan_photos",
+        )
+
+    def test_tick_idle_scheduler_invokes_real_enqueue_without_mocking_helper(
+        self,
+    ) -> None:
+        from api.directory_watcher import scan_faces, scan_photos
+        from api.faces.classify import cluster_all_faces
+        from api.tests.utils import create_test_user
+
+        create_test_user(username="idle-tick-user", scan_directory=self.tmp.name)
+        now = time.time()
+        idle_scheduler.record_user_activity(now_ts=now, force=True)
+        idle_scheduler.update_settings(
+            {
+                "tasks": {
+                    "scan_photos": True,
+                    "scan_faces": True,
+                    "cluster_faces": True,
+                    "ai_enrichment": False,
+                    "aigc_nsfw_scan": False,
+                }
+            }
+        )
+
+        with (
+            mock.patch("api.jobs.queue.enqueue_task") as enqueue_mock,
+            mock.patch(
+                "api.ai_restore.comfyui_launcher.maybe_shutdown_idle_comfyui"
+            ),
+        ):
+            self.assertTrue(idle_scheduler.tick_idle_scheduler(now_ts=now + 5400))
+
+        enqueued_funcs = [call.args[0] for call in enqueue_mock.call_args_list]
+        self.assertEqual(enqueued_funcs, [scan_photos, scan_faces, cluster_all_faces])

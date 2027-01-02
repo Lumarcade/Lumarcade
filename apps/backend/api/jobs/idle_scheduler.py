@@ -536,9 +536,8 @@ def tick_idle_scheduler(now_ts: float | None = None) -> bool:
 def _enqueue_idle_tasks(state: dict[str, Any], now: float) -> bool:
     import uuid
 
-    from api.directory_watcher import scan_photos
+    from api.directory_watcher import scan_faces, scan_photos
     from api.faces.classify import cluster_all_faces
-    from api.faces.scan import scan_faces
     from api.jobs.queue import enqueue_task
     from api.models.user import User
 

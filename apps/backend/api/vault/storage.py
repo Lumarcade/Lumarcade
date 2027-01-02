@@ -96,7 +96,11 @@ def write_to_folder_with_md5(
     while candidate.exists():
         candidate = folder / f"{base}_{counter}{suffix}"
         counter += 1
-    written, md5_hex = _write_chunks(candidate, chunks)
+    try:
+        written, md5_hex = _write_chunks(candidate, chunks)
+    except Exception:
+        candidate.unlink(missing_ok=True)
+        raise
     return candidate, written, md5_hex
 
 

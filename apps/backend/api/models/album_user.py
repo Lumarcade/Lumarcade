@@ -130,8 +130,17 @@ class AlbumUserPhotoQuerySet(QuerySet["AlbumUserPhoto"]):
         made before #2008) never does. Hidden, trashed and removed photos are
         never shown through an album.
         """
-        return self.vouching().filter(
-            photo__hidden=False, photo__in_trashcan=False, photo__removed=False
+        from api.vault.models import VaultItem
+
+        return (
+            self.vouching()
+            .filter(
+                photo__hidden=False,
+                photo__in_trashcan=False,
+                photo__removed=False,
+                photo__out_of_library=False,
+            )
+            .exclude(Exists(VaultItem.objects.filter(photo_id=OuterRef("photo_id"))))
         )
 
     def of_album_owner(self) -> Self:

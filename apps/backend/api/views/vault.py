@@ -10,6 +10,7 @@ library, or a client-supplied path. The error for a locked space is the same
 from __future__ import annotations
 
 import os
+import shutil
 from pathlib import Path
 from typing import Any
 
@@ -21,7 +22,12 @@ from django.utils import timezone
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiParameter, extend_schema, inline_serializer
 from rest_framework import serializers, status
-from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
+from rest_framework.exceptions import (
+    APIException,
+    NotFound,
+    PermissionDenied,
+    ValidationError,
+)
 from rest_framework.parsers import FormParser, MultiPartParser
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.request import Request
@@ -523,34 +529,46 @@ def _store_upload(user: User, album: VaultAlbum | None, request: Request) -> Vau
         except OSError as error:
             raise ValidationError({"file": "The file could not be stored."}) from error
         content_hash = f"{md5_hex}{user.id}"
-        photo: Photo | None = None
         try:
-            from api.directory_watcher.file_handlers import create_new_image
+            with transaction.atomic():
+                from api.directory_watcher.file_handlers import create_new_image
 
-            photo = create_new_image(user, str(dest_path), hash_value=content_hash)
-        except Exception:
-            photo = None
-        with transaction.atomic():
-            if photo is not None:
-                Photo.objects.filter(pk=photo.pk).update(
+                photo = create_new_image(user, str(dest_path), hash_value=content_hash)
+                if photo is None:
+                    raise ValidationError(
+                        {"file": "The file could not be stored privately."}
+                    )
+                updated = Photo.objects.filter(pk=photo.pk).update(
                     out_of_library=True,
                     out_of_library_at=timezone.now(),
                     hidden=True,
                     in_trashcan=False,
                     trashed_at=None,
                 )
-            item = VaultItem.objects.create(
-                album=album,
-                owner=user,
-                name=dest_path.name[:255],
-                media_type=media_type,
-                size=written,
-                photo=photo,
-                source_path=str(dest_path),
-            )
-        vault_thumbnails.enqueue_for_item(
-            item, str(dest_path), photo_id=photo.pk if photo is not None else None
-        )
+                if updated != 1:
+                    raise RuntimeError("Failed to hide private photo.")
+                item = VaultItem.objects.create(
+                    album=album,
+                    owner=user,
+                    name=dest_path.name[:255],
+                    media_type=media_type,
+                    size=written,
+                    photo=photo,
+                    source_path=str(dest_path),
+                )
+        except ValidationError:
+            try:
+                os.unlink(dest_path)
+            except OSError:
+                pass
+            raise
+        except Exception as error:
+            try:
+                os.unlink(dest_path)
+            except OSError:
+                pass
+            raise APIException("The file could not be stored privately.") from error
+        vault_thumbnails.enqueue_for_item(item, str(dest_path), photo_id=photo.pk)
         return item
 
     item = VaultItem.objects.create(
@@ -807,6 +825,12 @@ class VaultItemsTrashView(APIView):
         return Response({"updated": updated})
 
 
+class _VaultItemFailureSerializer(serializers.Serializer[Any]):
+    id = serializers.IntegerField()
+    name = serializers.CharField()
+    reason = serializers.CharField()
+
+
 class VaultItemsMoveOutView(APIView):
     """Move vault items back into the main library."""
 
@@ -815,7 +839,12 @@ class VaultItemsMoveOutView(APIView):
     @extend_schema(
         request=VaultItemIdsRequest,
         responses=inline_serializer(
-            name="VaultMoveOutResponse", fields={"moved": serializers.IntegerField()}
+            name="VaultMoveOutResponse",
+            fields={
+                "moved": serializers.IntegerField(),
+                "failed": _VaultItemFailureSerializer(many=True),
+                "failed_count": serializers.IntegerField(),
+            },
         ),
     )
     def post(self, request: Request) -> Response:
@@ -824,44 +853,126 @@ class VaultItemsMoveOutView(APIView):
         data = parse_body(request, VaultItemIdsRequest)
         items = list(VaultItem.objects.owned_by(user).filter(pk__in=data["item_ids"]))
         moved = 0
+        failed: list[dict[str, object]] = []
         for item in items:
             if item.photo_id is not None:
-                item.delete()
-                moved += 1
-            elif item.source_path and os.path.exists(item.source_path):
                 try:
-                    from api.directory_watcher.file_handlers import create_new_image
+                    with transaction.atomic():
+                        updated = (
+                            Photo.objects.owned_by(user)
+                            .filter(pk=item.photo_id)
+                            .update(
+                                out_of_library=False,
+                                out_of_library_at=None,
+                                hidden=False,
+                            )
+                        )
+                        if updated != 1:
+                            raise RuntimeError("Associated library photo not found.")
+                        item.delete()
+                except Exception as exc:
+                    failed.append({"id": item.pk, "name": item.name, "reason": str(exc)})
+                    continue
+                moved += 1
+            elif item.source_path:
+                if not os.path.exists(item.source_path):
+                    failed.append(
+                        {
+                            "id": item.pk,
+                            "name": item.name,
+                            "reason": "Source file not found on disk.",
+                        }
+                    )
+                    continue
+                try:
+                    with transaction.atomic():
+                        from api.directory_watcher.file_handlers import (
+                            create_new_image,
+                        )
 
-                    create_new_image(user, item.source_path)
-                except Exception:
-                    pass
-                item.delete()
+                        photo = create_new_image(user, item.source_path)
+                        if photo is None:
+                            raise RuntimeError("Failed to create library photo record.")
+                        Photo.objects.owned_by(user).filter(pk=photo.pk).update(
+                            out_of_library=False,
+                            out_of_library_at=None,
+                            hidden=False,
+                        )
+                        item.delete()
+                except Exception as exc:
+                    failed.append({"id": item.pk, "name": item.name, "reason": str(exc)})
+                    continue
                 moved += 1
             else:
                 roots = library_roots(user)
                 if not roots:
+                    failed.append(
+                        {
+                            "id": item.pk,
+                            "name": item.name,
+                            "reason": "No library folder configured.",
+                        }
+                    )
                     continue
                 src = storage.item_path(item.owner_id, item.stored_name)
                 if not src.exists():
-                    continue
-                dest_dir = Path(roots[0]) / "uploads"
-                dest_dir.mkdir(parents=True, exist_ok=True)
-                with open(src, "rb") as handle:
-                    dest_path, _ = storage.write_to_folder(
-                        dest_dir, item.name, iter(lambda: handle.read(1024 * 1024), b"")
+                    failed.append(
+                        {
+                            "id": item.pk,
+                            "name": item.name,
+                            "reason": "Source file not found on disk.",
+                        }
                     )
-                src.unlink(missing_ok=True)
+                    continue
+                dest_path: Path | None = None
                 try:
-                    from api.directory_watcher.file_handlers import create_new_image
+                    dest_dir = Path(roots[0]) / "uploads"
+                    dest_dir.mkdir(parents=True, exist_ok=True)
+                    with open(src, "rb") as handle:
+                        dest_path, _ = storage.write_to_folder(
+                            dest_dir,
+                            item.name,
+                            iter(lambda: handle.read(1024 * 1024), b""),
+                        )
+                    with transaction.atomic():
+                        from api.directory_watcher.file_handlers import (
+                            create_new_image,
+                        )
 
-                    create_new_image(user, str(dest_path))
-                except Exception:
+                        photo = create_new_image(user, str(dest_path))
+                        if photo is None:
+                            raise RuntimeError("Failed to create library photo record.")
+                        Photo.objects.owned_by(user).filter(pk=photo.pk).update(
+                            out_of_library=False,
+                            out_of_library_at=None,
+                            hidden=False,
+                        )
+                        item.source_path = str(dest_path)
+                        item.save(update_fields=["source_path"])
+                        item.delete()
+                except Exception as exc:
+                    if dest_path is not None and dest_path.exists():
+                        try:
+                            if not src.exists():
+                                shutil.move(str(dest_path), str(src))
+                            else:
+                                os.unlink(dest_path)
+                        except OSError:
+                            pass
+                    failed.append({"id": item.pk, "name": item.name, "reason": str(exc)})
+                    continue
+                try:
+                    src.unlink(missing_ok=True)
+                except OSError:
                     pass
-                item.source_path = str(dest_path)
-                item.save(update_fields=["source_path"])
-                item.delete()
+                try:
+                    storage.delete_thumb(item)
+                except OSError:
+                    pass
                 moved += 1
-        return Response({"moved": moved})
+        return Response(
+            {"moved": moved, "failed": failed, "failed_count": len(failed)}
+        )
 
 
 class VaultItemsPurgeView(APIView):
@@ -872,7 +983,12 @@ class VaultItemsPurgeView(APIView):
     @extend_schema(
         request=VaultItemIdsRequest,
         responses=inline_serializer(
-            name="VaultPurgeResponse", fields={"purged": serializers.IntegerField()}
+            name="VaultPurgeResponse",
+            fields={
+                "purged": serializers.IntegerField(),
+                "failed": _VaultItemFailureSerializer(many=True),
+                "failed_count": serializers.IntegerField(),
+            },
         ),
     )
     def post(self, request: Request) -> Response:
@@ -885,22 +1001,36 @@ class VaultItemsPurgeView(APIView):
             )
         )
         purged = 0
+        failed: list[dict[str, object]] = []
         for item in items:
+            disk_path: str | Path = (
+                item.source_path
+                if item.source_path
+                else storage.item_path(item.owner_id, item.stored_name)
+            )
+            try:
+                os.unlink(disk_path)
+            except FileNotFoundError:
+                pass
+            except OSError as exc:
+                failed.append({"id": item.pk, "name": item.name, "reason": str(exc)})
+                continue
             photo_id = item.photo_id
-            source_path = item.source_path
-            if photo_id is not None:
-                item.photo = None
-                item.save(update_fields=["photo"])
-            item.delete()
-            if photo_id is not None:
-                Photo.objects.filter(pk=photo_id, owner=user).delete()
-            if source_path and os.path.exists(source_path):
-                try:
-                    os.unlink(source_path)
-                except OSError:
-                    pass
+            with transaction.atomic():
+                if photo_id is not None:
+                    item.photo = None
+                    item.save(update_fields=["photo"])
+                item.delete()
+                if photo_id is not None:
+                    Photo.objects.owned_by(user).filter(pk=photo_id).delete()
+            try:
+                storage.delete_thumb(item)
+            except OSError:
+                pass
             purged += 1
-        return Response({"purged": purged})
+        return Response(
+            {"purged": purged, "failed": failed, "failed_count": len(failed)}
+        )
 
 
 class VaultItemDeleteView(APIView):
