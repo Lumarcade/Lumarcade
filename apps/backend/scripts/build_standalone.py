@@ -506,6 +506,28 @@ def release_files(dist):
     return sorted({entry.name for entry in dist.iterdir()} | {"build_info.json"})
 
 
+def write_build_info(dist, version):
+    """Write build_info.json with version/commit metadata and top-level entries."""
+    info = {**build_info(version), "files": release_files(dist)}
+    (dist / "build_info.json").write_text(json.dumps(info), encoding="utf-8")
+    return info
+
+
+def refresh_build_info_files(dist, version=None):
+    """Refresh build_info.json['files'] to match dist's current top-level entries."""
+    info_path = dist / "build_info.json"
+    info = None
+    if info_path.is_file():
+        loaded = json.loads(info_path.read_text(encoding="utf-8"))
+        if isinstance(loaded, dict):
+            info = loaded
+    if info is None:
+        info = build_info(version or "0.0.0")
+    info["files"] = release_files(dist)
+    info_path.write_text(json.dumps(info), encoding="utf-8")
+    return info
+
+
 def copy_bundled_binaries(site_packages, dist):
     for source, target in BUNDLED_BINARY_DIRS.items():
         source_dir = site_packages / Path(source)
@@ -533,8 +555,7 @@ def stage_runtime_files(dist, frontend_build, static, version):
     # Read back by librephotos/standalone.py (BUILD_INFO_NAME). Last, so its
     # list of the release's top-level entries is complete: the updater deletes
     # an old program folder only when it holds exactly those (#2788).
-    info = {**build_info(version), "files": release_files(dist)}
-    (dist / "build_info.json").write_text(json.dumps(info), encoding="utf-8")
+    write_build_info(dist, version)
 
 
 # Written next to the zips and attached to the release with them (#2317).
@@ -587,6 +608,7 @@ def write_checksums(paths, target):
 def archive(dist, output_dir, version, *, compact=False):
     """Zip the distribution once and copy it under the alias; write SHA256SUMS
     for both next to them. Returns the zips, the versioned one first."""
+    refresh_build_info_files(dist, version)
     first, *aliases = archive_names(version, platform_suffix())
     if compact:
         from zipfile import ZIP_DEFLATED, ZipFile
@@ -677,15 +699,14 @@ def main():
         if args.slim:
             with win.stage(stats,"trim"):
                 stats["removed_bytes"] = win.slim(dist)
-                info = json.loads((dist/"build_info.json").read_text(encoding="utf-8"))
-                info["files"] = release_files(dist)
-                (dist/"build_info.json").write_text(json.dumps(info),encoding="utf-8")
         if sys.platform == "darwin":
+            refresh_build_info_files(dist, args.version)
             package_macos(dist, output_dir, args.version)
         else:
             from windows_signing import sign_folder
             with win.stage(stats,"sign"):
                 sign_folder(dist)
+            refresh_build_info_files(dist, args.version)
             if args.zip:
                 with win.stage(stats,"zip"):
                     paths = archive(dist, output_dir, args.version, compact=args.slim)
